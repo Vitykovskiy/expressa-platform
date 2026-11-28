@@ -248,6 +248,7 @@ onMounted(async () => {
   }
 
   cartStore.restore();
+  await router.isReady();
   if (sessionStore.status === "unknown" && sessionStore.errorMessage === null) {
     await sessionStore.bootstrap();
   }
