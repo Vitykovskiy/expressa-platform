@@ -7,6 +7,7 @@ sources:
   - ../20-architecture/ADR/ADR-011-back-office-clean-slate.md
   - ../20-architecture/ADR/ADR-012-back-office-source-contract.md
   - ../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
+  - ../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
   - ../10-overview/Roles-and-access.md
   - ../30-domain/Order-lifecycle.md
   - ../30-domain/Availability.md
@@ -104,7 +105,8 @@ CREATED, ACCEPTED, PREPARING, READY, ISSUED. Следующее допустим
 
 ## Пользователи и настройки
 
-Identity-часть уточняет [ADR-017](../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md).
+Модель аккаунтов и доступа определяют [ADR-017](../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md)
+и [ADR-019](../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md).
 В существующем разделе «Пользователи» по `/users` находятся вкладки
 «Сотрудники» (по умолчанию) и «Клиенты». Это один раздел навигации.
 Визуальный источник — принятый
@@ -119,15 +121,15 @@ Employees/Customers frames `40:1075`/`40:1301` (1440×900) и
 «Бариста» или «Администратор», в том числе при отсутствии рабочего доступа.
 Нет roleless-фильтра или роли customer в staff picker. Вкладка «Клиенты» —
 только поиск и зарегистрированные клиенты: без staff-роли, access-чипсов,
-редактирования, блокировки и staff-меню действий. Один человек может присутствовать
-в обеих вкладках с тем же account ID/телефоном. Окончание работы сохраняет
-сотрудника с ролью и «Нет доступа», а зарегистрированного клиента — в «Клиенты».
+редактирования, блокировки и staff-меню действий. При совпадении телефона
+в обеих вкладках показаны отдельные аккаунты со своими ID и именами.
+Окончание работы сохраняет сотрудника с ролью и статусом «Нет доступа».
 
 «Блокировать/Разблокировать» сотрудника меняет только employee work access;
 не вызывает published global account block. `accessEnabled && !accountBlocked`
 определяет доступ, глобальный запрет нельзя выдать за успешную рабочую
-разблокировку. Клиент явно обрабатывает name conflict при присоединении
-существующего customer и сравнивает ответ с настоящей командой; blind refetch
+разблокировку. Клиент явно обрабатывает name conflict при добавлении employee
+к staff-аккаунту и сравнивает ответ с отправленной командой; blind refetch
 не доказывает успешное добавление. Self/last-admin и остальные правила
 авторитетно проверяет сервер по [identity-контракту](../30-domain/Identity-and-access.md).
 

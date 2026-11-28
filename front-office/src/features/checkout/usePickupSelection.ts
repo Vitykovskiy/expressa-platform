@@ -23,7 +23,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   );
   const message = computed(() => {
     if (readFailed.value) {
-      return "Не удалось загрузить время получения. Попробуйте ещё раз.";
+      return null;
     }
 
     if (availability.value?.acceptsNewOrders === false) {
@@ -39,6 +39,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   const canSubmit = computed(() => {
     if (
       dependencies.locked.value ||
+      readFailed.value ||
       loading.value ||
       message.value !== null ||
       selection.value === null
@@ -101,7 +102,12 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   }
 
   function select(value: string): void {
-    if (dependencies.locked.value || loading.value || message.value !== null) {
+    if (
+      dependencies.locked.value ||
+      readFailed.value ||
+      loading.value ||
+      message.value !== null
+    ) {
       return;
     }
 
@@ -128,6 +134,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   return {
     choices,
     loading: readonly(loading),
+    readFailed: readonly(readFailed),
     selection: readonly(selection),
     message,
     canSubmit,

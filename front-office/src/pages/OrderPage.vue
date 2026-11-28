@@ -1,7 +1,18 @@
 <template>
-  <section class="order-page" aria-labelledby="order-title">
-    <div v-if="loading" class="order-page__state" role="status">
-      Загружаем заказ
+  <section
+    class="order-page"
+    :aria-labelledby="loading ? undefined : 'order-title'"
+    :aria-busy="loading"
+  >
+    <div
+      v-if="loading"
+      class="order-page__skeleton"
+      role="status"
+      aria-label="Загрузка заказа"
+    >
+      <UiSkeleton class="order-page__skeleton-title" />
+      <UiSkeleton class="order-page__skeleton-content" />
+      <UiSkeleton class="order-page__skeleton-total" />
     </div>
     <template v-else-if="order">
       <div class="order-page__context-row">
@@ -16,34 +27,27 @@
       <header class="order-page__header">
         <p class="order-page__number">Заказ №{{ displayedNumber }}</p>
         <h1 id="order-title" ref="orderHeading">{{ stageLabel }}</h1>
-        <p class="order-page__stage-hint">{{ stageHint }}</p>
-        <p v-if="!rejected" class="order-page__stage-hint">{{ pickupLabel }}</p>
+        <p
+          v-if="!issued"
+          class="order-page__stage-hint"
+          :class="{ 'order-page__stage-hint--warning': rejected }"
+        >
+          {{ stageHint }}
+        </p>
+        <p v-if="!terminal" class="order-page__stage-hint">{{ pickupLabel }}</p>
         <p v-if="historicalDateLabel" class="order-page__stage-hint">
           {{ historicalDateLabel }}
         </p>
       </header>
-      <p
-        v-if="refreshFeedback === 'pending'"
-        class="order-page__refresh-status"
-        role="status"
+      <ui-btn
+        v-if="refreshFailed"
+        class="order-page__state-action"
+        :loading="detailRequestPending"
+        type="button"
+        @click="refreshOrder"
       >
-        {{ orderPageMessages.refreshing }}
-      </p>
-      <section
-        v-else-if="refreshFeedback === 'stale'"
-        class="order-page__refresh-status"
-        role="alert"
-      >
-        <p>{{ refreshErrorMessage }}</p>
-        <p>{{ orderPageMessages.staleData }}</p>
-        <ui-btn
-          :disabled="detailRequestPending"
-          type="button"
-          @click="recoverOrder"
-        >
-          Повторить обновление
-        </ui-btn>
-      </section>
+        Повторить
+      </ui-btn>
       <ul class="order-page__items" aria-label="Состав заказа">
         <li v-for="item in order.items" :key="itemKey(item)">
           <div class="order-page__item-main">
@@ -72,7 +76,7 @@
           formatRubles(order.total)
         }}</strong>
       </p>
-      <p v-if="!rejected" class="order-page__payment">
+      <p v-if="!terminal" class="order-page__payment">
         Оплата на кассе при получении
       </p>
       <OrderNotificationsSection
@@ -81,144 +85,101 @@
         :return-focus-to="orderHeading"
       />
       <ui-btn
-        v-if="order.stage === 'ISSUED'"
-        ref="repeatTrigger"
+        v-if="issued"
         class="order-page__repeat"
-        :loading="repeatPreparationPending"
+        :loading="pendingOrderId === order.id"
         type="button"
-        @click="prepareRepeat"
+        @click="prepare(order, $event.currentTarget)"
       >
-        {{ repeatPreparationFailed ? "Повторить попытку" : "Повторить заказ" }}
+        {{ failedOrderId === order.id ? "Повторить" : "Повторить заказ" }}
       </ui-btn>
-      <p v-if="repeatPreparationPending" role="status">
-        {{ orderPageMessages.repeatPreparing }}
-      </p>
-      <p
-        v-else-if="repeatPreparationFailed"
-        class="order-page__refresh-status"
-        role="alert"
-      >
-        Не удалось подготовить повтор заказа. Попробуйте ещё раз.
-      </p>
     </template>
-    <div v-else class="order-page__state" role="alert">
+    <div v-else class="order-page__state">
       <h1 id="order-title">Заказ</h1>
-      <p>{{ errorMessage ?? orderPageMessages.unavailable }}</p>
+      <p role="status">
+        {{
+          initialRecoveryAvailable
+            ? orderPageMessages.retryHint
+            : orderPageMessages.unavailable
+        }}
+      </p>
       <ui-btn
         v-if="initialRecoveryAvailable"
-        :disabled="detailRequestPending"
+        class="order-page__state-action"
+        :loading="detailRequestPending"
         type="button"
-        @click="recoverOrder"
+        @click="loadInitialOrder(true)"
       >
         Повторить
       </ui-btn>
-      <div v-else class="order-page__terminal-actions">
-        <ui-btn to="/orders" type="button">К истории заказов</ui-btn>
-        <ui-btn to="/" type="button">Перейти в меню</ui-btn>
-      </div>
+      <ui-btn v-else class="order-page__state-action" to="/orders">
+        К истории заказов
+      </ui-btn>
     </div>
-    <ui-dialog
-      v-model="repeatConfirmationOpen"
-      label="Подтверждение замены корзины"
-      max-width="28rem"
-      :return-focus-to="repeatTrigger"
-    >
-      <section class="order-page__dialog" aria-labelledby="repeat-title">
-        <header class="order-page__dialog-header">
-          <h2 id="repeat-title">Заменить корзину?</h2>
-          <ui-icon-btn
-            type="button"
-            class="order-page__dialog-close"
-            aria-label="Закрыть подтверждение замены корзины"
-            @click="repeatConfirmationOpen = false"
-          >
-            <X :size="20" aria-hidden="true" />
-          </ui-icon-btn>
-        </header>
-        <p>Товары в корзине будут заменены.</p>
-        <footer class="order-page__dialog-actions">
-          <ui-btn
-            type="button"
-            class="order-page__dialog-cancel"
-            autofocus
-            @click="repeatConfirmationOpen = false"
-          >
-            Отмена
-          </ui-btn>
-          <ui-btn
-            type="button"
-            class="order-page__dialog-confirm"
-            @click="confirmRepeat"
-          >
-            Заменить
-          </ui-btn>
-        </footer>
-      </section>
-    </ui-dialog>
+    <OrderRepeatDialog
+      v-model="confirmationOpen"
+      :return-focus-to="returnFocusTo"
+      @confirm="confirm"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
-import { ArrowLeft, X } from "lucide-vue-next";
+import { ArrowLeft } from "lucide-vue-next";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { useCartStore } from "@/entities/customer/model/cart.store";
-import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { formatRubles } from "@/entities/customer/model/money";
-import { toCartItemDraft } from "@/features/menu/product-configuration";
 import { orderCardStageHints } from "@/features/orders/OrderCard.constants";
 import OrderNotificationsSection from "@/features/orders/OrderNotificationsSection.vue";
+import OrderRepeatDialog from "@/features/orders/OrderRepeatDialog.vue";
+import { useOrderRepeat } from "@/features/orders/useOrderRepeat";
 import {
   formatCustomerOrderNumber,
   formatHistoricalOrderDate,
+  formatOrderCreatedAt,
   formatOrderPickupSlot,
   isOrderRejected,
   isOrderTerminal,
 } from "@/features/orders/order-status";
 import { orderStatusMessages } from "@/features/orders/order-status.constants";
-import {
-  createPublicMenuApi,
-  type PublicMenuProduct,
-} from "@/shared/api/public-menu.api";
 import { ApiError, apiClientKey } from "@/shared/api/client";
-import { createOrdersApi, type CustomerOrder } from "@/shared/api/orders.api";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import { createOrdersApi } from "@/shared/api/orders.api";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
-import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import {
   orderPageMessages,
   orderPageStageLabels,
   orderPollingIntervalMs,
 } from "./OrderPage.constants";
-import type {
-  OrderPageItem,
-  OrderPageOrder,
-  OrderRepeatPreparation,
-} from "./OrderPage.types";
+import type { OrderPageItem, OrderPageOrder } from "./OrderPage.types";
 
 const route = useRoute();
 const router = useRouter();
 const apiClient = inject(apiClientKey);
 const sessionStore = useSessionStore();
-const cartStore = useCartStore();
+const {
+  confirmationOpen,
+  failedOrderId,
+  pendingOrderId,
+  returnFocusTo,
+  prepare,
+  confirm,
+  reset: resetRepeat,
+} = useOrderRepeat();
+const { notify } = useCustomerNotifications();
 const order = ref<OrderPageOrder | null>(null);
 const loading = ref(true);
-const errorMessage = ref<string | null>(null);
-const refreshErrorMessage = ref<string | null>(null);
-const refreshFeedback = ref<"pending" | "stale" | null>(null);
+const refreshFailed = ref(false);
 const detailRequestPending = ref(false);
 const initialRecoveryAvailable = ref(false);
-const repeatConfirmationOpen = ref(false);
-const repeatPreparationPending = ref(false);
-const repeatPreparationFailed = ref(false);
-const repeatTrigger = ref<{ $el: unknown } | null>(null);
 const orderHeading = ref<HTMLElement | null>(null);
 let pollingTimer: ReturnType<typeof setInterval> | null = null;
-let repeatPreparation: OrderRepeatPreparation | null = null;
 let detailRequestOwner = 0;
-let repeatOperationOwner = 0;
 let isMounted = false;
 const rejected = computed(
   () => order.value !== null && isOrderRejected(order.value),
@@ -226,17 +187,26 @@ const rejected = computed(
 const terminal = computed(
   () => order.value !== null && isOrderTerminal(order.value),
 );
+const issued = computed(
+  () => !rejected.value && order.value?.stage === "ISSUED",
+);
 const pickupLabel = computed(() =>
   formatOrderPickupSlot(order.value?.pickupSlot),
 );
 const displayedNumber = computed(() =>
   order.value === null ? "" : formatCustomerOrderNumber(order.value.number),
 );
-const historicalDateLabel = computed(() =>
-  order.value === null
-    ? null
-    : formatHistoricalOrderDate(order.value.createdAt, new Date()),
-);
+const historicalDateLabel = computed(() => {
+  if (order.value === null) {
+    return null;
+  }
+
+  const { createdAt } = order.value;
+
+  return issued.value
+    ? `Создан ${formatOrderCreatedAt(createdAt)}`
+    : formatHistoricalOrderDate(createdAt, new Date());
+});
 const stageLabel = computed(() => {
   if (order.value === null) {
     return "";
@@ -266,30 +236,29 @@ onMounted(() => {
 onUnmounted(() => {
   isMounted = false;
   detailRequestOwner += 1;
-  repeatOperationOwner += 1;
   document.removeEventListener("visibilitychange", syncPolling);
   stopPolling();
 });
 watch(
   () => route.params.id,
   () => {
-    repeatOperationOwner += 1;
-    repeatPreparationPending.value = false;
-    repeatPreparationFailed.value = false;
+    resetRepeat();
     void loadInitialOrder();
   },
 );
 
-async function loadInitialOrder(): Promise<void> {
+async function loadInitialOrder(retry = false): Promise<void> {
+  if (retry && detailRequestPending.value) {
+    return;
+  }
+
   stopPolling();
   const owner = beginDetailRequest();
 
-  loading.value = true;
+  loading.value = !retry;
   order.value = null;
-  errorMessage.value = null;
-  initialRecoveryAvailable.value = false;
-  refreshErrorMessage.value = null;
-  refreshFeedback.value = null;
+  initialRecoveryAvailable.value = retry;
+  refreshFailed.value = false;
   const orderId = route.params.id;
 
   if (
@@ -315,7 +284,6 @@ async function loadInitialOrder(): Promise<void> {
     }
 
     order.value = nextOrder;
-    await startRequestedRepeat(nextOrder);
   } catch (error) {
     if (!ownsDetailRequest(owner)) {
       return;
@@ -327,32 +295,17 @@ async function loadInitialOrder(): Promise<void> {
       return;
     }
 
-    order.value = null;
-    errorMessage.value =
-      error instanceof ApiError && error.code === "ORDER_NOT_FOUND"
-        ? orderPageMessages.unavailable
-        : orderPageMessages.loadFailed;
-    initialRecoveryAvailable.value =
-      errorMessage.value !== orderPageMessages.unavailable;
+    showOrderReadFailure(error, orderPageMessages.loadFailed);
   } finally {
     finishInitialRequest(owner);
   }
-}
-
-async function startRequestedRepeat(nextOrder: OrderPageOrder): Promise<void> {
-  if (route.query.repeat !== "1" || nextOrder.stage !== "ISSUED") {
-    return;
-  }
-
-  await router.replace({ path: route.path, query: {} });
-  await prepareRepeat();
 }
 
 function syncPolling(): void {
   if (
     document.hidden ||
     detailRequestPending.value ||
-    refreshFeedback.value === "stale" ||
+    refreshFailed.value ||
     order.value === null ||
     terminal.value
   ) {
@@ -378,9 +331,7 @@ function stopPolling(): void {
 function clearOrderForSessionBoundary(): void {
   stopPolling();
   order.value = null;
-  refreshFeedback.value = null;
-  refreshErrorMessage.value = null;
-  errorMessage.value = orderPageMessages.loadFailed;
+  refreshFailed.value = false;
   initialRecoveryAvailable.value = true;
 }
 
@@ -401,8 +352,6 @@ async function refreshOrder(): Promise<void> {
 
   const owner = beginDetailRequest();
 
-  refreshFeedback.value = "pending";
-  refreshErrorMessage.value = null;
   try {
     const nextOrder = await sessionStore.readProtected(
       (accessToken) =>
@@ -416,7 +365,7 @@ async function refreshOrder(): Promise<void> {
     }
 
     order.value = nextOrder;
-    refreshFeedback.value = null;
+    refreshFailed.value = false;
   } catch (error) {
     if (!ownsDetailRequest(owner)) {
       return;
@@ -428,42 +377,30 @@ async function refreshOrder(): Promise<void> {
       return;
     }
 
-    refreshErrorMessage.value =
-      error instanceof ApiError && error.code === "ORDER_NOT_FOUND"
-        ? orderPageMessages.unavailable
-        : orderPageMessages.refreshFailed;
-    refreshFeedback.value = "stale";
+    showOrderReadFailure(error, orderPageMessages.refreshFailed);
     stopPolling();
   } finally {
     finishRefreshRequest(owner);
   }
 }
 
-async function recoverOrder(): Promise<void> {
-  if (detailRequestPending.value) {
-    return;
-  }
-
-  if (!hasAuthenticatedSession()) {
-    await sessionStore.bootstrap();
-    if (!hasAuthenticatedSession()) {
-      return;
-    }
-  }
-
-  if (initialRecoveryAvailable.value) {
-    await loadInitialOrder();
+function showOrderReadFailure(error: unknown, message: string): void {
+  if (
+    error instanceof ApiError &&
+    (error.code === "ORDER_NOT_FOUND" ||
+      error.status === 404 ||
+      (error.status === 400 && error.code === "VALIDATION_ERROR"))
+  ) {
+    order.value = null;
+    initialRecoveryAvailable.value = false;
+    refreshFailed.value = false;
 
     return;
   }
 
-  if (refreshFeedback.value === "stale") {
-    await refreshOrder();
-  }
-}
-
-function hasAuthenticatedSession(): boolean {
-  return sessionStore.status === "authenticated";
+  initialRecoveryAvailable.value = order.value === null;
+  refreshFailed.value = order.value !== null;
+  notify(getCustomerErrorMessage(error, message));
 }
 
 function beginDetailRequest(): number {
@@ -494,129 +431,6 @@ function finishRefreshRequest(owner: number): void {
 
   detailRequestPending.value = false;
   syncPolling();
-}
-
-async function prepareRepeat(): Promise<void> {
-  if (repeatPreparationPending.value) {
-    return;
-  }
-
-  cartStore.clearRepeatWarnings();
-  if (order.value?.stage !== "ISSUED" || apiClient === undefined) {
-    return;
-  }
-
-  const owner = ++repeatOperationOwner;
-
-  repeatPreparationPending.value = true;
-  repeatPreparationFailed.value = false;
-
-  try {
-    const menu = await createPublicMenuApi(apiClient).getMenu();
-
-    if (!ownsRepeatOperation(owner)) {
-      return;
-    }
-
-    const preparation = createRepeatItems(
-      order.value,
-      menu.categories.flatMap((category) => category.products),
-    );
-
-    repeatPreparation = preparation;
-
-    if (cartStore.items.length === 0) {
-      return applyRepeatAndOpenCart(preparation);
-    }
-
-    repeatConfirmationOpen.value = true;
-  } catch {
-    if (!ownsRepeatOperation(owner)) {
-      return;
-    }
-
-    repeatPreparationFailed.value = true;
-  } finally {
-    if (ownsRepeatOperation(owner)) {
-      repeatPreparationPending.value = false;
-    }
-  }
-}
-
-function ownsRepeatOperation(owner: number): boolean {
-  return isMounted && repeatOperationOwner === owner;
-}
-
-async function confirmRepeat(): Promise<void> {
-  if (repeatPreparation === null) {
-    return;
-  }
-
-  cartStore.applyRepeat(repeatPreparation.items);
-  repeatConfirmationOpen.value = false;
-  await router.push("/cart");
-}
-
-async function applyRepeatAndOpenCart(
-  preparation: OrderRepeatPreparation,
-): Promise<void> {
-  cartStore.applyRepeat(preparation.items);
-  await router.push("/cart");
-}
-
-function createRepeatItems(
-  source: CustomerOrder,
-  products: PublicMenuProduct[],
-): OrderRepeatPreparation {
-  const items: OrderRepeatPreparation["items"] = [];
-
-  for (const item of source.items) {
-    const product = products.find(
-      (candidate) => candidate.id === item.productId,
-    );
-
-    if (product === undefined || !product.isAvailable) {
-      continue;
-    }
-
-    const draft = toCartItemDraft({
-      product,
-      quantity: item.quantity,
-      selectedModifierGroups: product.modifierGroups.map((group) => ({
-        groupId: group.id,
-        optionIds: item.modifiers
-          .filter((modifier) =>
-            group.options.some(
-              (option) => option.id === modifier.modifierOptionId,
-            ),
-          )
-          .map((modifier) => modifier.modifierOptionId),
-      })),
-      selectedPriceChoiceId: item.priceChoiceId,
-    });
-
-    if (draft === null || !doesDraftPreserveModifiers(draft, item)) {
-      continue;
-    }
-
-    items.push({ ...draft, id: `repeat-${items.length}` });
-  }
-
-  return { items };
-}
-
-function doesDraftPreserveModifiers(
-  draft: ConfiguredCartItemDraft,
-  item: OrderPageItem,
-): boolean {
-  return (
-    draft.selectedModifierOptions.length === item.modifiers.length &&
-    item.modifiers.every((modifier) =>
-      draft.selectedModifierOptions.some(
-        (option) => option.id === modifier.modifierOptionId,
-      ),
-    )
-  );
 }
 
 function itemKey(item: OrderPageItem): string {
@@ -677,7 +491,8 @@ function itemKey(item: OrderPageItem): string {
   display: grid;
   gap: var(--customer-space-7);
   min-height: 15rem;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-bold);
@@ -686,11 +501,33 @@ function itemKey(item: OrderPageItem): string {
 .order-page__state p {
   margin: 0;
 }
-.order-page__terminal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-5);
-  justify-content: center;
+.order-page__state-action {
+  justify-self: center;
+  padding-inline: var(--customer-space-10);
+  color: var(--customer-text-on-surface);
+  background: var(--customer-surface);
+  font-weight: var(--customer-font-weight-bold);
+}
+.order-page__stage-hint--warning {
+  width: fit-content;
+  padding: var(--customer-space-5) var(--customer-space-7);
+  color: var(--customer-text-on-surface);
+  background: var(--customer-color-warning-surface);
+  border-radius: var(--customer-radius-sm);
+}
+.order-page__skeleton {
+  display: grid;
+  gap: var(--customer-space-9);
+}
+.order-page__skeleton-title {
+  --customer-skeleton-height: 3rem;
+  width: min(12rem, 55%);
+}
+.order-page__skeleton-content {
+  --customer-skeleton-height: 9rem;
+}
+.order-page__skeleton-total {
+  --customer-skeleton-height: 3rem;
 }
 .order-page__items {
   display: grid;
@@ -772,72 +609,6 @@ function itemKey(item: OrderPageItem): string {
   color: var(--customer-primary);
   background: var(--customer-surface);
   border: 1px solid var(--customer-border-subtle-on-surface);
-}
-.order-page__dialog {
-  display: grid;
-  gap: var(--customer-space-9);
-  padding: var(--customer-space-11);
-  color: var(--customer-text-on-surface);
-  background: var(--customer-surface);
-  border-radius: var(--customer-radius-lg);
-}
-
-.order-page__dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--customer-space-5);
-}
-
-.order-page__dialog-header h2 {
-  margin: 0;
-  font-size: var(--customer-font-size-xl);
-  font-weight: var(--customer-font-weight-extrabold);
-  overflow-wrap: anywhere;
-}
-
-.order-page__dialog-close {
-  flex: 0 0 auto;
-  color: var(--customer-color-blue-500);
-  background: var(--customer-color-blue-500-10);
-  border: 0;
-}
-
-.order-page__dialog-close:hover:not(:disabled) {
-  background: var(--customer-color-blue-500-10);
-}
-
-.order-page__dialog p {
-  margin: 0;
-  color: var(--customer-color-text-secondary-on-surface);
-  font-size: var(--customer-font-size-sm);
-  line-height: var(--customer-line-height-relaxed);
-}
-
-.order-page__dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-5);
-}
-
-.order-page__dialog-actions .ui-btn {
-  flex: 1 1 8rem;
-  min-height: 44px;
-  padding: var(--customer-space-5) var(--customer-space-7);
-  border-radius: var(--customer-radius-sm);
-  font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-bold);
-  line-height: var(--customer-line-height-label);
-}
-
-.order-page__dialog-cancel {
-  color: var(--customer-color-blue-500);
-  background: var(--customer-color-blue-500-10);
-}
-
-.order-page__dialog-confirm {
-  color: var(--customer-color-text-on-brand);
-  background: var(--customer-color-action-primary);
 }
 @media (min-width: 1024px) {
   .order-page {

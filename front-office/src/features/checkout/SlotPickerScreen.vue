@@ -12,15 +12,25 @@
     </header>
     <div class="slot-picker__surface">
       <div class="slot-picker__times">
-        <p class="slot-picker__day">Сегодня <span>· UTC</span></p>
+        <p class="slot-picker__day">{{ props.dayLabel }} <span>· UTC</span></p>
         <div class="slot-picker__list" :aria-busy="props.loading">
-          <p v-if="props.loading" role="status">Загружаем время получения…</p>
           <div
-            v-else-if="props.message"
+            v-if="props.loading"
+            class="slot-picker__options"
+            aria-label="Загружаем время получения"
+          >
+            <UiSkeleton
+              v-for="index in 3"
+              :key="index"
+              class="slot-picker__skeleton"
+            />
+          </div>
+          <div
+            v-else-if="props.readFailed || props.message"
             class="slot-picker__state"
             role="status"
           >
-            <p>{{ props.message }}</p>
+            <p v-if="props.message">{{ props.message }}</p>
             <UiBtn
               class="slot-picker__refresh"
               :disabled="props.locked"
@@ -56,28 +66,26 @@
         </div>
       </div>
       <footer class="slot-picker__footer">
+        <p v-if="props.reconfirmedTotalRub != null" class="slot-picker__total">
+          Итого <strong>{{ formatRubles(props.reconfirmedTotalRub) }}</strong>
+        </p>
         <UiBtn
           color="primary"
           class="slot-picker__confirm"
           :disabled="!props.canSubmit"
           :loading="props.busy"
           @click="emit('confirm')"
-          >{{ props.busy ? "Оформляем…" : "Оформить заказ" }}
-          <template #loader>Оформляем…</template>
-        </UiBtn>
+          >Оформить заказ</UiBtn
+        >
       </footer>
     </div>
-    <UiNotification
-      :message="props.notification"
-      role="alert"
-      @close="emit('dismissNotification')"
-    />
   </section>
 </template>
 
 <script setup lang="ts">
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
+import { formatRubles } from "@/entities/customer/model/money";
 import backIcon from "./assets/back.svg";
 import SlotOption from "./SlotOption.vue";
 import type {
@@ -154,6 +162,10 @@ const emit = defineEmits<SlotPickerScreenEmits>();
   flex-direction: column;
   gap: var(--customer-space-7);
 }
+.slot-picker__skeleton {
+  width: 100%;
+  height: calc(var(--customer-size-control-xl) + var(--customer-space-5));
+}
 .slot-picker__state p {
   margin: 0 0 var(--customer-space-7);
 }
@@ -165,9 +177,16 @@ const emit = defineEmits<SlotPickerScreenEmits>();
 .slot-picker__footer {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--customer-space-7);
   padding-top: var(--customer-space-9);
   border-top: 1px solid var(--customer-border-subtle-on-surface);
+}
+.slot-picker__total {
+  margin: 0 auto 0 0;
+  font-weight: var(--customer-font-weight-bold);
 }
 .slot-picker__confirm {
   width: 100%;

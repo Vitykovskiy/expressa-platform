@@ -1,19 +1,11 @@
 <template>
   <VApp>
     <main
-      v-if="sessionBoundaryState !== 'ready'"
-      aria-live="polite"
+      v-if="!bootstrapState.ready"
       class="session-boundary"
-      role="status"
-      :aria-busy="sessionBoundaryState === 'loading'"
+      aria-busy="true"
     >
-      <div class="session-boundary__content">
-        <p v-if="sessionBoundaryState === 'loading'">Восстанавливаем сессию…</p>
-        <template v-else>
-          <p>{{ sessionStore.errorMessage }}</p>
-          <button type="button" @click="retrySession">Повторить</button>
-        </template>
-      </div>
+      <UiProgress kind="circular" label="Загрузка" indeterminate />
     </main>
     <CustomerShell
       v-else
@@ -29,11 +21,10 @@
       @open-account="openAccount"
       @sign-out="logout"
     >
-      <ErrorNotice
-        :error="appStore.screenError"
-        @close="appStore.clearScreenError"
-      />
-      <RouterView v-slot="{ Component, route: routedRoute }">
+      <RouterView
+        v-slot="{ Component, route: routedRoute }"
+        :route="backgroundRoute ?? undefined"
+      >
         <component
           :is="Component"
           v-if="routedRoute.path === appRoute.home"
@@ -54,14 +45,22 @@
       :logout-pending="logoutPending"
       :return-focus-to="resolveAccountSettingsTrigger"
       @feedback="showAccountFeedback"
-      @sign-in="signIn"
       @sign-out="logout"
     />
+    <AuthDialog
+      :open="authDialogOpen"
+      @close="closeAuthDialog"
+      @after-leave="resolveAccountSettingsTrigger()?.focus()"
+    >
+      <RouterView v-if="authDialogOpen" />
+    </AuthDialog>
     <UiNotification
-      :key="accountFeedbackEvent"
-      :message="accountFeedback"
-      role="alert"
-      @close="accountFeedback = null"
+      v-if="currentNotice"
+      :key="currentNotice.id"
+      :message="currentNotice.message"
+      :variant="currentNotice.variant"
+      :role="currentNotice.variant === 'error' ? 'alert' : 'status'"
+      @close="dismissNotice"
     />
   </VApp>
 </template>
@@ -80,15 +79,20 @@ import {
 } from "vue";
 import { VApp } from "vuetify/components";
 import { RouterView, useRoute, useRouter } from "vue-router";
+import type { RouteLocationNormalizedLoaded } from "vue-router";
 
 import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
-import ErrorNotice from "../shared/ui/ErrorNotice.vue";
+import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import UiProgress from "@/shared/ui/customer/progress/UiProgress.vue";
+import AuthDialog from "@/features/auth/AuthDialog.vue";
 import AccountSettingsDialog from "@/features/account/AccountSettingsDialog.vue";
 import { configureOrderNotificationsDependencies } from "@/entities/customer/model/order-notifications.store.dependencies";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
 import { apiClientKey } from "@/shared/api/client";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCartStore } from "@/entities/customer/model/cart.store";
+import { useCheckoutStore } from "@/features/checkout/checkout.store";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
 import CustomerShell from "@/widgets/customer-shell/CustomerShell.vue";
 import type {
@@ -101,16 +105,20 @@ import type {
   MenuShellTarget,
 } from "@/features/menu/MenuFlow.types";
 
-import { useAppStore } from "./app.store";
 import { appRoute } from "./App.constants";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import { customerRegistrationKey } from "@/features/auth/customer-registration.context.constants";
 import { createCustomerRegistrationApi } from "@/shared/api/customer-registration.api";
-import type { AppBootstrapState, SessionBoundaryState } from "./App.types";
+import type { AppBootstrapState } from "./App.types";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 
-const appStore = useAppStore();
+const {
+  current: currentNotice,
+  dismiss: dismissNotice,
+  notify,
+} = provideCustomerNotifications();
 const cartStore = useCartStore();
+const checkout = useCheckoutStore();
 const menuStore = useMenuStore();
 const sessionStore = useSessionStore();
 const notificationStore = useOrderNotificationsStore();
@@ -122,7 +130,6 @@ if (apiClient !== undefined) {
   provide(customerRegistrationKey, {
     accountId: computed(() => sessionStore.currentUser?.id ?? null),
     generation: computed(() => sessionStore.generation),
-    canonicalName: computed(() => sessionStore.currentProfile?.name ?? null),
     phone: computed(() => sessionStore.currentUser?.phoneE164 ?? ""),
     pending: computed(() => sessionStore.registrationPending),
     complete: (name) =>
@@ -145,12 +152,13 @@ const bootstrapState = reactive<AppBootstrapState>({ ready: false });
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
 const observedMenuScreen = ref<MenuFlowScreen>({ id: "root" });
 const logoutPending = ref(false);
-const sessionRetrying = ref(false);
+const backgroundRoute = shallowRef<RouteLocationNormalizedLoaded | null>(null);
+const authDialogOpen = computed(
+  () => backgroundRoute.value !== null && isAuthPath(route.path),
+);
 const accountSettingsOpen = ref(false);
 const customerShell = useTemplateRef<AccountNavigationHandle>("customerShell");
 const logoutError = ref<string | null>(null);
-const accountFeedback = shallowRef<string | null>(null);
-const accountFeedbackEvent = shallowRef(0);
 let nextMenuShellCommandId = 0;
 const activeDestination = computed<ShellNavigationDestination>(() => {
   if (route.path === "/cart") {
@@ -193,22 +201,16 @@ const selectedCategoryId = computed(() => {
 
   return observedMenuScreen.value.categoryId;
 });
-const sessionBoundaryState = computed<SessionBoundaryState>(() => {
-  if (!bootstrapState.ready || sessionRetrying.value) {
-    return "loading";
-  }
-
-  if (sessionStore.status !== "unknown") {
-    return "ready";
-  }
-
-  return sessionStore.errorMessage === null ? "ready" : "error";
-});
 
 watch(
   () => route.path,
   (path) => {
-    if (path !== appRoute.home) {
+    dismissNotice();
+    if (!isAuthPath(path)) {
+      backgroundRoute.value = null;
+    }
+
+    if ((backgroundRoute.value?.path ?? path) !== appRoute.home) {
       pendingMenuShellCommand.value = null;
       observedMenuScreen.value = { id: "root" };
     }
@@ -218,7 +220,11 @@ watch(
 watch(
   () => sessionStore.status,
   async (status) => {
-    if (status !== "anonymous" || !route.meta.requiresCustomer) {
+    if (
+      !bootstrapState.ready ||
+      status !== "anonymous" ||
+      !route.meta.requiresCustomer
+    ) {
       return;
     }
 
@@ -246,6 +252,11 @@ onMounted(async () => {
     await sessionStore.bootstrap();
   }
 
+  if (sessionStore.status === "unknown" && sessionStore.errorMessage !== null) {
+    sessionStore.clear();
+    await router.replace(appRoute.home);
+  }
+
   // Восстановление сессии может завершиться после начального перехода маршрутизатора.
   await resumeRegistration();
   notificationStore.setSession(
@@ -254,6 +265,15 @@ onMounted(async () => {
   );
   bootstrapState.ready = true;
 });
+
+watch(
+  () => sessionStore.currentUser?.id ?? null,
+  (accountId, previousAccountId) => {
+    if (previousAccountId !== null && previousAccountId !== accountId) {
+      checkout.clearAttempt();
+    }
+  },
+);
 
 watch(
   () =>
@@ -272,29 +292,35 @@ async function logout(): Promise<void> {
 
   logoutPending.value = true;
   logoutError.value = null;
-  accountFeedback.value = null;
+  dismissNotice();
   try {
     await sessionStore.logout();
+    checkout.clearAttempt();
+    accountSettingsOpen.value = false;
     await router.replace(appRoute.home);
-  } catch {
-    logoutError.value = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
+  } catch (error) {
+    logoutError.value = getCustomerErrorMessage(
+      error,
+      "Не удалось выйти из аккаунта. Попробуйте ещё раз.",
+    );
   } finally {
     logoutPending.value = false;
   }
 }
 
 function showAccountFeedback(message: string): void {
-  accountFeedback.value = message;
-  accountFeedbackEvent.value += 1;
-}
-
-function signIn(): void {
-  accountSettingsOpen.value = false;
-  void navigate("auth");
+  notify(message);
 }
 
 function openAccount(): void {
-  if (accountSettingsOpen.value) {
+  if (accountSettingsOpen.value || isAuthPath(route.path)) {
+    return;
+  }
+
+  if (sessionStore.status !== "authenticated") {
+    backgroundRoute.value = router.currentRoute.value;
+    void navigate("auth");
+
     return;
   }
 
@@ -305,21 +331,25 @@ function resolveAccountSettingsTrigger(): HTMLElement | null {
   return customerShell.value?.getAccountTrigger() ?? null;
 }
 
-async function retrySession(): Promise<void> {
-  sessionRetrying.value = true;
-  try {
-    await sessionStore.bootstrap();
-    await resumeRegistration();
+function isAuthPath(path: string): boolean {
+  return (
+    path === routePaths.authPhone ||
+    path === routePaths.authCode ||
+    path === routePaths.authName
+  );
+}
 
-    if (sessionStore.status === "anonymous" && route.meta.requiresCustomer) {
-      await router.replace({
-        path: routePaths.authPhone,
-        query: { returnTo: route.fullPath },
-      });
-    }
-  } finally {
-    sessionRetrying.value = false;
+async function closeAuthDialog(): Promise<void> {
+  const origin = backgroundRoute.value;
+
+  if (origin === null) {
+    return;
   }
+
+  const canReturn =
+    origin.path !== "/cart" || !sessionStore.needsCustomerRegistration;
+
+  await router.replace(canReturn ? origin.fullPath : appRoute.home);
 }
 
 async function navigate(
@@ -452,27 +482,5 @@ async function resumeRegistration(): Promise<void> {
   padding: var(--customer-space-8);
   color: var(--customer-text);
   background: var(--customer-background);
-}
-
-.session-boundary__content {
-  display: grid;
-  gap: var(--customer-space-6);
-  max-width: 32rem;
-  text-align: center;
-}
-
-.session-boundary__content p {
-  margin: 0;
-}
-
-.session-boundary__content button {
-  min-height: 44px;
-  padding: 0 var(--customer-space-8);
-  color: var(--customer-text);
-  background: var(--customer-primary);
-  border: 0;
-  border-radius: var(--customer-radius-sm);
-  font: inherit;
-  font-weight: var(--customer-font-weight-extrabold);
 }
 </style>

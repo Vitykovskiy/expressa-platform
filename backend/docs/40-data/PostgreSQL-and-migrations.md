@@ -9,6 +9,7 @@ sources:
   - ../../scripts/reset-test-database.ts
   - ../../scripts/seed.ts
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
+  - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
 scope: backend
 ---
@@ -41,12 +42,10 @@ Seed детерминированно создаёт каноничное мен
 
 ## Данные полного back-office
 
-Хранение аккаунта и участий уточняется целевым
+Хранение участий и контекста задано
 [ADR-017](../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md).
-Текущая схема содержит customers/employees и session/push context;
-исключительная `users.role` удалена. Применимость схемы к конкретной базе
-подтверждается её отдельной инициализацией, а не наличием этого описания.
-Остальные данные ADR-012 сохраняются.
+[ADR-019](../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md)
+закрепляет отдельные ID клиента и сотрудника.
 
 `orders` сохраняет прежние пять `order_stage`. Отказ — отдельные согласованные
 `rejected_at`, `rejected_by`, `rejection_reason`, допустимые только при CREATED;
@@ -63,41 +62,34 @@ Seed детерминированно создаёт каноничное мен
 Схема и seed создают хранение; серверные команды, аудит, распределение,
 проверка блокировок и новые HTTP-проекции реализуются отдельными владельцами.
 
-## Целевая схема аккаунта и участий
+## Схема аккаунта и участий
 
-`schema.sql` остаётся единственным исполняемым декларативным источником;
-эта секция описывает реализованный контракт хранения. Имя каноническое, без отдельного
-имени клиента/сотрудника. Подробная семантика принадлежит
-[Identity-and-access](../../../docs/30-domain/Identity-and-access.md).
+Исполняемый декларативный источник — [schema.sql](../../schema.sql).
+Правила участия и доступа определены в [Identity-and-access](../../../docs/30-domain/Identity-and-access.md).
 
-| Таблица              | Целевые поля и ограничения                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`              | Сохранить `id`, unique нормализованный `phone_e164`, nullable `name` с непустым btrim, глобальные `blocked_at/blocked_by` с парной nullable-проверкой, account `created_at/updated_at`. После перевода всех SQL-потребителей удалить `users.role` и enum `user_role`                                                                                                                                                                                                  |
-| `customers`          | `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT`, `registered_at timestamptz NOT NULL`. Строка означает завершённую регистрацию; нет роли, отдельного имени или block-флага                                                                                                                                                                                                                                                                         |
-| `employees`          | `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT`, `role staff_role NOT NULL`, enum `barista\|administrator`; `access_disabled_at timestamptz NULL`, `access_disabled_by UUID NULL REFERENCES users(id) ON DELETE RESTRICT`; `created_at/updated_at`. Disabled timestamp/actor либо оба null, либо оба присутствуют. Enabled выводится из `access_disabled_at IS NULL`, отдельный flag не хранится. Роль и строка сохраняются после окончания работы |
-| `sessions`           | Сохранить `user_id`, ID, refresh/revocation/timestamp-поля; добавить `context auth_context NOT NULL`, enum `customer\|staff`. Контекст фиксируется при создании; роль/permissions в session не хранятся                                                                                                                                                                                                                                                               |
-| `push_subscriptions` | Сохранить `user_id`, глобально unique endpoint, proof keys, `association_version`; добавить `context auth_context NOT NULL`, получаемый из проверенной session, с одним владельцем/контекстом endpoint                                                                                                                                                                                                                                                                |
+| Таблица              | Поля и ограничения                                                                                                                                                                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`              | UUID `id`, нормализованный `phone_e164`, обязательный `account_context auth_context`, `UNIQUE (phone_e164, account_context)`. Имя, блокировка и метки создания и обновления принадлежат одному аккаунту. `UNIQUE (id, account_context)` обеспечивает составные внешние ключи.                              |
+| `customers`          | `user_id` как первичный ключ, `registered_at`, вычисляемый `account_context='customer'`. Составной FK допускает регистрацию только на customer-аккаунте.                                                                                                                                                   |
+| `employees`          | `user_id` как первичный ключ, вычисляемый `account_context='staff'`, роль `barista\|administrator`, метки создания и обновления, парные `access_disabled_at` и `access_disabled_by`. Составной FK допускает участие только на staff-аккаунте. Рабочий доступ определяется по `access_disabled_at IS NULL`. |
+| `sessions`           | Сохранённые параметры сессии, ротации и отзыва, обязательный `context auth_context`. FK `(user_id, context)` фиксирует соответствие аккаунту.                                                                                                                                                              |
+| `push_subscriptions` | Уникальный endpoint, proof keys, `association_version`, контекст из проверенной сессии. FK `(user_id, context)` фиксирует соответствие аккаунту.                                                                                                                                                           |
 
-Customer-регистрация атомарно обеспечивает настоящее непустое account name
-и customer row. Это application transaction invariant; межтабличный SQL CHECK
-не объявляется механизмом его обеспечения. Наличие name не создаёт участие.
-Нет удаления customer/employee через рабочие команды, HR reason/history-table
-или второй account identity.
+Регистрация клиента заполняет непустое имя и вставляет строку в `customers`
+в одной прикладной транзакции. Запись `customers` подтверждает завершение
+регистрации. Рабочие команды сохраняют employee и историю после отключения доступа.
 
 ## Ссылки и история
 
-`orders.customer_id` сохраняет UUID аккаунта, FK меняется с users на
-`customers(user_id)`. Ownership и idempotency scope остаются account ID;
-name/phone по-прежнему читаются из users. Значения order ID/customer ID,
+`orders.customer_id` ссылается на `customers(user_id)`. Владение заказами
+и ключи идемпотентности используют ID customer-аккаунта. Его имя и телефон
+читаются из `users`. Значения order ID/customer ID,
 снимки, события и keys не переназначаются рабочими операциями.
 
-`users.blocked_by`, `employees.access_disabled_by`, `sessions.user_id`,
-`push_subscriptions.user_id`, `audit_events.actor_id`,
+`users.blocked_by`, `employees.access_disabled_by`, `audit_events.actor_id`,
 `service_settings.updated_by`, `service_operating_settings.updated_by`,
 `orders.rejected_by`, `order_events.actor_id` ссылаются на `users.id`.
-Staff-row ID не заменяет actor; бывший сотрудник остаётся исторически валиден.
-Остальные FK delete modes и индексы сохраняются, кроме названной смены
-customer FK и новых membership/context ограничений.
+Actor остаётся аккаунтом сотрудника после окончания его работы.
 
 Полный runtime SQL-переход охватывает OTP/refresh/me/registration, staff
 administrator-count/phone conflict/mutations, order gates, push recipient/
@@ -108,21 +100,18 @@ transfer/hydration и seed/CLI. Lock order, rechecks и совместный rol
 
 ## Bootstrap и существующая CLI
 
-Целевой seed сохраняет детерминированный каталог и создаёт для
-`BOOTSTRAP_ADMIN_PHONE` account+employee administrator без customer-участия
-и без выдуманного имени. Existing schema/seed presence checks включают новые
-обязательные таблицы. Сохранение customer-истории при work disable проверяется
-внутри жизненного цикла запущенного приложения и не отменяет одноразовость БД.
+Seed сохраняет детерминированный каталог и создаёт для
+`BOOTSTRAP_ADMIN_PHONE` staff-аккаунт и employee с ролью administrator.
+У bootstrap-аккаунта допустимо пустое имя `null`.
 
 Из `backend` существующая команда
 `npm run staff -- upsert --phone +7XXXXXXXXXX --role barista|administrator|customer`
-сохраняет phone validation и upsert, но переводит роль в участия:
+выбирает контекст upsert по роли:
 
-- `barista|administrator` присоединяет/меняет employee и сохраняет customer,
-  существующее имя и GLOBAL block; disabled work access молча не включается.
-- `customer` отключает существующий рабочий доступ. При настоящем имени
-  обеспечивает customer-участие, без имени оставляет обычную регистрацию
-  незавершённой. Новый unnamed account не получает выдуманного имени.
+- `barista|administrator` использует staff-аккаунт. Добавляет employee или
+  меняет рабочую роль с сохранением имени, блокировки и состояния доступа.
+- `customer` использует customer-аккаунт. При сохранённом имени обеспечивает
+  customer-участие, при отсутствии имени регистрация завершается в приложении.
 
 CLI использует те же membership-инварианты, блокировки, last-admin защиту
 и отзыв по контексту; no-op не дублирует аудит. `actor_id` остаётся account
@@ -130,6 +119,3 @@ ID изменяемого аккаунта, `request_id=operations:<uuid>` от�
 вызов от HTTP actor. Второй административный механизм/новая helper-команда
 не создаётся. HTTP role=customer mapping определён в
 [account API](../../../docs/50-interfaces/Authentication-API.md#опубликованные-account-routes-users).
-
-В этой документационной партии БД, seed и CLI не запускались; тестовый reset
-не разрешён. Schema/seed/runtime и OpenAPI принимаются отдельными владельцами.

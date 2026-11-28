@@ -33,6 +33,7 @@
         :state="state"
         :name-readonly="props.nameReadonly"
         :is-loading="props.isLoading"
+        :is-resending="props.isResending"
         :otp="otp"
         :resend-remaining-seconds="resendRemainingSeconds"
         @back-to-phone="emit('backToPhone')"

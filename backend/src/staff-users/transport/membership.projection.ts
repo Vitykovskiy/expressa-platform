@@ -6,7 +6,11 @@ import type { EmployeeDto } from "./membership.dto";
 
 export function toAccountDto(user: StaffUser): StaffUserDto {
   return {
-    ...user,
+    id: user.id,
+    name: user.name,
+    phoneE164: user.phoneE164,
+    employee: user.employee,
+    blocked: user.blocked,
     customer:
       user.customer === null
         ? null

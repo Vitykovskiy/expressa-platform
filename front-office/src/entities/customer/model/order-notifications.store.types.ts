@@ -1,4 +1,5 @@
 import type { PushSubscriptionRequest } from "@/shared/api/push.api";
+import type { PushSubscriptionAssociation } from "@/shared/api/push.api.types";
 import type { ApiClient } from "@/shared/api/client";
 
 export type NotificationPresentationState =
@@ -21,6 +22,7 @@ export type OrderNotificationsState = {
   accountId: string | null;
   accessToken: string | null;
   generation: number;
+  association: PushSubscriptionAssociation | null;
   operation: NotificationOperation;
   publicKey: string | null;
   state: NotificationPresentationState;

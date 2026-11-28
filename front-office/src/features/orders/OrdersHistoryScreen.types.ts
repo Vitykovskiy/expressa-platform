@@ -1,17 +1,16 @@
 import type { CustomerOrder } from "@/shared/api/orders.api";
 
 export interface OrdersHistoryScreenProps {
-  errorMessage: string | null;
   hasMore: boolean;
   loading: boolean;
+  loadingMoreDisabled: boolean;
   orders: CustomerOrder[];
-  staleMessage: string | null;
+  pendingRepeatId: string | null;
+  failedRepeatId: string | null;
 }
 
 export type OrdersHistoryScreenEmits = {
   continueShopping: [];
   loadMore: [];
-  repeat: [orderId: string];
-  retry: [];
-  signOut: [];
+  repeat: [orderId: string, trigger?: EventTarget | null];
 };

@@ -4,10 +4,6 @@
       <h1 id="menu-root-title" class="menu-root__title" tabindex="-1">Меню</h1>
     </header>
 
-    <p class="menu-root__feedback" role="status" aria-atomic="true">
-      {{ feedback ?? "" }}
-    </p>
-
     <p v-if="categories.length === 0" class="menu-root__empty" role="status">
       В меню пока нет категорий
     </p>
@@ -78,18 +74,6 @@ function selectCategory(categoryId: string): void {
   font-weight: var(--customer-font-weight-bold);
   text-align: center;
 }
-.menu-root__feedback {
-  min-height: 0;
-  margin: 0;
-  padding: 0 var(--customer-space-9);
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-body);
-  font-weight: var(--customer-font-weight-semibold);
-  line-height: var(--customer-line-height-body);
-}
-.menu-root__feedback:not(:empty) {
-  padding-bottom: var(--customer-space-7);
-}
 .menu-root__categories {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
@@ -147,8 +131,7 @@ function selectCategory(categoryId: string): void {
 }
 @media (min-width: 1024px) {
   .menu-root__header,
-  .menu-root__categories,
-  .menu-root__feedback {
+  .menu-root__categories {
     max-width: none;
     margin: 0;
     padding-right: 0;

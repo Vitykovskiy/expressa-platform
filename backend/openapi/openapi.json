@@ -289,7 +289,7 @@
     },
     "/api/v2/me/registration": {
       "post": {
-        "description": "Customer context only; no prior customer membership required. First enrollment preserves a canonical staff name or returns USER_NAME_CONFLICT. Completed repeats return the stored profile without overwriting name; no cookie replacement or staff privilege change.",
+        "description": "Registers the signed-in customer account using the supplied name. A staff account with the same phone is independent. Repeats return the registered profile.",
         "operationId": "MeController_completeRegistration",
         "parameters": [],
         "requestBody": {
@@ -3239,7 +3239,17 @@
     "/api/v3/orders": {
       "get": {
         "operationId": "OrdersV3Controller_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque nextCursor from the preceding customer orders page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -3247,6 +3257,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomerOrdersV3PageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
                 }
               }
             }
@@ -4129,7 +4149,7 @@
     },
     "/api/v3/backoffice/users": {
       "get": {
-        "description": "Published account projection: enabled employee role, otherwise customer; blocked is GLOBAL account block. Customer and employee memberships are independent required fields. New UI uses explicit employees/customers resources.",
+        "description": "Customer and staff accounts have separate IDs even when they share a phone. The compatibility role projects an enabled employee role or customer. blocked applies to this account.",
         "operationId": "StaffUsersController_list",
         "parameters": [
           {
@@ -4226,6 +4246,7 @@
         ]
       },
       "post": {
+        "description": "The role selects the account context. Phone uniqueness applies within that context.",
         "operationId": "StaffUsersController_create",
         "parameters": [],
         "requestBody": {
@@ -4313,7 +4334,7 @@
     },
     "/api/v3/backoffice/users/{userId}/role": {
       "patch": {
-        "description": "Staff role attaches/changes employee without re-enabling disabled access or deleting customer membership. customer disables work access and enrolls customer only with an existing canonical name. No-op uses resulting stored memberships. Work changes revoke staff sessions/push only.",
+        "description": "Staff roles attach or change employee membership while preserving work access. customer enrolls a named customer account. A role from another account context returns USER_ACCESS_CONFLICT.",
         "operationId": "StaffUsersController_changeRole",
         "parameters": [
           {
@@ -4421,7 +4442,7 @@
     },
     "/api/v3/backoffice/users/{userId}/block": {
       "patch": {
-        "description": "Block revokes ALL session and push contexts. Unblock restores eligibility only. Employee work-access actions use /employees/{userId}/access.",
+        "description": "Block revokes sessions and removes push associations for this account ID. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
         "operationId": "StaffUsersController_changeBlocked",
         "parameters": [
           {
@@ -4625,7 +4646,7 @@
         ]
       },
       "post": {
-        "description": "Reuse same phone/account/customer history; canonical-name conflicts are explicit. Existing employee membership is a phone conflict, including disabled staff. Revokes prior denied staff sessions.",
+        "description": "Finds or creates the staff account by phone. An existing customer account with that phone is independent. Existing employee membership is a phone conflict, including disabled staff. Revokes prior denied staff sessions.",
         "operationId": "EmployeesController_enroll",
         "parameters": [],
         "requestBody": {
@@ -4713,7 +4734,7 @@
     },
     "/api/v3/backoffice/employees/{userId}/role": {
       "patch": {
-        "description": "Preserves membership access/customer data; real change atomically revokes staff sessions/push only. Self/last-admin protections apply; equal role is no-op.",
+        "description": "Preserves work access. A role change atomically revokes the account's staff sessions and push associations. Self and last-admin protections apply.",
         "operationId": "EmployeesController_changeRole",
         "parameters": [
           {
@@ -5262,7 +5283,7 @@
               "customer",
               "staff"
             ],
-            "description": "Explicit app context. Omission infers enabled staff once under account lock, otherwise customer. Invalid supplied values are rejected."
+            "description": "Account context for this sign-in. If omitted, selects staff when the phone has an enabled employee, otherwise customer."
           },
           "phone": {
             "type": "string",

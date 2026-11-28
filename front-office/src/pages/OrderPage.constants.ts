@@ -9,10 +9,8 @@ export const orderPageStageLabels = {
 export const orderPageMessages = {
   unavailable: "Заказ недоступен.",
   loadFailed: "Не удалось загрузить заказ.",
-  refreshing: "Обновляем заказ",
+  retryHint: "Попробуйте загрузить его ещё раз.",
   refreshFailed: "Не удалось обновить заказ.",
-  repeatPreparing: "Проверяем доступность позиций…",
-  staleData: "Показаны последние доступные данные.",
 } as const;
 
 export const orderPollingIntervalMs = 10_000;

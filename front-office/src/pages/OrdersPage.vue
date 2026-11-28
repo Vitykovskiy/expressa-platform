@@ -4,8 +4,11 @@
     @continue-shopping="continueShopping"
     @load-more="loadMore"
     @repeat="repeatOrder"
-    @retry="retry"
-    @sign-out="logout"
+  />
+  <OrderRepeatDialog
+    v-model="confirmationOpen"
+    :return-focus-to="returnFocusTo"
+    @confirm="confirm"
   />
 </template>
 
@@ -14,37 +17,51 @@ import { computed, inject, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
+import OrderRepeatDialog from "@/features/orders/OrderRepeatDialog.vue";
 import OrdersHistoryScreen from "@/features/orders/OrdersHistoryScreen.vue";
 import type { OrdersHistoryScreenProps } from "@/features/orders/OrdersHistoryScreen.types";
 import { isOrderTerminal } from "@/features/orders/order-status";
+import { useOrderRepeat } from "@/features/orders/useOrderRepeat";
 import { apiClientKey } from "@/shared/api/client";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { createOrdersApi, type CustomerOrder } from "@/shared/api/orders.api";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const apiClient = inject(apiClientKey);
 const router = useRouter();
 const sessionStore = useSessionStore();
+const { notify } = useCustomerNotifications();
+const {
+  confirmationOpen,
+  failedOrderId,
+  pendingOrderId,
+  returnFocusTo,
+  prepare,
+  confirm,
+} = useOrderRepeat();
 const orders = ref<CustomerOrder[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
-const errorMessage = ref<string | null>(null);
-const staleMessage = ref<string | null>(null);
 const activeRefreshPending = ref(false);
 let pollingTimer: ReturnType<typeof setInterval> | null = null;
 let isMounted = false;
 let protectedReadOwner = 0;
+
 const screenProps = computed<OrdersHistoryScreenProps>(() => ({
-  errorMessage: errorMessage.value,
   hasMore: nextCursor.value !== null,
+  loadingMoreDisabled: activeRefreshPending.value,
   loading: loading.value,
   orders: orders.value,
-  staleMessage: staleMessage.value,
+  pendingRepeatId: pendingOrderId.value,
+  failedRepeatId: failedOrderId.value,
 }));
 
 onMounted(() => {
   isMounted = true;
   document.addEventListener("visibilitychange", syncPolling);
-  void reload();
+  void loadPage();
 });
+
 onUnmounted(() => {
   isMounted = false;
   protectedReadOwner += 1;
@@ -52,102 +69,78 @@ onUnmounted(() => {
   stopPolling();
 });
 
-async function reload(): Promise<void> {
-  orders.value = [];
-  nextCursor.value = null;
-  await loadPage();
-}
-
-async function retry(): Promise<void> {
-  if (!hasAuthenticatedSession()) {
-    await sessionStore.bootstrap();
-    if (!hasAuthenticatedSession()) {
-      return;
-    }
-  }
-
-  if (staleMessage.value !== null) {
-    await refreshActiveOrders();
-
-    return;
-  }
-
-  await reload();
-}
-
 function continueShopping(): void {
   void router.push("/");
 }
 
-function hasAuthenticatedSession(): boolean {
-  return sessionStore.status === "authenticated";
+function loadMore(): void {
+  if (nextCursor.value !== null) {
+    void loadPage(nextCursor.value);
+  }
 }
 
-async function loadMore(): Promise<void> {
-  await loadPage(nextCursor.value ?? undefined);
-}
+function repeatOrder(orderId: string, trigger?: EventTarget | null): void {
+  const source = orders.value.find((order) => order.id === orderId);
 
-async function repeatOrder(orderId: string): Promise<void> {
-  await router.push({ path: `/orders/${orderId}`, query: { repeat: "1" } });
-}
-
-async function logout(): Promise<void> {
-  await sessionStore.logout();
-  await router.replace("/");
+  if (source !== undefined) {
+    void prepare(source, trigger);
+  }
 }
 
 async function loadPage(cursor?: string): Promise<void> {
   if (
     loading.value ||
+    activeRefreshPending.value ||
     apiClient === undefined ||
     sessionStore.accessToken === null
   ) {
     return;
   }
 
-  loading.value = true;
   const owner = ++protectedReadOwner;
+  const previousOrders = orders.value;
 
-  errorMessage.value = null;
+  loading.value = true;
+
   try {
     const page = await sessionStore.readProtected(
       (accessToken) =>
         createOrdersApi(apiClient).listOrders(accessToken, cursor),
       () => ownsProtectedRead(owner),
-      clearOrdersForSessionBoundary,
+      clearHistory,
     );
 
     if (!ownsProtectedRead(owner)) {
       return;
     }
 
-    const knownIds = new Set(orders.value.map((order) => order.id));
+    const knownIds = new Set(previousOrders.map((order) => order.id));
 
     orders.value = [
-      ...orders.value,
+      ...previousOrders,
       ...page.orders.filter((order) => !knownIds.has(order.id)),
     ];
     nextCursor.value = page.nextCursor;
-    staleMessage.value = null;
-  } catch {
-    if (sessionStore.status !== "authenticated") {
-      clearOrdersForSessionBoundary();
+  } catch (error) {
+    if (ownsProtectedRead(owner)) {
+      showHistoryError(error, "Не удалось загрузить историю заказов.");
     }
-
-    errorMessage.value = "Не удалось загрузить историю заказов.";
   } finally {
-    loading.value = false;
-    syncPolling();
+    if (ownsProtectedRead(owner)) {
+      loading.value = false;
+      syncPolling();
+    }
   }
 }
 
-function hasActiveOrders(): boolean {
-  return orders.value.some((order) => !isOrderTerminal(order));
-}
-
 function syncPolling(): void {
-  if (document.hidden || !hasActiveOrders()) {
-    return stopPolling();
+  if (
+    document.hidden ||
+    !orders.value.some((order) => !isOrderTerminal(order))
+  ) {
+    stopPolling();
+
+    return;
   }
 
   if (pollingTimer === null) {
@@ -163,11 +156,17 @@ function stopPolling(): void {
   pollingTimer = null;
 }
 
-function clearOrdersForSessionBoundary(): void {
+function clearHistory(): void {
   stopPolling();
   orders.value = [];
   nextCursor.value = null;
-  staleMessage.value = null;
+}
+
+function showHistoryError(error: unknown, message: string): void {
+  clearHistory();
+  if (sessionStore.status === "authenticated") {
+    notify(getCustomerErrorMessage(error, message));
+  }
 }
 
 function ownsProtectedRead(owner: number): boolean {
@@ -176,30 +175,36 @@ function ownsProtectedRead(owner: number): boolean {
 
 async function refreshActiveOrders(): Promise<void> {
   if (
+    loading.value ||
     activeRefreshPending.value ||
     apiClient === undefined ||
     sessionStore.accessToken === null ||
-    document.hidden ||
-    !hasActiveOrders()
+    document.hidden
   ) {
     return;
   }
 
-  activeRefreshPending.value = true;
-  const owner = ++protectedReadOwner;
-  let refreshFailed = false;
+  const previousOrders = orders.value;
+  const previousCursor = nextCursor.value;
+  const activeOrders = previousOrders.filter(
+    (order) => !isOrderTerminal(order),
+  );
 
+  if (activeOrders.length === 0) {
+    return;
+  }
+
+  const owner = ++protectedReadOwner;
+
+  activeRefreshPending.value = true;
   try {
     const api = createOrdersApi(apiClient);
-    const activeOrders = orders.value.filter(
-      (order) => !isOrderTerminal(order),
-    );
     const refreshed = await Promise.all(
       activeOrders.map((order) =>
         sessionStore.readProtected(
           (accessToken) => api.getOrder(accessToken, order.id),
           () => ownsProtectedRead(owner),
-          clearOrdersForSessionBoundary,
+          clearHistory,
         ),
       ),
     );
@@ -210,23 +215,16 @@ async function refreshActiveOrders(): Promise<void> {
 
     const byId = new Map(refreshed.map((order) => [order.id, order]));
 
-    orders.value = orders.value.map((order) => byId.get(order.id) ?? order);
-    staleMessage.value = null;
-  } catch {
-    if (sessionStore.status !== "authenticated") {
-      clearOrdersForSessionBoundary();
-
-      return;
+    orders.value = previousOrders.map((order) => byId.get(order.id) ?? order);
+    nextCursor.value = previousCursor;
+    syncPolling();
+  } catch (error) {
+    if (ownsProtectedRead(owner)) {
+      showHistoryError(error, "Не удалось обновить историю заказов.");
     }
-
-    refreshFailed = true;
-    staleMessage.value =
-      "Не удалось обновить статус заказа. Показаны последние доступные данные.";
-    stopPolling();
   } finally {
-    activeRefreshPending.value = false;
-    if (!refreshFailed) {
-      syncPolling();
+    if (ownsProtectedRead(owner)) {
+      activeRefreshPending.value = false;
     }
   }
 }

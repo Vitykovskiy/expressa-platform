@@ -2,29 +2,31 @@
 title: "Авторизация и сессии"
 type: domain
 owner: backend
-last_verified: 2026-10-27
+last_verified: 2026-11-29
 sources:
   - ../../src/auth/transport/auth.controller.ts
   - ../../src/auth/application/logout.use-case.ts
   - ../../src/auth/adapters/postgres-auth.repository.ts
   - ../../src/staff-users/staff-users.module.ts
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
+  - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
 scope: backend
 ---
 
 # Авторизация и сессии
 
-## Целевой identity-контракт
+## Аккаунты и контекст сессии
 
 [ADR-017](../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md)
-задаёт независимые customer/employee-участия одного аккаунта и фиксированный
-контекст сессии. Исходники реализуют эту модель; полный DoD и независимая
-приёмка интеграции остаются отдельными проверками.
+задаёт политики участия и фиксированный контекст сессии.
+[ADR-019](../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md)
+разделяет аккаунты customer и staff. При одинаковом телефоне у каждого
+аккаунта собственные ID, имя и состояние доступа.
 Один подробный владелец каждого контракта:
 
 - [Identity-and-access](../../../docs/30-domain/Identity-and-access.md): account,
-  каноническое имя, регистрация, авторизация, рабочий/global block, lock order,
+  имя, регистрация, авторизация, рабочий/global block, lock order,
   аудит, отзыв и контекст push.
 - [Authentication API](../../../docs/50-interfaces/Authentication-API.md): auth v2,
   обязательные nullable memberships/context, legacy scalar projection, новые
@@ -45,9 +47,9 @@ Auth, registration, staff transactions, guards, notification hydration/transfer
 
 ## Наблюдаемая граница исходников
 
-На 2026-10-27 текущие `schema.sql`, auth DTO/guard и staff transport используют
-независимые участия и фиксированный контекст. OTP создаёт только account;
-registration добавляет customer. Новые employees/customers-проекции отделены
+Схема хранит контекст аккаунта. OTP находит или создаёт аккаунт по телефону
+и контексту. Регистрация добавляет customer-участие к аккаунту клиента.
+Employees/customers-проекции отделены
 от сохранённого account API users. Это описание исходников, не положительный
 вердикт полного DoD или пользовательской приёмки.
 [Auth repository](../../src/auth/adapters/postgres-auth.repository.ts),
@@ -58,8 +60,5 @@ registration добавляет customer. Новые employees/customers-про�
 Текущие v2 OTP/refresh/logout/me остаются опубликованными.
 Logout controller/use case/repository сохраняют
 [ADR-009](../../../docs/20-architecture/ADR/ADR-009-explicit-logout-push-contract.md),
-с контекстным уточнением активной ветки по ADR-017. Подключение модулей,
-OpenAPI/snapshot-публикация и ручная API/БД-проверка имеют собственные
-доказательства; чтение исходников их не заменяет. Независимая приёмка полного
-результата не подтверждена; полный typecheck сохраняет ошибки неизменённых
-spec-исходников, которые запрещено исправлять без прямого запроса пользователя.
+с контекстным уточнением активной ветки по ADR-017. Поведение публикации,
+ручная проверка API и проверка состояния БД описаны в [Definition of Done](../../../docs/80-conventions/Code-Definition-of-Done-backend.md).

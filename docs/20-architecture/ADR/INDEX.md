@@ -31,3 +31,4 @@ scope: system
 | ADR-017: аккаунт, участия и контекст сессии           | [ADR-017](ADR-017-account-memberships-and-session-context.md)                                           | Принятый identity target; частично заменяет ADR-012, реализация отдельно    |
 
 - [ADR-018: customer pickup selection](ADR-018-customer-pickup-selection.md) — proposed, реализация и независимая приёмка учитываются отдельно.
+- [ADR-019: раздельные аккаунты клиентов и сотрудников](ADR-019-separate-customer-and-staff-accounts.md) — заменяет общую учётную запись из ADR-017.

@@ -5,28 +5,35 @@ CREATE TYPE order_stage AS ENUM ('CREATED', 'ACCEPTED', 'PREPARING', 'READY', 'I
 
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  phone_e164 text NOT NULL UNIQUE CHECK (phone_e164 ~ '^\+7[0-9]{10}$'),
+  phone_e164 text NOT NULL CHECK (phone_e164 ~ '^\+7[0-9]{10}$'),
+  account_context auth_context NOT NULL,
   name text CHECK (name IS NULL OR btrim(name) <> ''),
   blocked_at timestamptz,
   blocked_by uuid REFERENCES users (id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CHECK ((blocked_at IS NULL) = (blocked_by IS NULL))
+  CHECK ((blocked_at IS NULL) = (blocked_by IS NULL)),
+  UNIQUE (phone_e164, account_context),
+  UNIQUE (id, account_context)
 );
 
 CREATE TABLE customers (
-  user_id uuid PRIMARY KEY REFERENCES users (id) ON DELETE RESTRICT,
-  registered_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+  user_id uuid PRIMARY KEY,
+  account_context auth_context GENERATED ALWAYS AS ('customer'::auth_context) STORED,
+  registered_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id, account_context) REFERENCES users (id, account_context) ON DELETE RESTRICT
 );
 
 CREATE TABLE employees (
-  user_id uuid PRIMARY KEY REFERENCES users (id) ON DELETE RESTRICT,
+  user_id uuid PRIMARY KEY,
+  account_context auth_context GENERATED ALWAYS AS ('staff'::auth_context) STORED,
   role staff_role NOT NULL,
   access_disabled_at timestamptz,
   access_disabled_by uuid REFERENCES users (id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CHECK ((access_disabled_at IS NULL) = (access_disabled_by IS NULL))
+  CHECK ((access_disabled_at IS NULL) = (access_disabled_by IS NULL)),
+  FOREIGN KEY (user_id, account_context) REFERENCES users (id, account_context) ON DELETE RESTRICT
 );
 
 CREATE TABLE otp_challenges (
@@ -46,7 +53,7 @@ CREATE INDEX otp_challenges_open_expires_at ON otp_challenges (expires_at) WHERE
 
 CREATE TABLE sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+  user_id uuid NOT NULL,
   context auth_context NOT NULL,
   refresh_token_hash text NOT NULL UNIQUE,
   expires_at timestamptz NOT NULL,
@@ -55,7 +62,8 @@ CREATE TABLE sessions (
   rotated_at timestamptz,
   CHECK (expires_at > created_at),
   CHECK (revoked_at IS NULL OR revoked_at >= created_at),
-  CHECK (rotated_at IS NULL OR rotated_at >= created_at)
+  CHECK (rotated_at IS NULL OR rotated_at >= created_at),
+  FOREIGN KEY (user_id, context) REFERENCES users (id, account_context) ON DELETE RESTRICT
 );
 CREATE INDEX sessions_user_id ON sessions (user_id);
 
@@ -243,7 +251,7 @@ CREATE INDEX order_events_order_id_occurred_at_idx ON order_events (order_id, oc
 
 CREATE TABLE push_subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
   context auth_context NOT NULL,
   endpoint text NOT NULL CHECK (btrim(endpoint) <> ''),
   p256dh text NOT NULL CHECK (btrim(p256dh) <> ''),
@@ -251,7 +259,8 @@ CREATE TABLE push_subscriptions (
   association_version uuid NOT NULL DEFAULT gen_random_uuid(),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (endpoint)
+  UNIQUE (endpoint),
+  FOREIGN KEY (user_id, context) REFERENCES users (id, account_context) ON DELETE CASCADE
 );
 CREATE INDEX push_subscriptions_user_id_idx ON push_subscriptions (user_id);
 

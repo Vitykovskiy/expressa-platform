@@ -248,11 +248,7 @@ async function main(): Promise<void> {
             before.blocked,
             await repository.countActiveAdministrators(),
           );
-          const after = await repository.changeRole(
-            before.id,
-            "administrator",
-            before.id,
-          );
+          const after = await repository.changeRole(before.id, "administrator");
 
           await repository.revokeAccess(before.id, "staff");
           await repository.writeAudit({

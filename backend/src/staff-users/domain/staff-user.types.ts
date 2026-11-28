@@ -1,4 +1,5 @@
 import type {
+  AuthContext,
   CustomerMembership,
   EmployeeMembership,
   StaffRole,
@@ -8,6 +9,7 @@ import type {
 /** Представление аккаунта; совместимый role строится только в transport. */
 export type StaffUser = {
   id: string;
+  accountContext: AuthContext;
   name: string | null;
   phoneE164: string;
   customer: CustomerMembership | null;

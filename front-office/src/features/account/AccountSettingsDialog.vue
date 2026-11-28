@@ -30,15 +30,6 @@
           </div>
         </div>
       </template>
-      <template v-else>
-        <p class="account-settings__guest-message">Вы не вошли в аккаунт</p>
-        <ui-btn
-          class="account-settings__primary"
-          type="button"
-          @click="emit('signIn')"
-          >Войти</ui-btn
-        >
-      </template>
       <section
         v-if="props.authenticated"
         class="account-settings__row account-settings__notifications"
@@ -47,18 +38,18 @@
         <div class="account-settings__row-content">
           <h3 id="account-notifications-title">Уведомления о заказах</h3>
           <p class="account-settings__status">
-            {{ description }}
+            {{ isEnabled ? "Включены" : "Выключены" }}
           </p>
         </div>
         <ui-btn
-          v-if="notificationControl !== null"
           class="account-settings__notification-switch"
           type="button"
-          :aria-label="notificationControl.label"
-          :aria-pressed="notificationControl.isEnabled"
+          role="switch"
+          aria-label="Уведомления о заказах"
+          :aria-checked="isEnabled"
           :disabled="isBusy"
           :loading="notifications.operation !== null"
-          @click="runNotificationAction(notificationControl.action)"
+          @click="toggleNotifications"
         >
           <span aria-hidden="true" class="account-settings__switch-track">
             <span class="account-settings__switch-thumb" />
@@ -87,6 +78,7 @@
 import { computed, watch } from "vue";
 import { LogOut, Phone, X } from "lucide-vue-next";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
+import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
@@ -103,98 +95,13 @@ const notifications = useOrderNotificationsStore();
 const isBusy = computed(
   () => notifications.operation !== null || props.logoutPending,
 );
-const description = computed(
-  () =>
-    ({
-      checking: "Проверяем уведомления…",
-      unsupported: "Этот браузер не поддерживает уведомления.",
-      denied: "Уведомления заблокированы в настройках устройства или браузера.",
-      failed_check: "Проверьте, включены ли уведомления о заказах.",
-      failed_enable: "Сообщим, когда заказ будет готов.",
-      failed_disable: "Сообщим, когда заказ будет готов.",
-      off_current: "Сообщим, когда заказ будет готов.",
-      on_current: "Сообщим, когда заказ будет готов.",
-      other_account:
-        "На этом устройстве уведомления включены для другого аккаунта.",
-      anonymous_subscription: "",
-      anonymous_off: "",
-    })[notifications.state],
-);
-const notificationFeedback = computed(() => {
-  if (notifications.state === "failed_check") {
-    return "Не удалось проверить уведомления. Попробуйте ещё раз.";
-  }
-
-  if (notifications.state === "failed_enable") {
-    return "Не удалось включить уведомления. Попробуйте ещё раз.";
-  }
-
-  if (notifications.state === "failed_disable") {
-    return "Не удалось выключить уведомления. Попробуйте ещё раз.";
-  }
-
-  return null;
-});
-const notificationControl = computed(() => {
-  switch (notifications.state) {
-    case "denied":
-      return {
-        action: "inspect" as const,
-        isEnabled: false,
-        label: "Проверить уведомления снова",
-      };
-    case "failed_check":
-      return {
-        action: "inspect" as const,
-        isEnabled: false,
-        label: "Повторить проверку уведомлений",
-      };
-    case "off_current":
-    case "other_account":
-    case "failed_enable":
-      return {
-        action: "enable" as const,
-        isEnabled: false,
-        label: "Включить уведомления о заказах",
-      };
-    case "on_current":
-    case "failed_disable":
-      return {
-        action: "disable" as const,
-        isEnabled: true,
-        label:
-          notifications.state === "failed_disable"
-            ? "Повторить выключение уведомлений"
-            : "Выключить уведомления о заказах",
-      };
-    case "anonymous_off":
-    case "anonymous_subscription":
-    case "checking":
-    case "unsupported":
-      return null;
-  }
-
-  return null;
-});
+const isEnabled = computed(() => notifications.association === "current");
 
 watch(
   () => props.modelValue,
   (open) => {
     if (open && props.authenticated) {
-      void notifications.inspect();
-    }
-  },
-);
-
-watch(
-  () => notifications.operation,
-  (operation, previousOperation) => {
-    if (operation !== null || previousOperation === null || !props.modelValue) {
-      return;
-    }
-
-    if (props.authenticated && notificationFeedback.value !== null) {
-      emit("feedback", notificationFeedback.value);
+      void inspectNotifications();
     }
   },
 );
@@ -208,28 +115,44 @@ watch(
   },
 );
 
-function enable(): Promise<void> {
-  rememberChoice();
+async function inspectNotifications(): Promise<void> {
+  await notifications.inspect();
 
-  return notifications.enable(notifications.state === "other_account");
+  if (props.modelValue && notifications.state === "failed_check") {
+    emit("feedback", orderNotificationsMessages.failedInspection);
+  }
 }
 
-function disable(): Promise<void> {
+async function toggleNotifications(): Promise<void> {
+  if (isBusy.value) {
+    return;
+  }
+
+  const accountId = props.accountId;
+  const wasEnabled = isEnabled.value;
+
   rememberChoice();
+  if (wasEnabled) {
+    await notifications.disable();
+  } else {
+    await notifications.enable(notifications.association === "other");
+  }
 
-  return notifications.disable();
-}
+  if (props.accountId !== accountId || !props.modelValue) {
+    return;
+  }
 
-function runNotificationAction(
-  action: "inspect" | "enable" | "disable",
-): Promise<void> {
-  switch (action) {
-    case "inspect":
-      return notifications.inspect();
-    case "enable":
-      return enable();
-    case "disable":
-      return disable();
+  if (notifications.state === "denied") {
+    emit("feedback", orderNotificationsMessages.blocked);
+  } else if (notifications.state === "unsupported") {
+    emit("feedback", orderNotificationsMessages.unsupported);
+  } else if (isEnabled.value === wasEnabled) {
+    emit(
+      "feedback",
+      wasEnabled
+        ? orderNotificationsMessages.failedDisable
+        : orderNotificationsMessages.failedEnable,
+    );
   }
 }
 
@@ -317,8 +240,7 @@ function rememberChoice(): void {
   font-weight: var(--customer-font-weight-extrabold);
   line-height: var(--customer-line-height-label);
 }
-.account-settings__status,
-.account-settings__guest-message {
+.account-settings__status {
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-label);
@@ -345,12 +267,11 @@ function rememberChoice(): void {
   background: var(--customer-surface-account);
   border-radius: var(--customer-radius-round);
 }
-.account-settings__notification-switch[aria-pressed="true"]
+.account-settings__notification-switch[aria-checked="true"]
   .account-settings__switch-track {
   justify-content: flex-end;
   background: var(--customer-surface);
 }
-.account-settings__primary,
 .account-settings__logout {
   min-height: 48px;
   padding: var(--customer-space-6);
@@ -364,7 +285,6 @@ function rememberChoice(): void {
   width: 100%;
   gap: var(--customer-space-6);
 }
-.account-settings__primary:hover:not(:disabled),
 .account-settings__logout:hover:not(:disabled) {
   background: var(--customer-color-surface-subtle);
 }

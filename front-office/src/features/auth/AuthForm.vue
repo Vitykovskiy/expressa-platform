@@ -25,11 +25,6 @@
         <Phone class="auth-form__field-icon" aria-hidden="true" />
       </template>
     </ui-text-field>
-    <UiFieldMessage
-      class="auth-form__error-message"
-      :message="props.state.errorMessage"
-      tone="error"
-    />
     <ui-btn
       block
       class="auth-form__primary-button"
@@ -65,17 +60,12 @@
       :model-value="props.otp"
       @update:model-value="updateOtp"
     />
-    <UiFieldMessage
-      class="auth-form__error-message"
-      :message="props.state.errorMessage"
-      tone="error"
-    />
     <ui-btn
       block
       class="auth-form__primary-button"
       color="surface"
       :disabled="!canVerifyOtp || isLoading"
-      :loading="isLoading"
+      :loading="isLoading && !props.isResending"
       size="x-large"
       type="submit"
     >
@@ -95,6 +85,7 @@
         class="auth-form__ghost-button"
         :disabled="isLoading"
         variant="text"
+        :loading="props.isResending"
         @click="resendCode"
       >
         Отправить код ещё раз
@@ -121,11 +112,6 @@
       :readonly="props.nameReadonly"
       autocomplete="name"
       aria-label="Ваше имя"
-      :aria-describedby="
-        props.state.errorMessage ? 'auth-name-error' : undefined
-      "
-      :aria-invalid="Boolean(props.state.errorMessage)"
-      :error="Boolean(props.state.errorMessage)"
       autofocus
       base-color="var(--customer-border)"
       bg-color="var(--customer-color-surface-subtle)"
@@ -142,12 +128,6 @@
         <UserRound class="auth-form__field-icon" aria-hidden="true" />
       </template>
     </ui-text-field>
-    <UiFieldMessage
-      id="auth-name-error"
-      class="auth-form__error-message"
-      :message="props.state.errorMessage"
-      tone="error"
-    />
     <ui-btn
       block
       class="auth-form__primary-button"
@@ -166,7 +146,6 @@
 import { computed } from "vue";
 import { ArrowLeft, Phone, UserRound } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import UiFieldMessage from "@/shared/ui/customer/field-message/UiFieldMessage.vue";
 import UiTextField from "@/shared/ui/customer/text-field/UiTextField.vue";
 import { authFormLimits } from "./AuthForm.constants";
 import type { AuthFormEmits, AuthFormProps } from "./AuthForm.types";
@@ -293,12 +272,9 @@ function submitName() {
   min-height: 2.75rem;
 }
 
-.auth-form :deep(.auth-form__error-message.v-alert) {
-  /* Тональный цвет ошибки Vuetify не обеспечивает читаемость на фоне формы входа. */
-  background: var(--customer-color-blue-700) !important;
-  border: 1px solid var(--customer-danger-pale);
-  color: var(--customer-color-white) !important;
-  font-weight: var(--customer-font-weight-semibold);
+.auth-form__field :deep(input),
+.auth-form__field :deep(input::placeholder) {
+  font-size: var(--customer-font-size-lg);
 }
 
 .auth-form__cooldown {

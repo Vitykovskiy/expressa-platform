@@ -3,21 +3,29 @@
     :choices="choices"
     :selection="selection"
     :loading="loading"
+    :read-failed="readFailed"
+    :day-label="dayLabel"
+    :reconfirmed-total-rub="checkout.reconfirmedTotal"
     :busy="busy"
     :locked="locked"
     :can-submit="canSubmit"
     :message="message"
-    :notification="notification"
     @select="select"
     @confirm="submit"
     @refresh="load"
     @back="back"
-    @dismiss-notification="notification = null"
   />
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, shallowRef } from "vue";
+import {
+  computed,
+  inject,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
@@ -25,11 +33,14 @@ import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useCheckoutStore } from "@/features/checkout/checkout.store";
 import {
   checkoutErrorCodes,
+  checkoutMessages,
   checkoutStatuses,
 } from "@/features/checkout/checkout.store.constants";
 import SlotPickerScreen from "@/features/checkout/SlotPickerScreen.vue";
 import { apiClientKey } from "@/shared/api/client";
 import { createPickupSlotsApi } from "@/shared/api/pickup-slots.api";
+import { pickupSlotDurationMs } from "@/shared/api/pickup-slots.api.constants";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { usePickupSelection } from "@/features/checkout/usePickupSelection";
 
 const client = inject(apiClientKey);
@@ -43,15 +54,23 @@ const router = useRouter();
 const session = useSessionStore();
 const cart = useCartStore();
 const checkout = useCheckoutStore();
-const notification = shallowRef<string | null>(null);
+const { notify } = useCustomerNotifications();
 let mounted = true;
-const busy = computed(() => checkout.status === checkoutStatuses.submitting);
+const sessionRefreshPending = shallowRef(false);
+const busy = computed(
+  () =>
+    sessionRefreshPending.value ||
+    checkout.status === checkoutStatuses.submitting,
+);
 const pendingRetry = computed(
   () =>
-    checkout.attempt !== null &&
+    checkout.hasPendingAttemptFor(session.currentUser?.id) &&
     checkout.errorCode === checkoutErrorCodes.network,
 );
 const locked = computed(() => busy.value || pendingRetry.value);
+const hasLockedAttempt = computed(
+  () => locked.value && checkout.hasPendingAttemptFor(session.currentUser?.id),
+);
 const pickup = usePickupSelection({
   locked,
   loadAvailability: () => {
@@ -62,32 +81,93 @@ const pickup = usePickupSelection({
     return session.readProtected(
       (token) => pickupApi.load(token),
       () => mounted,
-      () => {
-        notification.value = null;
-      },
     );
   },
 });
-const { choices, loading, load, select } = pickup;
+const { loading, load, readFailed, select } = pickup;
 const selection = computed(() =>
-  pendingRetry.value
+  hasLockedAttempt.value
     ? (checkout.attempt?.request.pickupSlotStart ?? "automatic")
     : pickup.selection.value,
 );
-const message = computed(() =>
-  pendingRetry.value
-    ? "Не удалось получить ответ. Повторите оформление, чтобы узнать результат. Корзина сохранена."
-    : pickup.message.value,
-);
+const choices = computed(() => {
+  const selectedStart = selection.value;
+
+  if (
+    !hasLockedAttempt.value ||
+    selectedStart === null ||
+    selectedStart === "automatic"
+  ) {
+    return pickup.choices.value;
+  }
+
+  if (
+    pickup.choices.value.some((choice) => choice.startsAt === selectedStart)
+  ) {
+    return pickup.choices.value;
+  }
+
+  const end = new Date(
+    Date.parse(selectedStart) + pickupSlotDurationMs,
+  ).toISOString();
+
+  return [
+    {
+      startsAt: selectedStart,
+      label: `${selectedStart.slice(11, 16)}–${end.slice(11, 16)}`,
+      available: true,
+    },
+  ];
+});
+const dayLabel = computed(() => {
+  const selectedStart = selection.value;
+
+  if (
+    hasLockedAttempt.value &&
+    selectedStart !== null &&
+    selectedStart !== "automatic" &&
+    selectedStart.slice(0, 10) !== new Date().toISOString().slice(0, 10)
+  ) {
+    return new Date(selectedStart).toLocaleDateString("ru-RU", {
+      timeZone: "UTC",
+    });
+  }
+
+  return "Сегодня";
+});
+const message = computed(() => {
+  if (hasLockedAttempt.value) {
+    return null;
+  }
+
+  return checkout.errorCode === checkoutErrorCodes.intakeClosed
+    ? checkoutMessages.intakeClosed
+    : pickup.message.value;
+});
 const canSubmit = computed(
-  () => !busy.value && (pendingRetry.value || pickup.canSubmit.value),
+  () =>
+    !busy.value &&
+    (pendingRetry.value ||
+      (pickup.canSubmit.value &&
+        checkout.errorCode !== checkoutErrorCodes.itemUnavailable &&
+        checkout.errorCode !== checkoutErrorCodes.intakeClosed)),
 );
+
+watch(readFailed, (failed) => {
+  if (failed) {
+    notify(checkoutMessages.pickupReadFailed, "error");
+  }
+});
 
 onMounted(async () => {
   if (cart.items.length === 0) {
     await router.replace("/cart");
 
     return;
+  }
+
+  if (session.currentUser !== null) {
+    checkout.restoreAttempt(session.currentUser.id, cart.items);
   }
 
   if (pendingRetry.value) {
@@ -111,17 +191,39 @@ onUnmounted(() => {
 });
 
 async function submit(): Promise<void> {
-  if (!canSubmit.value || session.accessToken === null) {
+  const owner = session.currentUser;
+
+  if (!canSubmit.value || session.accessToken === null || owner === null) {
+    return;
+  }
+
+  if (checkout.sessionRefreshRequired) {
+    sessionRefreshPending.value = true;
+    try {
+      await session.bootstrap();
+    } finally {
+      sessionRefreshPending.value = false;
+    }
+
+    if (!mounted || session.currentUser?.id !== owner.id) {
+      return;
+    }
+  }
+
+  if (session.status !== "authenticated" || session.accessToken === null) {
+    notify(checkoutMessages.retryFailed, "error");
+
     return;
   }
 
   const requestedStart = selection.value;
 
   if (pendingRetry.value) {
-    await checkout.retry(session.accessToken);
+    await checkout.retry(session.accessToken, owner.id);
   } else {
     const submission = {
       accessToken: session.accessToken,
+      customerId: owner.id,
       cartItems: cart.items,
       ...(requestedStart === "automatic" || requestedStart === null
         ? {}
@@ -135,6 +237,10 @@ async function submit(): Promise<void> {
     }
   }
 
+  if (session.currentUser?.id !== owner.id) {
+    return;
+  }
+
   if (
     checkout.status === checkoutStatuses.succeeded &&
     checkout.order !== null
@@ -142,8 +248,13 @@ async function submit(): Promise<void> {
     const orderId = checkout.order.id;
 
     cart.clear();
+    checkout.clearAttempt();
     await router.push(`/orders/${orderId}`);
 
+    return;
+  }
+
+  if (!mounted) {
     return;
   }
 
@@ -151,24 +262,24 @@ async function submit(): Promise<void> {
     checkout.errorCode === checkoutErrorCodes.pickupUnavailable ||
     checkout.errorCode === checkoutErrorCodes.capacityUnavailable
   ) {
-    notification.value = null;
+    const conflictMessage = checkout.errorMessage;
+
     await pickup.recoverConflict(requestedStart);
-    notification.value = checkout.errorMessage;
+    if (mounted && !readFailed.value && conflictMessage !== null) {
+      notify(conflictMessage, "warning");
+    }
 
     return;
   }
 
-  if (
-    checkout.errorCode === checkoutErrorCodes.totalChanged ||
-    checkout.errorCode === checkoutErrorCodes.itemUnavailable ||
-    checkout.errorCode === checkoutErrorCodes.intakeClosed
-  ) {
-    await router.push("/cart");
-
-    return;
+  if (checkout.errorMessage !== null) {
+    notify(
+      checkout.errorMessage,
+      checkout.status === checkoutStatuses.reconfirmationRequired
+        ? "warning"
+        : "error",
+    );
   }
-
-  notification.value = checkout.errorMessage;
 }
 
 function back(): void {

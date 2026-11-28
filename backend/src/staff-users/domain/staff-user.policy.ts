@@ -1,4 +1,4 @@
-import type { UserRole } from "../../auth/domain/auth.types";
+import type { AuthContext, UserRole } from "../../auth/domain/auth.types";
 import type { StaffUser, StaffUserErrorCode } from "./staff-user.types";
 
 export class StaffUserError extends Error {
@@ -24,6 +24,19 @@ export function requireStaffUser(user: StaffUser | null): StaffUser {
   }
 
   return user;
+}
+
+export function accountContextForRole(role: UserRole): AuthContext {
+  return role === "customer" ? "customer" : "staff";
+}
+
+export function assertAccountRoleContext(
+  user: StaffUser,
+  role: UserRole,
+): void {
+  if (user.accountContext !== accountContextForRole(role)) {
+    throw new StaffUserError("USER_ACCESS_CONFLICT");
+  }
 }
 
 export function assertAccessChange(
@@ -53,10 +66,7 @@ export function assertAccessChange(
 /** Опубликованная команда учётной записи ничего не меняет только при уже достигнутом состоянии участий. */
 export function isAccountRoleNoop(user: StaffUser, role: UserRole): boolean {
   if (role === "customer") {
-    return (
-      (user.employee === null || !user.employee.accessEnabled) &&
-      (user.name === null || user.customer !== null)
-    );
+    return user.name === null || user.customer !== null;
   }
 
   return user.employee?.role === role;

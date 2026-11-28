@@ -1,4 +1,6 @@
 import {
+  accountContextForRole,
+  assertAccountRoleContext,
   assertAccessChange,
   requireStaffUser,
   StaffUserError,
@@ -46,6 +48,7 @@ export class ManageStaffUsersUseCase {
     return this.unitOfWork.run(async (repository) => {
       await repository.authorizeCommand(command, {
         phoneE164: command.phoneE164,
+        accountContext: accountContextForRole(command.role),
       });
       const after = await repository.create(command);
 
@@ -64,6 +67,7 @@ export class ManageStaffUsersUseCase {
     return this.unitOfWork.run(async (repository) => {
       await repository.authorizeCommand(command, {
         phoneE164: command.phoneE164,
+        accountContext: "staff",
         createAccount: true,
       });
       const { before, after } = await repository.enrollEmployee(command);
@@ -84,6 +88,8 @@ export class ManageStaffUsersUseCase {
     return this.unitOfWork.run(async (repository) => {
       const before = await this.lockTarget(repository, command);
 
+      assertAccountRoleContext(before, command.role);
+
       if (isAccountRoleNoop(before, command.role)) {
         return before;
       }
@@ -95,12 +101,7 @@ export class ManageStaffUsersUseCase {
         before.blocked,
         await repository.countActiveAdministrators(),
       );
-      const after = await repository.changeRole(
-        before.id,
-        command.role,
-        command.actorId,
-      );
-      // Регистрация только покупателем не отзывает независимые сессии сотрудников с отказом в доступе.
+      const after = await repository.changeRole(before.id, command.role);
       const employeeChanged =
         before.employee?.role !== after.employee?.role ||
         before.employee?.accessEnabled !== after.employee?.accessEnabled;
@@ -138,11 +139,7 @@ export class ManageStaffUsersUseCase {
         before.blocked || !employee.accessEnabled,
         await repository.countActiveAdministrators(),
       );
-      const after = await repository.changeRole(
-        before.id,
-        command.role,
-        command.actorId,
-      );
+      const after = await repository.changeRole(before.id, command.role);
 
       await repository.revokeAccess(before.id, "staff");
       await repository.writeAudit({

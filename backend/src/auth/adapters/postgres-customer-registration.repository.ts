@@ -47,7 +47,7 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
     try {
       client = await this.getPool().connect();
       await client.query("BEGIN");
-      // Блокировка учётной записи упорядочивает регистрацию и изменение имени или участия сотрудника.
+      // Блокировка аккаунта упорядочивает параллельные регистрации и изменения клиентского доступа.
       const account = await client.query<CustomerRegistrationRow>(
         "SELECT id, name, blocked_at FROM users WHERE id = $1 FOR UPDATE",
         [command.userId],

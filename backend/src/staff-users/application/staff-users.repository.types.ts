@@ -1,4 +1,8 @@
-import type { StaffRole, UserRole } from "../../auth/domain/auth.types";
+import type {
+  AuthContext,
+  StaffRole,
+  UserRole,
+} from "../../auth/domain/auth.types";
 import type {
   StaffUser,
   StaffUserDetails,
@@ -9,11 +13,9 @@ import type {
   Customer,
 } from "../domain/staff-user.types";
 
-export type UserCommandTarget = {
-  userId?: string;
-  phoneE164?: string;
-  createAccount?: boolean;
-};
+export type UserCommandTarget =
+  | { userId: string }
+  | { phoneE164: string; accountContext: AuthContext; createAccount?: boolean };
 export type UserCommandContext = {
   actorId: string;
   sessionId: string;
@@ -75,11 +77,7 @@ export interface StaffUsersTransaction {
     details: EmployeeDetails,
   ): Promise<{ before: StaffUser; after: StaffUser }>;
   findEmployee(userId: string): Promise<Employee | null>;
-  changeRole(
-    userId: string,
-    role: UserRole,
-    actorId: string,
-  ): Promise<StaffUser>;
+  changeRole(userId: string, role: UserRole): Promise<StaffUser>;
   changeEmployeeAccess(
     userId: string,
     enabled: boolean,

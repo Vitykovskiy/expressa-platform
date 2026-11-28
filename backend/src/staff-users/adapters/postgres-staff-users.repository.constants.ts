@@ -1,4 +1,4 @@
-export const staffUserColumns = `users.id, users.name, users.phone_e164,
+export const staffUserColumns = `users.id, users.name, users.phone_e164, users.account_context,
   (users.blocked_at IS NOT NULL) AS blocked, users.created_at, users.updated_at,
   customers.registered_at, employees.role AS employee_role, employees.access_disabled_at`;
 export const staffMembershipJoins = `LEFT JOIN customers ON customers.user_id = users.id

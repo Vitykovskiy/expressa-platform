@@ -4,27 +4,31 @@
     v-bind="$attrs"
     class="ui-btn"
     :class="{
+      'ui-btn--loading': props.loading,
       'ui-btn--navigation': props.navigation,
       'ui-btn--navigation-forward':
         props.navigation && props.navigationDirection === 'forward',
     }"
     :aria-busy="props.loading || undefined"
     :disabled="props.disabled || props.loading"
-    :loading="props.loading"
     :to="props.to"
     :type="props.type"
     @click="emit('click', $event)"
   >
-    <template v-if="$slots.loader" #loader>
-      <slot name="loader" />
-    </template>
     <slot />
+    <span
+      v-if="props.loading"
+      aria-label="Загрузка"
+      class="ui-btn__progress"
+      role="progressbar"
+    />
   </v-btn>
   <button
     v-else
     v-bind="$attrs"
     class="ui-btn"
     :class="{
+      'ui-btn--loading': props.loading,
       'ui-btn--navigation': props.navigation,
       'ui-btn--navigation-forward':
         props.navigation && props.navigationDirection === 'forward',
@@ -34,19 +38,13 @@
     :type="props.type"
     @click="emit('click', $event)"
   >
-    <template v-if="props.loading">
-      <slot v-if="$slots.loader" name="loader" />
-      <span
-        v-else
-        aria-label="Загрузка"
-        class="ui-btn__progress"
-        role="progressbar"
-      />
-      <span class="ui-btn__label--loading">
-        <slot />
-      </span>
-    </template>
-    <slot v-else />
+    <slot />
+    <span
+      v-if="props.loading"
+      aria-label="Загрузка"
+      class="ui-btn__progress"
+      role="progressbar"
+    />
   </button>
 </template>
 
@@ -80,28 +78,50 @@ defineSlots<{
   cursor: pointer;
 }
 
-.ui-btn__label--loading {
-  display: block;
+.ui-btn--loading {
+  position: relative;
+  overflow: hidden;
+}
+
+.ui-btn--loading::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    100deg,
+    transparent 38%,
+    var(--customer-color-white-35) 50%,
+    transparent 62%
+  );
+  background-size: 280% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  animation: customer-action-shimmer 1.4s linear infinite;
+  content: "";
+}
+
+.ui-btn__progress {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
 }
 
-.ui-btn__progress {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid currentcolor;
-  border-right-color: transparent;
-  border-radius: var(--customer-radius-round);
-  animation: ui-btn-progress-spin 0.8s linear infinite;
-}
+@keyframes customer-action-shimmer {
+  from {
+    background-position: 100% 0;
+  }
 
-@keyframes ui-btn-progress-spin {
   to {
-    transform: rotate(360deg);
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn--loading::after {
+    animation: none;
+    background-position: center;
   }
 }
 

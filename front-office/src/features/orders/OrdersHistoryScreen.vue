@@ -5,41 +5,17 @@
     :aria-busy="props.loading"
   >
     <header class="orders-history__header">
-      <div>
-        <h1 id="orders-history-title">История</h1>
-      </div>
-      <div class="orders-history__actions">
-        <ui-icon-btn
-          v-if="!props.errorMessage"
-          type="button"
-          aria-label="Обновить историю заказов"
-          :loading="props.loading"
-          @click="emit('retry')"
-        >
-          <RefreshCw class="orders-history__refresh-icon" aria-hidden="true" />
-        </ui-icon-btn>
-      </div>
+      <h1 id="orders-history-title">История</h1>
     </header>
-    <p v-if="props.staleMessage" class="orders-history__stale" role="status">
-      {{ props.staleMessage }}
-    </p>
-    <div
+    <ul
       v-if="props.loading && props.orders.length === 0"
-      class="orders-history__state"
-      role="status"
+      class="orders-history__grid"
+      aria-label="Загрузка истории заказов"
     >
-      Загружаем историю заказов
-    </div>
-    <div
-      v-else-if="props.errorMessage"
-      class="orders-history__state orders-history__state--error"
-      role="alert"
-    >
-      <p>{{ props.errorMessage }}</p>
-      <ui-btn type="button" class="orders-history__retry" @click="emit('retry')"
-        >Повторить</ui-btn
-      >
-    </div>
+      <li v-for="index in 3" :key="index">
+        <UiSkeleton class="orders-history__skeleton" />
+      </li>
+    </ul>
     <div
       v-else-if="props.orders.length === 0"
       class="orders-history__empty"
@@ -64,12 +40,17 @@
           <OrderCard
             :order="order"
             :stage-label="orderCardStageLabels[order.stage]"
-            @repeat="emit('repeat', $event)"
+            :repeat-pending="props.pendingRepeatId === order.id"
+            :repeat-disabled="props.pendingRepeatId !== null"
+            :repeat-failed="props.failedRepeatId === order.id"
+            @repeat="(orderId, trigger) => emit('repeat', orderId, trigger)"
           />
         </li>
       </ul>
       <ui-btn
         v-if="props.hasMore"
+        class="orders-history__load-more"
+        :disabled="props.loadingMoreDisabled"
         type="button"
         :loading="props.loading"
         @click="emit('loadMore')"
@@ -80,9 +61,9 @@
 </template>
 
 <script setup lang="ts">
-import { History, RefreshCw } from "lucide-vue-next";
+import { History } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
+import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import OrderCard from "./OrderCard.vue";
 import { orderCardStageLabels } from "./OrderCard.constants";
 import type {
@@ -112,19 +93,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   padding: var(--customer-space-13) var(--customer-space-9)
     var(--customer-space-9);
 }
-.orders-history__eyebrow {
-  margin: 0 0 var(--customer-space-4);
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-xs);
-  font-weight: var(--customer-font-weight-bold);
-  letter-spacing: var(--customer-letter-spacing-overline);
-  text-transform: uppercase;
-}
-.orders-history__actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: var(--customer-space-4);
-}
 .orders-history h1 {
   margin: 0;
   font-size: var(--customer-font-size-page-heading);
@@ -132,18 +100,16 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   letter-spacing: var(--customer-letter-spacing-tight);
   line-height: var(--customer-line-height-page-heading);
 }
-.orders-history__refresh-icon {
-  width: var(--customer-font-size-md);
-  height: var(--customer-font-size-md);
+.orders-history__skeleton {
+  --customer-skeleton-height: 6.5rem;
+  border-radius: var(--customer-radius-xl);
 }
-.orders-history__state {
-  display: grid;
-  gap: var(--customer-space-7);
-  justify-items: start;
-  min-width: 0;
-  padding: 0 var(--customer-space-9) var(--customer-space-13);
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-lg);
+.orders-history__load-more {
+  align-self: center;
+  margin: var(--customer-space-9);
+  padding-inline: var(--customer-space-10);
+  color: var(--customer-text-on-surface);
+  background: var(--customer-surface);
   font-weight: var(--customer-font-weight-bold);
 }
 .orders-history__empty {
@@ -183,28 +149,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   font-size: var(--customer-font-size-md);
   font-weight: var(--customer-font-weight-extrabold);
   line-height: 1.5;
-}
-.orders-history__stale {
-  margin: 0 var(--customer-space-9) var(--customer-space-7);
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-semibold);
-}
-.orders-history__state p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.orders-history__retry {
-  min-height: 44px;
-  padding: 0 var(--customer-space-9);
-  color: var(--customer-color-text-on-brand);
-  background: var(--customer-color-action-primary);
-  border-radius: var(--customer-radius-sm);
-  font-weight: var(--customer-font-weight-extrabold);
-}
-.orders-history__retry:focus-visible {
-  outline: 2px solid var(--customer-color-focus);
-  outline-offset: 2px;
 }
 .orders-history__grid {
   display: grid;

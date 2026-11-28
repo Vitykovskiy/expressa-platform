@@ -1,0 +1,66 @@
+<template>
+  <VDialog
+    :model-value="props.open"
+    aria-label="Вход в аккаунт"
+    max-width="440"
+    @update:model-value="updateOpen"
+    @after-leave="emit('afterLeave')"
+  >
+    <div class="auth-dialog">
+      <UiIconBtn
+        class="auth-dialog__close"
+        type="button"
+        aria-label="Закрыть окно входа"
+        @click="emit('close')"
+      >
+        <X :size="20" aria-hidden="true" />
+      </UiIconBtn>
+      <slot />
+    </div>
+  </VDialog>
+</template>
+
+<script setup lang="ts">
+import { X } from "lucide-vue-next";
+import { VDialog } from "vuetify/components";
+import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
+
+const props = defineProps<{ open: boolean }>();
+const emit = defineEmits<{ close: []; afterLeave: [] }>();
+
+function updateOpen(open: boolean): void {
+  if (!open) {
+    emit("close");
+  }
+}
+</script>
+
+<style scoped>
+.auth-dialog {
+  position: relative;
+  overflow: hidden;
+  background: var(--customer-background);
+  border-radius: var(--customer-radius-xl);
+}
+
+.auth-dialog__close {
+  position: absolute;
+  z-index: 1;
+  top: var(--customer-space-6);
+  right: var(--customer-space-6);
+}
+
+.auth-dialog :deep(.auth-screen) {
+  padding-top: var(--customer-space-17);
+  padding-bottom: var(--customer-space-13);
+}
+
+.auth-dialog :deep(.auth-content) {
+  gap: var(--customer-space-8);
+}
+
+.auth-dialog :deep(.state-icon) {
+  width: 3rem;
+  height: 3rem;
+}
+</style>

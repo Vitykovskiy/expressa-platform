@@ -5,6 +5,7 @@ owner: root
 last_verified: 2026-10-27
 sources:
   - ../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
+  - ../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
   - ../../backend/openapi/openapi.json
   - ../../backend/src/auth/transport/auth.controller.ts
   - ../../backend/src/staff-users/transport/staff-users.controller.ts
@@ -14,7 +15,8 @@ scope: system
 
 # API аутентификации
 
-Ниже — HTTP-контракт [ADR-017](../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md).
+HTTP-контракт реализует модель доступа [ADR-017](../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md)
+и разделение аккаунтов [ADR-019](../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md).
 Текущий [OpenAPI](../../backend/openapi/openapi.json) и одинаковые клиентские snapshots
 публикуют ресурсы сотрудников/клиентов и обязательные поля context/customer/employee профиля.
 Это подтверждает публикацию контракта; полные статические проверки, runtime-проверка
@@ -35,13 +37,13 @@ transport, DTO и совместимость. Наличие текста не �
 
 `AccessTokenDto={accessToken:string,tokenType:'Bearer',expiresInSeconds:number}`.
 Телефон/код, общая OTP-защита, сроки и token shape сохраняются. Оба клиента
-всегда передают явный свой `context`. Если поле отсутствует у опубликованного
-caller, под account lock один раз выбирается staff при текущем включённом
-employee, иначе customer. Неверно переданный context, включая null, не запускает
-это правило и даёт `400 VALIDATION_ERROR`. Новый телефон создаёт только account,
-без customer/employee. Staff-context без доступного employee может получить
-профиль для denied UI, но не бизнес-доступ. Global block сохраняет обычный
-отказ OTP без раскрытия статуса/существования аккаунта.
+передают свой `context`. Для совместимости запрос без поля выбирает staff,
+если у номера есть staff-аккаунт с включённым employee, иначе customer.
+Некорректный context, включая null, даёт `400 VALIDATION_ERROR`. Verify
+находит или создаёт аккаунт по телефону и выбранному контексту. Новый аккаунт
+получает ID, участие создаётся отдельной командой. Staff-сессия без рабочего
+доступа позволяет получить профиль для экрана отказа. Блокировка выбранного
+аккаунта даёт обычный отказ OTP без раскрытия его статуса или существования.
 
 Некорректный input — `400 VALIDATION_ERROR`; неверный/устаревший OTP —
 `401 AUTH_CODE_INVALID` / `401 AUTH_CODE_EXPIRED`; cooldown/security throttle —
@@ -63,13 +65,15 @@ Refresh/logout защищены OriginGuard, `/me` и бизнес-методы 
 
 | Поле CurrentUserDto | Форма                                                                         |
 | ------------------- | ----------------------------------------------------------------------------- |
-| `id`, `phoneE164`   | account UUID, нормализованный телефон                                         |
+| `id`, `phoneE164`   | UUID аккаунта в выбранном контексте, нормализованный телефон                  |
 | `name`              | `string\|null`                                                                |
 | `context`           | `'customer'\|'staff'`                                                         |
 | `customer`          | `null\|{registeredAt:ISO}`                                                    |
 | `employee`          | `null\|{role:'barista'\|'administrator',accessEnabled:boolean}`               |
 | `role`              | опубликованный enum `'customer'\|'barista'\|'administrator'`, только проекция |
 
+В customer-контексте `employee=null`, в staff-контексте `customer=null`.
+При одинаковом телефоне UUID и имена двух аккаунтов независимы.
 В customer-контексте `role=customer`. В staff-контексте включённого employee
 это текущая staff-роль; в denied staff-контексте — `customer`. Проекция строится
 только на response boundary; она не хранится в account и не доказывает участие
@@ -81,8 +85,8 @@ Refresh/logout защищены OriginGuard, `/me` и бизнес-методы 
 
 ## Первое имя клиента
 
-`POST /api/v2/me/registration` требует действующий customer-context Bearer,
-включая employee без customer-участия. Staff-контекст даёт `403 ACCESS_DENIED`.
+`POST /api/v2/me/registration` требует действующий customer-context Bearer.
+Staff-контекст даёт `403 ACCESS_DENIED`.
 Тело ровно `{name:string}`: trim, непустая строка; неизвестные поля,
 нестроковое/пустое имя — `400 VALIDATION_ERROR`. Одна буква, Unicode, внутренние
 пробелы, апострофы и дефисы разрешены без произвольного минимума/алфавита.
@@ -90,11 +94,11 @@ Refresh/logout защищены OriginGuard, `/me` и бизнес-методы 
 Под account/session locks повторно проверяются subject, ownership, context,
 срок/отзыв сессии и global block. Уже существующий customer возвращает сохранённый
 профиль без перезаписи имени. При первом enrollment заполняется только null-имя
-и атомарно вставляется customer. Отличающееся существующее каноническое имя
-даёт `409 USER_NAME_CONFLICT`. Повтор/конкурентная команда сходятся к первому
-завершению. Наличие имени без customer не означает завершённую регистрацию.
+и атомарно вставляется customer. Отличающееся имя в том же аккаунте даёт
+`409 USER_NAME_CONFLICT`. Повтор и конкурентные команды сходятся к первому
+завершению. Имя сотрудника с тем же телефоном не участвует в регистрации.
 Недействительная сессия — `401`, storage failure — `503 SERVICE_UNAVAILABLE`.
-Успех — `200 CurrentUserDto`; staff-права, телефон, cookie и сроки не меняются.
+Успех — `200 CurrentUserDto` с сохранённым именем клиента.
 
 ## Административные проекции и команды
 
@@ -126,14 +130,15 @@ createdAt:ISO,updatedAt:ISO}`. Timestamps принадлежат employee-уча
 `accessEnabled && !accountBlocked`. `CustomerDto={id:uuid,name:string,
 phoneE164:string,registeredAt:ISO}` содержит только завершивших регистрацию
 клиентов с непустым именем; нет role/block/access и customer mutations.
-Участия могут пересекаться с тем же ID/телефоном.
+При совпадении телефона клиент и сотрудник имеют разные ID.
 
-Enrollment переиспользует существующий customer-account, не перезаписывает
-отличающееся имя (`409 USER_NAME_CONFLICT`). Существующий employee, в том числе
-отключённый, — `409 USER_PHONE_CONFLICT`; не upsert. Global block цели —
+Enrollment использует staff-аккаунт с указанным телефоном или создаёт новый.
+Отличающееся имя staff-аккаунта даёт `409 USER_NAME_CONFLICT`.
+Существующий employee, в том числе отключённый, даёт `409 USER_PHONE_CONFLICT`.
+Блокировка staff-аккаунта —
 `409 USER_ACCESS_CONFLICT`; восстановление рабочего доступа при нём также
-отклоняется. Новый employee не создаёт customer. Role-команда сохраняет
-access/customer/name; access-команда меняет только рабочий доступ.
+отклоняется. Role-команда сохраняет имя и рабочий доступ. Access-команда
+меняет рабочий доступ.
 [Отзыв, no-op и self/last-admin](../30-domain/Identity-and-access.md#рабочий-доступ-и-глобальная-блокировка)
 обязательны для всех соответствующих команд.
 
@@ -145,28 +150,25 @@ access/customer/name; access-команда меняет только рабоч
 
 ## Опубликованные account routes users
 
-Существующие `/api/v3/backoffice/users` сохраняются. Это account API с одним
-внутренним владельцем участий, не источник строк новых вкладок и не второе
-хранилище роли. `StaffUserDto` сохраняет account-поля
+Существующие `/api/v3/backoffice/users` управляют аккаунтами обоих контекстов.
+Для вкладок «Сотрудники» и «Клиенты» используются отдельные проекции выше.
+`StaffUserDto` сохраняет account-поля
 `id,name:string|null,phoneE164,role,blocked,createdAt,updatedAt` и добавляет
 обязательные `customer`/`employee` точно в формах CurrentUserDto выше.
 Его `role` — включённая employee-роль, иначе customer; `blocked` — ГЛОБАЛЬНЫЙ
 account block; timestamps — account timestamps.
 
-| Сохранённый маршрут                             | Целевая семантика                                                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v3/backoffice/users`                  | `search?,role?:customer\|barista\|administrator,blocked?`; прежние строгие query, literal search и сортировка; `200 {users:StaffUserDto[]}`. Role-filter применяется к проекции, blocked — к global block                                                                                                                          |
-| `POST /api/v3/backoffice/users`                 | обязательные `{name,phoneE164,role:customer\|barista\|administrator}`; `201 StaffUserDto`. Дубликат account phone — `409 USER_PHONE_CONFLICT`, без переиспользования. customer создаёт named account+customer; staff — account+employee                                                                                            |
-| `PATCH /api/v3/backoffice/users/{userId}/role`  | `{role:customer\|barista\|administrator}`; `200 StaffUserDto`. Staff-значение даёт/меняет employee, сохраняет customer и не включает ранее disabled employee. customer отключает рабочий доступ существующего employee; завершает customer-участие только при настоящем account name, иначе регистрация остаётся обычному сценарию |
-| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean}`; `200 StaffUserDto`; глобальная блокировка/разблокировка, не рабочая кнопка                                                                                                                                                                                                                                    |
+| Сохранённый маршрут                             | Целевая семантика                                                                                                                                                                                                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v3/backoffice/users`                  | `search?,role?:customer\|barista\|administrator,blocked?`; прежние строгие query, literal search и сортировка; `200 {users:StaffUserDto[]}`. Role-filter применяется к проекции, blocked — к global block                                                               |
+| `POST /api/v3/backoffice/users`                 | обязательные `{name,phoneE164,role:customer\|barista\|administrator}`; `201 StaffUserDto`. Повтор телефона в том же контексте даёт `409 USER_PHONE_CONFLICT`. `customer` создаёт customer-аккаунт и завершает регистрацию, staff-роль создаёт staff-аккаунт и employee. |
+| `PATCH /api/v3/backoffice/users/{userId}/role`  | `{role:customer\|barista\|administrator}`; `200 StaffUserDto`. В контексте staff создаёт или меняет employee с сохранением рабочего доступа. В контексте customer обеспечивает customer-участие при наличии имени. Смена контекста даёт `409 USER_ACCESS_CONFLICT`.     |
+| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean}`; `200 StaffUserDto`; глобальная блокировка/разблокировка, не рабочая кнопка                                                                                                                                                                         |
 
 Ошибки validation/auth/forbidden/not-found/conflict/storage и self/last-admin
-защита сохраняются как выше. No-op определяется итогом memberships/access,
-не равенством scalar projection: явно запрошенное отсутствующее участие
-добавляется по этим правилам. Рабочие изменения используют staff-only отзыв;
-global block — all-context отзыв. Новые клиенты не используют старые scalar
-команды для вкладок или рабочего блокирования. Customer administration UI
-не добавляется из-за существования account API.
+защита сохраняются как выше. No-op определяется итогом участия и доступа.
+Для отключения рабочего доступа используется `PATCH /api/v3/backoffice/employees/{userId}/access`.
+Блокировка аккаунта отзывает его сессии и push-привязки по `userId`.
 
 ## Push v2 и публикация
 

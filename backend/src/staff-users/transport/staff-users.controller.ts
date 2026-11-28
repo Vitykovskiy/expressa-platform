@@ -63,7 +63,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Список аккаунтов",
     description:
-      "Published account projection: enabled employee role, otherwise customer; blocked is GLOBAL account block. Customer and employee memberships are independent required fields. New UI uses explicit employees/customers resources.",
+      "Customer and staff accounts have separate IDs even when they share a phone. The compatibility role projects an enabled employee role or customer. blocked applies to this account.",
   })
   @ApiQuery({
     name: "search",
@@ -81,7 +81,11 @@ export class StaffUsersController {
   }
 
   @Post()
-  @ApiOperation({ summary: "Создать пользователя" })
+  @ApiOperation({
+    summary: "Создать пользователя",
+    description:
+      "The role selects the account context. Phone uniqueness applies within that context.",
+  })
   @ApiResponse({ status: 201, type: StaffUserDto })
   @ApiResponse({
     status: 409,
@@ -110,7 +114,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Изменить участие аккаунта",
     description:
-      "Staff role attaches/changes employee without re-enabling disabled access or deleting customer membership. customer disables work access and enrolls customer only with an existing canonical name. No-op uses resulting stored memberships. Work changes revoke staff sessions/push only.",
+      "Staff roles attach or change employee membership while preserving work access. customer enrolls a named customer account. A role from another account context returns USER_ACCESS_CONFLICT.",
   })
   @ApiResponse({ status: 200, type: StaffUserDto })
   @ApiResponse({
@@ -147,7 +151,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Глобальная блокировка аккаунта",
     description:
-      "Block revokes ALL session and push contexts. Unblock restores eligibility only. Employee work-access actions use /employees/{userId}/access.",
+      "Block revokes sessions and removes push associations for this account ID. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
   })
   @ApiResponse({ status: 200, type: StaffUserDto })
   @ApiResponse({

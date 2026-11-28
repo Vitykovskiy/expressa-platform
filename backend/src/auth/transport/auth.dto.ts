@@ -9,7 +9,7 @@ export class VerifyOtpDto {
   @ApiPropertyOptional({
     enum: ["customer", "staff"],
     description:
-      "Explicit app context. Omission infers enabled staff once under account lock, otherwise customer. Invalid supplied values are rejected.",
+      "Account context for this sign-in. If omitted, selects staff when the phone has an enabled employee, otherwise customer.",
   })
   context?: "customer" | "staff";
 

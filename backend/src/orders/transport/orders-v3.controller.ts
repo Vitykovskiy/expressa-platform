@@ -2,7 +2,10 @@ import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case"
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
-import type { CustomerOrder } from "../application/order-lifecycle.types";
+import type {
+  CustomerOrder,
+  CustomerOrdersCursor,
+} from "../application/order-lifecycle.types";
 import {
   Body,
   Controller,
@@ -14,11 +17,13 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiHeader,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
@@ -70,13 +75,30 @@ export class OrdersV3Controller {
   ) {}
 
   @Get()
+  @ApiQuery({
+    name: "cursor",
+    required: false,
+    type: String,
+    description: "Opaque nextCursor from the preceding customer orders page.",
+  })
   @ApiResponse({ status: 200, type: CustomerOrdersV3PageResponseDto })
+  @ApiResponse({ status: 400, type: ApiHttpErrorDto })
   async list(
     @CurrentAuth() auth: CurrentAuthData,
+    @Query("cursor") cursor?: unknown,
   ): Promise<CustomerOrdersV3PageDto> {
-    const page = await this.getOrders.listForCustomer(auth.userId, null);
+    const page = await this.getOrders.listForCustomer(
+      auth.userId,
+      readCustomerOrdersCursor(cursor),
+    );
 
-    return { orders: page.orders.map(toCustomerDto), nextCursor: null };
+    return {
+      orders: page.orders.map(toCustomerDto),
+      nextCursor:
+        page.nextCursor === null
+          ? null
+          : Buffer.from(JSON.stringify(page.nextCursor)).toString("base64url"),
+    };
   }
 
   @Get("pickup-slots")
@@ -294,6 +316,48 @@ function isCanonicalTimestamp(value: unknown): value is string {
   const parsed = Date.parse(value);
 
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
+}
+
+function readCustomerOrdersCursor(value: unknown): CustomerOrdersCursor | null {
+  if (value === undefined) {
+    return null;
+  }
+
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(value)) {
+    throwInvalidCursor();
+  }
+
+  let decoded: unknown;
+
+  try {
+    decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  } catch {
+    throwInvalidCursor();
+  }
+
+  if (
+    !isRecord(decoded) ||
+    !isUuid(decoded.id) ||
+    typeof decoded.createdAt !== "string" ||
+    decoded.createdAt.startsWith("0000-") ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(decoded.createdAt) ||
+    !isCanonicalTimestamp(decoded.createdAt.slice(0, -4) + "Z")
+  ) {
+    throwInvalidCursor();
+  }
+
+  return { id: decoded.id, createdAt: decoded.createdAt };
+}
+
+function throwInvalidCursor(): never {
+  throw new HttpException(
+    {
+      code: "VALIDATION_ERROR",
+      message: "Не удалось продолжить загрузку истории заказов.",
+      details: null,
+    },
+    HttpStatus.BAD_REQUEST,
+  );
 }
 
 function isItem(value: unknown): boolean {

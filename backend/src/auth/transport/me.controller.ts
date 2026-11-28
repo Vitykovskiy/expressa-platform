@@ -84,7 +84,7 @@ export class MeController {
   @ApiOperation({
     summary: "Завершить первую регистрацию клиента",
     description:
-      "Customer context only; no prior customer membership required. First enrollment preserves a canonical staff name or returns USER_NAME_CONFLICT. Completed repeats return the stored profile without overwriting name; no cookie replacement or staff privilege change.",
+      "Registers the signed-in customer account using the supplied name. A staff account with the same phone is independent. Repeats return the registered profile.",
   })
   @ApiBody({
     schema: {

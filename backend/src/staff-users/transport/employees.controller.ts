@@ -89,7 +89,7 @@ export class EmployeesController {
   @ApiOperation({
     summary: "Добавить сотрудника",
     description:
-      "Reuse same phone/account/customer history; canonical-name conflicts are explicit. Existing employee membership is a phone conflict, including disabled staff. Revokes prior denied staff sessions.",
+      "Finds or creates the staff account by phone. An existing customer account with that phone is independent. Existing employee membership is a phone conflict, including disabled staff. Revokes prior denied staff sessions.",
   })
   @ApiResponse({ status: 201, type: EmployeeDto })
   @ApiResponse({
@@ -121,7 +121,7 @@ export class EmployeesController {
   @ApiOperation({
     summary: "Изменить рабочую роль",
     description:
-      "Preserves membership access/customer data; real change atomically revokes staff sessions/push only. Self/last-admin protections apply; equal role is no-op.",
+      "Preserves work access. A role change atomically revokes the account's staff sessions and push associations. Self and last-admin protections apply.",
   })
   @ApiResponse({ status: 200, type: EmployeeDto })
   @ApiResponse({

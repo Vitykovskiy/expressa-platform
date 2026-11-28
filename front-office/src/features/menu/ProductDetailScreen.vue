@@ -42,7 +42,7 @@
             }"
             type="button"
             :aria-pressed="configuration.selectedPriceChoiceId === choice.id"
-            :disabled="!choice.isAvailable"
+            :disabled="!product.isAvailable || !choice.isAvailable"
             @click="selectPriceChoice(choice.id)"
           >
             {{ choice.portionLabel }} · {{ formatRubles(choice.price) }}
@@ -70,6 +70,7 @@
             class="product-detail__choice product-detail__choice--addon"
             :aria-pressed="isOptionSelected(group.id, option.id)"
             :disabled="
+              !product.isAvailable ||
               isOptionDisabled(group.id, option.id, option.isAvailable)
             "
             @click="toggleOption(group.id, option.id)"
@@ -88,7 +89,7 @@
         <ui-icon-btn
           type="button"
           aria-label="Уменьшить количество"
-          :disabled="configuration.quantity === 1"
+          :disabled="!product.isAvailable || configuration.quantity === 1"
           @click="setQuantity(configuration.quantity - 1)"
         >
           <Minus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -97,6 +98,7 @@
         <ui-icon-btn
           type="button"
           aria-label="Увеличить количество"
+          :disabled="!product.isAvailable"
           @click="setQuantity(configuration.quantity + 1)"
         >
           <Plus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -126,6 +128,7 @@ import { ArrowLeft, Minus, Plus, ShoppingCart } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import { formatRubles } from "@/entities/customer/model/money";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
   createProductConfiguration,
   getProductConfigurationTotals,
@@ -143,14 +146,17 @@ import type {
 const props = defineProps<ProductDetailScreenProps>();
 
 const emit = defineEmits<ProductDetailScreenEmits>();
+const { notify } = useCustomerNotifications();
 
 const configuration = ref(createInitialConfiguration());
 const totals = computed(() =>
   getProductConfigurationTotals(configuration.value),
 );
 const total = computed(() => totals.value?.lineTotal ?? null);
-const isValid = computed(() =>
-  isProductConfigurationValid(configuration.value),
+const isValid = computed(
+  () =>
+    props.product.isAvailable &&
+    isProductConfigurationValid(configuration.value),
 );
 const actionLabel = computed(() => (props.cartItem ? "Изменить" : "Добавить"));
 const description = computed(() => props.product.description.trim());
@@ -160,6 +166,16 @@ watch(
   (product) => {
     configuration.value = createInitialConfiguration(product);
   },
+);
+
+watch(
+  [() => props.product.id, () => props.product.isAvailable],
+  ([, available]) => {
+    if (!available) {
+      notify("Товар временно недоступен", "warning");
+    }
+  },
+  { immediate: true },
 );
 
 function selectPriceChoice(priceChoiceId: string): void {
@@ -221,6 +237,10 @@ function isOptionDisabled(
 }
 
 function submit(): void {
+  if (!isValid.value) {
+    return;
+  }
+
   const item = toCartItemDraft(configuration.value);
 
   if (item !== null) {

@@ -1,6 +1,9 @@
 import type { CheckoutState } from "./checkout.store.types";
 
 export const checkoutStoreId = "checkout";
+export const checkoutAttemptStorageKey = "expressa.checkout-attempt.v1";
+export const checkoutAttemptKeyPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 export const checkoutStatuses = {
   error: "error",
@@ -22,13 +25,18 @@ export const checkoutErrorCodes = {
 } as const;
 
 export const checkoutMessages = {
-  pickupUnavailable: "Это время уже недоступно. Выберите другое.",
+  pickupUnavailable:
+    "На это время уже нет свободных мест. Выберите другое время.",
   capacityUnavailable:
     "На сегодня нет свободного времени для получения заказа. Заказ не создан, корзина сохранена. Вернитесь к оформлению в другой рабочий день.",
   dependenciesNotConfigured: "Зависимости оформления не настроены.",
   intakeClosed: "Приём новых заказов сейчас закрыт.",
   invalidCart: "Корзина содержит позиции, которые нельзя оформить.",
-  itemUnavailable: "Одна или несколько позиций больше недоступны.",
+  itemUnavailable: "Некоторые позиции больше недоступны. Проверьте корзину.",
+  removeUnavailableItems:
+    "Некоторые позиции сейчас недоступны. Удалите их, чтобы продолжить оформление.",
+  productUnavailable: "Товар временно недоступен",
+  pickupReadFailed: "Не удалось загрузить данные",
   orderFailed: "Сервис временно недоступен. Повторите оформление заказа.",
   retryFailed: "Не удалось отправить заказ. Повторите попытку.",
   totalChanged: "Итог заказа изменился. Подтвердите заказ ещё раз.",
@@ -41,6 +49,7 @@ export const initialCheckoutState: CheckoutState = {
   errorMessage: null,
   order: null,
   reconfirmedTotal: null,
+  sessionRefreshRequired: false,
   status: checkoutStatuses.idle,
   submitPromise: null,
   unavailableCartItemIds: [],

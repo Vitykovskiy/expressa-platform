@@ -17,6 +17,8 @@ import { useRoute, useRouter } from "vue-router";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
 import { authPhoneRoute } from "./AuthPhonePage.constants";
 import type { AuthPhonePageState } from "./AuthPhonePage.types";
@@ -25,12 +27,13 @@ const route = useRoute();
 const router = useRouter();
 const sessionStore = useSessionStore();
 const phone = shallowRef(sessionStore.pendingPhone ?? "");
-const errorMessage = shallowRef(
-  route.query.reason === authPhoneRoute.expiredQuery
-    ? "Срок действия кода истёк. Запросите новый код."
-    : "",
-);
+const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
+
+if (route.query.reason === authPhoneRoute.expiredQuery) {
+  notify("Срок действия кода истёк. Запросите новый код.");
+}
+
 let pageActive = true;
 const now = shallowRef(getSessionDependencies().now());
 const resendTimer = setInterval(
@@ -54,7 +57,7 @@ onBeforeUnmount(() => {
 });
 
 const authState = computed<AuthPhonePageState>(() => ({
-  errorMessage: errorMessage.value,
+  errorMessage: "",
   name: "",
   phone: phone.value,
   step: "phone",
@@ -63,7 +66,6 @@ const authState = computed<AuthPhonePageState>(() => ({
 
 function updatePhone(value: string): void {
   phone.value = value;
-  errorMessage.value = "";
 }
 
 async function requestOtp(): Promise<void> {
@@ -72,7 +74,6 @@ async function requestOtp(): Promise<void> {
   }
 
   isLoading.value = true;
-  errorMessage.value = "";
   const generation = sessionStore.generation;
 
   try {
@@ -82,9 +83,14 @@ async function requestOtp(): Promise<void> {
     }
 
     await router.push({ path: authPhoneRoute.code, query: returnToQuery() });
-  } catch {
+  } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
-      errorMessage.value = sessionStore.errorMessage ?? "";
+      notify(
+        getCustomerErrorMessage(
+          error,
+          "Не удалось отправить код. Попробуйте ещё раз.",
+        ),
+      );
     }
   } finally {
     isLoading.value = false;

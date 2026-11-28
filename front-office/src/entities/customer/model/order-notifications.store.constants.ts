@@ -4,6 +4,7 @@ export const initialOrderNotificationsState: OrderNotificationsState = {
   accountId: null,
   accessToken: null,
   generation: 0,
+  association: null,
   operation: null,
   publicKey: null,
   state: "checking",
@@ -12,6 +13,8 @@ export const initialOrderNotificationsState: OrderNotificationsState = {
 };
 
 export const orderNotificationsMessages = {
+  blocked: "Разрешите уведомления в настройках устройства или браузера.",
+  unsupported: "Этот браузер не поддерживает уведомления.",
   failedDisable:
     "Не удалось отключить уведомления на этом устройстве. Попробуйте ещё раз.",
   failedEnable: "Не удалось включить уведомления. Попробуйте ещё раз.",

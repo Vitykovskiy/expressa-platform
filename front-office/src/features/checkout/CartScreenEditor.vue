@@ -1,6 +1,13 @@
 <template>
-  <section v-if="preparing" class="cart-editor-state" role="status">
-    Обновляем товар
+  <section
+    v-if="preparing"
+    class="cart-editor-state"
+    aria-busy="true"
+    aria-label="Обновляем товар"
+  >
+    <UiSkeleton class="cart-editor-skeleton__back" />
+    <UiSkeleton class="cart-editor-skeleton__title" />
+    <UiSkeleton class="cart-editor-skeleton__options" />
   </section>
   <section v-else-if="menuStore.status === 'error'" class="cart-editor-error">
     <button
@@ -31,18 +38,22 @@
     @submit="emit('save', $event)"
   />
   <section v-else class="cart-editor-state" role="status">
-    <p>Этот товар сейчас недоступен.</p>
+    <h1 class="cart-editor-error__title">{{ props.item.productName }}</h1>
+    <UiBtn type="button" disabled>Изменить</UiBtn>
     <UiBtn type="button" @click="emit('cancel')">Вернуться в корзину</UiBtn>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { ArrowLeft, RefreshCw } from "lucide-vue-next";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
 import ProductDetailScreen from "@/features/menu/ProductDetailScreen.vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
+import { checkoutMessages } from "./checkout.store.constants";
 import type {
   CartScreenEditorEmits,
   CartScreenEditorProps,
@@ -52,6 +63,8 @@ const props = defineProps<CartScreenEditorProps>();
 const emit = defineEmits<CartScreenEditorEmits>();
 const menuStore = useMenuStore();
 const preparing = shallowRef(true);
+const { notify } = useCustomerNotifications();
+let mounted = true;
 
 const editableProduct = computed(() => {
   for (const category of menuStore.menu?.categories ?? []) {
@@ -59,7 +72,7 @@ const editableProduct = computed(() => {
       (candidate) => candidate.id === props.item.productId,
     );
 
-    if (product?.isAvailable) {
+    if (product !== undefined) {
       return { category, product };
     }
   }
@@ -71,10 +84,21 @@ onMounted(() => {
   void loadProduct();
 });
 
+onUnmounted(() => {
+  mounted = false;
+});
+
 async function loadProduct(): Promise<void> {
   preparing.value = true;
   await menuStore.load(true);
+  if (!mounted) {
+    return;
+  }
+
   preparing.value = false;
+  if (menuStore.status === "ready" && editableProduct.value === null) {
+    notify(checkoutMessages.productUnavailable, "warning");
+  }
 }
 </script>
 
@@ -86,6 +110,21 @@ async function loadProduct(): Promise<void> {
   gap: var(--customer-space-7);
   padding: var(--customer-space-13) var(--customer-space-9);
   color: var(--customer-text);
+}
+
+.cart-editor-skeleton__back {
+  width: var(--customer-size-control-lg);
+  height: var(--customer-size-control-lg);
+}
+
+.cart-editor-skeleton__title,
+.cart-editor-skeleton__options {
+  width: 100%;
+  height: var(--customer-size-control-xl);
+}
+
+.cart-editor-skeleton__title {
+  height: calc(var(--customer-size-control-xl) * 2);
 }
 
 .cart-editor-state p {

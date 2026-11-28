@@ -47,20 +47,11 @@
             class="cart-screen__closed"
             role="status"
           >
-            <span class="cart-screen__intake-copy">
-              <span>{{ intakeMessage }}</span>
-              <small v-if="intakeRecoveryMessage">{{
-                intakeRecoveryMessage
-              }}</small>
-            </span>
-            <UiIconBtn
-              class="cart-screen__refresh"
-              aria-label="Обновить"
-              :aria-busy="isIntakeChecking || undefined"
-              :disabled="isRefreshDisabled"
-              @click="emit('recheckAvailability')"
-              ><RefreshCw :size="20" aria-hidden="true"
-            /></UiIconBtn>
+            <UiSkeleton
+              v-if="isIntakeChecking"
+              class="cart-screen__intake-loading"
+            />
+            <span v-else>{{ intakeMessage }}</span>
           </div>
           <UiBtn
             block
@@ -73,39 +64,39 @@
         </div>
       </footer>
     </div>
-    <UiNotification
-      :message="notificationMessage"
-      :role="needsReconfirmation ? 'status' : 'alert'"
-    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef } from "vue";
-import { RefreshCw, ShoppingCart } from "lucide-vue-next";
+import { ShoppingCart } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
-import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import CartItem from "./CartItem.vue";
-import { checkoutMessages } from "./checkout.store.constants";
 import type { CartScreenEmits, CartScreenProps } from "./CartScreen.types";
 
 const props = defineProps<CartScreenProps>();
 const emit = defineEmits<CartScreenEmits>();
 const itemList = useTemplateRef<HTMLUListElement>("itemList");
 
-const totalRub = computed(() =>
-  props.items.reduce((sum, item) => sum + item.lineTotalRub, 0),
-);
-const checkoutTotalRub = computed(() =>
-  props.checkoutState === "reconfirmation-required"
-    ? props.reconfirmedTotalRub
-    : totalRub.value,
-);
 const unavailableItemIdSet = computed(
   () => new Set(props.unavailableItemIds ?? []),
 );
+const checkoutTotalRub = computed(() => {
+  if (
+    props.checkoutState === "reconfirmation-required" &&
+    unavailableItemIdSet.value.size === 0
+  ) {
+    return props.reconfirmedTotalRub;
+  }
+
+  return props.items.reduce(
+    (sum, item) =>
+      unavailableItemIdSet.value.has(item.id) ? sum : sum + item.lineTotalRub,
+    0,
+  );
+});
 const isSubmitting = computed(() => props.checkoutState === "submitting");
 const isEditingLocked = computed(
   () => isSubmitting.value || props.itemsLocked === true,
@@ -114,9 +105,6 @@ const isIntakeUnavailable = computed(() => props.acceptsNewOrders === false);
 const isIntakeChecking = computed(
   () => props.intakeRecovery?.status === "pending",
 );
-const isRefreshDisabled = computed(
-  () => isEditingLocked.value || isIntakeChecking.value,
-);
 const intakeMessage = computed(() => {
   if (props.intakeRecovery?.confirmedClosed !== false) {
     return "Сейчас не принимаем заказы";
@@ -124,65 +112,19 @@ const intakeMessage = computed(() => {
 
   return "Приём заказов не подтверждён";
 });
-const intakeRecoveryMessage = computed(() => {
-  if (isIntakeChecking.value) {
-    return "Обновляем…";
-  }
-
-  if (props.intakeRecovery?.status === "failed") {
-    return "Не удалось обновить. Попробуйте ещё раз";
-  }
-
-  return null;
-});
 const needsReconfirmation = computed(
   () => props.checkoutState === "reconfirmation-required",
 );
 const isCheckoutDisabled = computed(
   () =>
-    isIntakeUnavailable.value ||
     isSubmitting.value ||
-    unavailableItemIdSet.value.size > 0,
+    (isIntakeUnavailable.value && unavailableItemIdSet.value.size === 0),
 );
-const notificationMessage = computed(() => {
-  if (isIntakeUnavailable.value) {
-    return null;
-  }
-
-  if (unavailableItemIdSet.value.size > 0) {
-    return "Удалите недоступные позиции, чтобы оформить заказ";
-  }
-
-  if (needsReconfirmation.value) {
-    return "Сумма заказа изменилась";
-  }
-
-  if (props.checkoutState === "error") {
-    if (
-      props.errorMessage === checkoutMessages.orderFailed ||
-      props.errorMessage === checkoutMessages.retryFailed
-    ) {
-      return "Не удалось оформить заказ. Попробуйте ещё раз";
-    }
-
-    return (
-      props.errorMessage ?? "Не удалось оформить заказ. Попробуйте ещё раз"
-    );
-  }
-
-  return null;
-});
-const checkoutLabel = computed(() => {
-  if (isSubmitting.value) {
-    return "Оформляем заказ";
-  }
-
-  if (props.requiresPhoneConfirmation) {
-    return "Подтвердить телефон";
-  }
-
-  return "Оформить заказ";
-});
+const checkoutLabel = computed(() =>
+  props.requiresPhoneConfirmation && unavailableItemIdSet.value.size === 0
+    ? "Подтвердить телефон"
+    : "Оформить заказ",
+);
 
 onMounted(() => {
   if (itemList.value !== null) {
@@ -266,15 +208,9 @@ function emitCheckout(): void {
   background: var(--customer-surface);
   border-radius: var(--customer-radius-xl);
 }
-.cart-screen__intake-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--customer-space-2);
-  min-width: 0;
-}
-.cart-screen__intake-copy small {
-  font-size: var(--customer-font-size-xs);
-  font-weight: var(--customer-font-weight-semibold);
+.cart-screen__intake-loading {
+  width: 12rem;
+  height: var(--customer-space-7);
 }
 .cart-screen__total {
   display: flex;
@@ -304,17 +240,6 @@ function emitCheckout(): void {
   justify-content: space-between;
   gap: var(--customer-space-3);
   font-size: var(--customer-font-size-sm);
-}
-.cart-screen__refresh {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  color: var(--customer-text-on-surface);
-  background: transparent;
-  border: 0;
-}
-.cart-screen__refresh:hover:not(:disabled) {
-  background: var(--customer-surface-info);
 }
 .cart-screen__checkout {
   min-height: var(--customer-size-control-xl);

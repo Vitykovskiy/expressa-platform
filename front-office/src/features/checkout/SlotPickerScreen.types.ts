@@ -4,11 +4,13 @@ export type SlotPickerScreenProps = {
   choices: PickupChoice[];
   selection: string | null;
   loading: boolean;
+  readFailed: boolean;
+  dayLabel: string;
+  reconfirmedTotalRub: number | null;
   busy: boolean;
   locked: boolean;
   canSubmit: boolean;
   message: string | null;
-  notification: string | null;
 };
 
 export type SlotPickerScreenEmits = {
@@ -16,5 +18,4 @@ export type SlotPickerScreenEmits = {
   confirm: [];
   refresh: [];
   back: [];
-  dismissNotification: [];
 };

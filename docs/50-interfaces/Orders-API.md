@@ -17,6 +17,11 @@ scope: system
 
 Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
 
+`GET /api/v3/orders` возвращает до 20 собственных заказов от новых к старым.
+Первый запрос отправляется без `cursor`. Для следующего передайте предыдущий
+`nextCursor` без преобразования. Когда `nextCursor` равен `null`, история
+прочитана полностью. Некорректный `cursor` получает `400 VALIDATION_ERROR`.
+
 Не переносите поля снимка в запрос создания: запрос, ответ и сохранённая позиция — разные схемы. Правила суммы и повторов — [ошибки / идемпотентность](Error-model-and-idempotency.md), данные истории — [снимки](../30-domain/Order-snapshots.md).
 
 ## Сотрудник

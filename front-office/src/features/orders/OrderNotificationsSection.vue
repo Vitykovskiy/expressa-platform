@@ -1,40 +1,31 @@
 <template>
-  <section
+  <UiNotification
     v-if="visible"
-    ref="section"
-    class="order-notifications"
-    aria-labelledby="notifications-title"
+    :message="orderNotificationsInvitationMessage"
+    variant="warning"
+    persistent
+    @close="dismiss"
   >
-    <div>
-      <h2 id="notifications-title">Уведомления о заказах</h2>
-      <p>{{ orderNotificationsInvitationMessage }}</p>
-      <p class="order-notifications__disclosure">
-        Уведомления будут приходить на это устройство и после выхода из
-        аккаунта. На общем устройстве их смогут увидеть другие люди.
-      </p>
-      <p v-if="notifications.operation !== null" role="status">
-        Включаем уведомления…
-      </p>
-      <p v-else-if="failed" role="status">
-        Не удалось включить уведомления. Попробуйте ещё раз.
-      </p>
-    </div>
-    <div class="order-notifications__actions">
-      <ui-btn
-        class="order-notifications__primary"
-        type="button"
-        :loading="notifications.operation !== null"
-        @click="enable"
-        >Включить уведомления</ui-btn
-      >
-      <ui-btn
-        type="button"
-        :disabled="notifications.operation !== null"
-        @click="dismiss"
-        >Не сейчас</ui-btn
-      >
-    </div>
-  </section>
+    <template #actions>
+      <div ref="section" class="order-notifications__actions">
+        <ui-btn
+          class="order-notifications__primary"
+          type="button"
+          :loading="notifications.operation !== null"
+          @click="enable"
+        >
+          Включить уведомления
+        </ui-btn>
+        <ui-btn
+          type="button"
+          :disabled="notifications.operation !== null"
+          @click="dismiss"
+        >
+          Не сейчас
+        </ui-btn>
+      </div>
+    </template>
+  </UiNotification>
 </template>
 
 <script setup lang="ts">
@@ -53,11 +44,15 @@ import {
 } from "@/entities/customer/model/notification-invitation";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import { orderNotificationsInvitationMessage } from "./OrderNotificationsSection.constants";
 import type { OrderNotificationsSectionProps } from "./OrderNotificationsSection.types";
 
 const props = defineProps<OrderNotificationsSectionProps>();
 const notifications = useOrderNotificationsStore();
+const { notify } = useCustomerNotifications();
 const section = ref<HTMLElement | null>(null);
 const dismissed = ref(false);
 const exposureRecordedThisVisit = ref(false);
@@ -73,7 +68,9 @@ const visible = computed(
     props.accountId !== null &&
     !dismissed.value &&
     !storageUnavailable.value &&
-    (notifications.state === "off_current" || failed.value) &&
+    (notifications.state === "off_current" ||
+      notifications.state === "other_account" ||
+      failed.value) &&
     (!hasNotificationInvitationChoice(props.accountId) ||
       exposureRecordedThisVisit.value),
 );
@@ -165,7 +162,13 @@ async function observeExposure(): Promise<void> {
 async function enable(): Promise<void> {
   exposureRecordedThisVisit.value = true;
   rememberChoice();
-  await notifications.enable();
+  await notifications.enable(notifications.association === "other");
+
+  if (notifications.state === "denied") {
+    notify(orderNotificationsMessages.blocked);
+  } else if (notifications.state === "failed_enable") {
+    notify(orderNotificationsMessages.failedEnable);
+  }
 }
 
 function dismiss(): void {
@@ -186,38 +189,12 @@ function rememberChoice(): void {
 </script>
 
 <style scoped lang="scss">
-.order-notifications {
-  display: grid;
-  gap: var(--customer-space-7);
-  margin-top: var(--customer-space-10);
-  padding: var(--customer-space-9) var(--customer-space-10);
-  color: var(--customer-text-on-surface);
-  background: var(--customer-surface);
-  border-radius: var(--customer-radius-lg);
-  box-shadow: var(--customer-shadow-card);
-}
-.order-notifications h2,
-.order-notifications p {
-  margin: 0;
-}
-.order-notifications h2 {
-  font-size: var(--customer-font-size-md);
-  font-weight: var(--customer-font-weight-extrabold);
-}
-.order-notifications p {
-  color: var(--customer-color-text-secondary-on-surface);
-  overflow-wrap: anywhere;
-}
-.order-notifications__disclosure {
-  margin-top: var(--customer-space-4) !important;
-  font-size: var(--customer-font-size-sm);
-}
 .order-notifications__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--customer-space-4);
 }
-.order-notifications .ui-btn {
+.order-notifications__actions .ui-btn {
   padding: 0 var(--customer-space-8);
   border: 1px solid var(--customer-border-subtle-on-surface);
   border-radius: var(--customer-radius-pill);

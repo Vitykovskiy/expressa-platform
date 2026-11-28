@@ -3,10 +3,25 @@
     <div
       v-if="visible && props.message"
       class="ui-notification"
+      :class="[
+        `ui-notification--${props.variant ?? 'warning'}`,
+        { 'ui-notification--persistent': props.persistent },
+      ]"
       :role="props.role"
       aria-atomic="true"
     >
-      <p class="ui-notification__message">{{ props.message }}</p>
+      <component
+        :is="noticeIcon"
+        class="ui-notification__icon"
+        :size="20"
+        aria-hidden="true"
+      />
+      <div class="ui-notification__content">
+        <p class="ui-notification__message">{{ props.message }}</p>
+        <div v-if="$slots.actions" class="ui-notification__actions">
+          <slot name="actions" />
+        </div>
+      </div>
       <UiIconBtn
         class="ui-notification__close"
         aria-label="Закрыть уведомление"
@@ -19,8 +34,8 @@
 </template>
 
 <script setup lang="ts">
-import { shallowRef, watch } from "vue";
-import { X } from "lucide-vue-next";
+import { computed, shallowRef, watch } from "vue";
+import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-vue-next";
 import UiIconBtn from "../icon-btn/UiIconBtn.vue";
 import {
   UI_NOTIFICATION_DEFAULTS,
@@ -37,6 +52,12 @@ const props = withDefaults(
 );
 const emit = defineEmits<UiNotificationEmits>();
 const visible = shallowRef(false);
+const noticeIcons = {
+  warning: TriangleAlert,
+  error: CircleAlert,
+  success: CircleCheck,
+};
+const noticeIcon = computed(() => noticeIcons[props.variant ?? "warning"]);
 
 function close(): void {
   if (!visible.value) {
@@ -48,10 +69,10 @@ function close(): void {
 }
 
 watch(
-  () => props.message,
-  (message, _previous, onCleanup) => {
+  () => [props.message, props.persistent] as const,
+  ([message, persistent], _previous, onCleanup) => {
     visible.value = message !== null;
-    if (message === null) {
+    if (message === null || persistent) {
       return;
     }
 
@@ -67,8 +88,11 @@ watch(
 .ui-notification {
   position: fixed;
   z-index: var(--customer-layer-notification);
-  top: calc(var(--customer-size-shell-header) + var(--customer-space-9));
   right: max(var(--customer-space-9), env(safe-area-inset-right));
+  bottom: calc(
+    var(--customer-size-control-xl) + var(--customer-space-18) +
+      env(safe-area-inset-bottom)
+  );
   display: flex;
   align-items: center;
   gap: var(--customer-space-5);
@@ -79,10 +103,39 @@ watch(
   background: var(--customer-surface);
   border-radius: var(--customer-radius-lg);
   box-shadow: var(--customer-shadow-floating);
+  pointer-events: none;
 }
-.ui-notification__message {
+.ui-notification--warning {
+  --notice-accent: var(--customer-color-warning);
+}
+
+.ui-notification--error {
+  --notice-accent: var(--customer-error);
+}
+
+.ui-notification--success {
+  --notice-accent: var(--customer-success);
+}
+
+.ui-notification__icon {
+  flex-shrink: 0;
+  color: var(--notice-accent);
+}
+
+.ui-notification__content {
   flex: 1;
   min-width: 0;
+}
+
+.ui-notification__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--customer-space-5);
+  margin-top: var(--customer-space-3);
+  pointer-events: auto;
+}
+
+.ui-notification__message {
   margin: 0;
   font-size: var(--customer-font-size-body);
   overflow-wrap: anywhere;
@@ -95,6 +148,7 @@ watch(
   background: transparent;
   border: 0;
   border-radius: var(--customer-radius-sm);
+  pointer-events: auto;
 }
 .ui-notification__close:hover:not(:disabled) {
   background: var(--customer-surface-info);
@@ -103,7 +157,20 @@ watch(
   .ui-notification {
     top: var(--customer-space-13);
     right: var(--customer-space-13);
+    bottom: auto;
     width: 22.5rem; /* Ширина уведомления 360px для настольного экрана; отдельного токена нет. */
   }
+}
+@media (max-width: 1023px) {
+  :global(
+    body:has(.cart-screen__checkout-footer, .ui-notification--persistent)
+      .ui-notification:not(.ui-notification--persistent)
+  ) {
+    bottom: calc(11rem + env(safe-area-inset-bottom));
+  }
+}
+.ui-notification--persistent {
+  top: auto;
+  bottom: max(var(--customer-space-9), env(safe-area-inset-bottom));
 }
 </style>

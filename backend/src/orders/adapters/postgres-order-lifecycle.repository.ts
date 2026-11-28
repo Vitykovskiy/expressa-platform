@@ -62,7 +62,9 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     cursor: CustomerOrdersCursor | null,
   ): Promise<CustomerOrdersPage> {
     const result = await this.dependencies.pool.query<DatabaseRow>(
-      `SELECT id, number, created_at, created_at::text AS cursor_created_at, total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders
+      `SELECT id, number, created_at,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at,
+              total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders
        WHERE customer_id = $1
          AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3::uuid))
        ORDER BY created_at DESC, id DESC

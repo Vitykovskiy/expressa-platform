@@ -15,9 +15,18 @@ export type CheckoutErrorCode =
   | "UNKNOWN_ERROR";
 
 export type CheckoutAttempt = {
+  customerId: string | undefined;
   cartItemIdsByAddressableId: Record<string, string[]>;
   idempotencyKey: string;
   request: CheckoutRequest;
+};
+
+export type StoredCheckoutAttempt = {
+  customerId: string;
+  cartFingerprint: string;
+  idempotencyKey: string;
+  expectedTotal: number;
+  pickupSlotStart?: string;
 };
 
 export type CheckoutRequest = {
@@ -40,6 +49,7 @@ export type CheckoutState = {
   errorMessage: string | null;
   order: Order | null;
   reconfirmedTotal: number | null;
+  sessionRefreshRequired: boolean;
   status: CheckoutStatus;
   submitPromise: Promise<Order | null> | null;
   unavailableCartItemIds: string[];
@@ -51,6 +61,7 @@ export type CheckoutStoreDependencies = {
 };
 
 export type CheckoutSubmission = {
+  customerId?: string;
   pickupSlotStart?: string;
   accessToken: string;
   cartItems: readonly CartItem[];

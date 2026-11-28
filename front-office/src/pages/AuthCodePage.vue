@@ -2,6 +2,7 @@
   <AuthScreen
     :state="authState"
     :is-loading="isLoading"
+    :is-resending="isResending"
     :otp="otp"
     :resend-remaining-seconds="resendRemainingSeconds"
     @back-to-phone="backToPhone"
@@ -19,6 +20,8 @@ import { useSessionStore } from "@/entities/customer/model/session.store";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
 import { authCodeRoute } from "./AuthCodePage.constants";
 import type { AuthCodePageState } from "./AuthCodePage.types";
@@ -26,8 +29,9 @@ import type { AuthCodePageState } from "./AuthCodePage.types";
 const route = useRoute();
 const router = useRouter();
 const sessionStore = useSessionStore();
-const errorMessage = shallowRef("");
+const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
+const isResending = shallowRef(false);
 const otp = shallowRef("");
 const now = shallowRef(getSessionDependencies().now());
 let pageActive = true;
@@ -73,7 +77,7 @@ if (!hasActiveOtpRequest()) {
 }
 
 const authState = computed<AuthCodePageState>(() => ({
-  errorMessage: errorMessage.value,
+  errorMessage: "",
   name: "",
   phone: sessionStore.pendingPhone ?? "",
   step: "otp",
@@ -86,7 +90,6 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
   }
 
   isLoading.value = true;
-  errorMessage.value = "";
   const generation = sessionStore.generation + 1;
 
   try {
@@ -109,9 +112,14 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
     }
 
     await router.replace(returnTo());
-  } catch {
+  } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
-      errorMessage.value = sessionStore.errorMessage ?? "";
+      notify(
+        getCustomerErrorMessage(
+          error,
+          "Не удалось проверить код. Попробуйте ещё раз.",
+        ),
+      );
     }
   } finally {
     isLoading.value = false;
@@ -128,7 +136,7 @@ async function resendOtp(): Promise<void> {
   }
 
   isLoading.value = true;
-  errorMessage.value = "";
+  isResending.value = true;
   const generation = sessionStore.generation;
 
   try {
@@ -139,12 +147,18 @@ async function resendOtp(): Promise<void> {
 
     otp.value = "";
     now.value = getSessionDependencies().now();
-  } catch {
+  } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
-      errorMessage.value = sessionStore.errorMessage ?? "";
+      notify(
+        getCustomerErrorMessage(
+          error,
+          "Не удалось отправить код. Попробуйте ещё раз.",
+        ),
+      );
     }
   } finally {
     isLoading.value = false;
+    isResending.value = false;
   }
 }
 

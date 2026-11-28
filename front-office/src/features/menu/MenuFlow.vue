@@ -2,13 +2,11 @@
   <menu-root-screen
     v-if="screen.id === 'root'"
     :categories="menu.categories"
-    :feedback="catalogFeedback"
     @select-category="openCategory"
   />
   <template v-else-if="screen.id === 'category'">
     <menu-group-screen
       :category="selectedCategory"
-      :feedback="catalogFeedback"
       @return-to-menu="openRoot"
       @select-product="openProduct(selectedCategory?.id, $event)"
     />
@@ -47,8 +45,6 @@ const props = defineProps<MenuFlowProps>();
 const emit = defineEmits<MenuFlowEmits>();
 const screen = ref<MenuFlowScreen>({ id: "root" });
 const productScrollY = ref(0);
-const recentlyAddedProductName = ref<string | null>(null);
-let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 let lastConsumedMenuShellCommandId = 0;
 
 watch(
@@ -66,7 +62,8 @@ watch(
   (command) => consumeMenuShellCommand(command),
 );
 onMounted(() => {
-  const restoredScreen = getValidHistoryScreen(history.state?.menuFlowScreen);
+  const state = history.state as { menuFlowScreen?: unknown } | null;
+  const restoredScreen = getValidHistoryScreen(state?.menuFlowScreen);
 
   if (restoredScreen !== undefined) {
     screen.value = restoredScreen;
@@ -81,12 +78,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() =>
   window.removeEventListener("popstate", restoreHistoryScreen),
-);
-onBeforeUnmount(() => clearTimeout(feedbackTimer));
-const catalogFeedback = computed(() =>
-  recentlyAddedProductName.value === null
-    ? null
-    : `Добавлено в корзину: ${recentlyAddedProductName.value}`,
 );
 const selectedCategory = computed(() => {
   const currentScreen = screen.value;
@@ -114,7 +105,6 @@ const selectedProduct = computed(() => {
 function openCategory(categoryId: string): void {
   const focusedElement = getFocusedElement();
 
-  clearFeedback();
   screen.value = { id: "category", categoryId };
   history.pushState(
     { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
@@ -188,7 +178,6 @@ function openRoot(): void {
 
   const focusedElement = getFocusedElement();
 
-  clearFeedback();
   screen.value = { id: "root" };
   history.pushState(
     { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
@@ -203,11 +192,14 @@ function openRoot(): void {
 function openProduct(categoryId: string | undefined, productId: string): void {
   const category = props.menu.categories.find((item) => item.id === categoryId);
 
-  if (!category?.products.some((product) => product.id === productId)) {
+  if (
+    !category?.products.some(
+      (product) => product.id === productId && product.isAvailable,
+    )
+  ) {
     return;
   }
 
-  clearFeedback();
   productScrollY.value = window.scrollY;
   screen.value = {
     id: "product",
@@ -233,15 +225,20 @@ function returnToCategory(): void {
 }
 
 function restoreHistoryScreen(event: PopStateEvent): void {
-  if (!("menuFlowScreen" in (event.state ?? {}))) {
+  const state: unknown = event.state;
+
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    !("menuFlowScreen" in state)
+  ) {
     return;
   }
 
-  const nextScreen = getValidHistoryScreen(event.state.menuFlowScreen);
+  const nextScreen = getValidHistoryScreen(state.menuFlowScreen);
   const previousScreen = screen.value;
   const focusedElement = getFocusedElement();
 
-  clearFeedback();
   screen.value = nextScreen ?? { id: "root" };
   focusHeadingAfterRemovedControl(focusedElement);
   if (previousScreen.id === "product" && screen.value.id === "category") {
@@ -277,22 +274,6 @@ function focusHeadingAfterRemovedControl(
       document.getElementById(headingId)?.focus();
     }
   });
-}
-
-function closeProduct(): void {
-  if (screen.value.id !== "product") {
-    return;
-  }
-
-  const focusedElement = getFocusedElement();
-
-  screen.value = { id: "category", categoryId: screen.value.categoryId };
-  history.pushState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
-    "",
-  );
-  focusHeadingAfterRemovedControl(focusedElement, true);
-  void nextTick(() => window.scrollTo({ top: productScrollY.value }));
 }
 
 function toHistoryScreen(value: MenuFlowScreen): MenuFlowScreen {
@@ -367,22 +348,5 @@ function getValidHistoryScreen(value: unknown): MenuFlowScreen | undefined {
 
 function addConfigured(item: ConfiguredCartItemDraft): void {
   emit("add", item);
-  showFeedback(item.productName);
-  closeProduct();
-}
-
-function showFeedback(productName: string): void {
-  clearTimeout(feedbackTimer);
-  recentlyAddedProductName.value = null;
-  void nextTick(() => {
-    recentlyAddedProductName.value = productName;
-    feedbackTimer = setTimeout(clearFeedback, 5000);
-  });
-}
-
-function clearFeedback(): void {
-  clearTimeout(feedbackTimer);
-  feedbackTimer = undefined;
-  recentlyAddedProductName.value = null;
 }
 </script>

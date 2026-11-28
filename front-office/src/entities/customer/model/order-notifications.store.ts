@@ -19,14 +19,19 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         return;
       }
 
+      const accountChanged = this.accountId !== accountId;
+
       this.generation += 1;
       this.accountId = accountId;
       this.accessToken = accessToken;
       this.operation = null;
-      this.publicKey = null;
-      this.version = null;
-      this.subscription = null;
-      this.state = "checking";
+      if (accountChanged) {
+        this.association = null;
+        this.publicKey = null;
+        this.version = null;
+        this.subscription = null;
+        this.state = "checking";
+      }
     },
     async inspect(): Promise<void> {
       if (this.operation !== null || operationLocks.has(this)) {
@@ -37,6 +42,9 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       if (!supportsPush()) {
         if (this.owns(snapshot)) {
+          this.association = null;
+          this.version = null;
+          this.subscription = null;
           this.state = "unsupported";
         }
 
@@ -45,6 +53,9 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       if (Notification.permission === "denied") {
         if (this.owns(snapshot)) {
+          this.association = null;
+          this.version = null;
+          this.subscription = null;
           this.state = "denied";
         }
 
@@ -53,8 +64,6 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       this.operation = "inspect";
       this.state = "checking";
-      this.subscription = null;
-      this.version = null;
       const work = (async () => {
         try {
           if (snapshot.accessToken !== null && snapshot.accountId !== null) {
@@ -77,14 +86,17 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           }
 
           if (subscription === null) {
+            this.association = null;
+            this.subscription = null;
+            this.version = null;
             this.state =
               this.accountId === null ? "anonymous_off" : "off_current";
 
             return;
           }
 
-          this.subscription = subscription;
           if (snapshot.accessToken === null || snapshot.accountId === null) {
+            this.subscription = subscription;
             this.state = "anonymous_subscription";
 
             return;
@@ -102,7 +114,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             return;
           }
 
+          this.association = inspection.association;
+          this.subscription = subscription;
           this.version = inspection.version;
+
           if (inspection.association === "current") {
             this.state = "on_current";
           } else if (inspection.association === "other") {
@@ -172,16 +187,19 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         let subscription: PushSubscriptionRequest | null = null;
 
         try {
-          if (Notification.permission === "default") {
-            const permission = await Notification.requestPermission();
+          const permission =
+            Notification.permission === "default"
+              ? await Notification.requestPermission()
+              : Notification.permission;
 
-            if (permission !== "granted") {
-              if (this.owns(snapshot)) {
-                this.state = "denied";
-              }
+          if (!this.owns(snapshot)) {
+            return;
+          }
 
-              return;
-            }
+          if (permission !== "granted") {
+            this.state = "denied";
+
+            return;
           }
 
           subscription = await getOrCreateBrowserSubscription(
@@ -206,6 +224,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
           this.subscription = subscription;
           this.version = response.version;
+          this.association = "current";
           this.state = "on_current";
         } catch {
           if (!this.owns(snapshot)) {
@@ -232,9 +251,11 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
               return;
             }
 
+            this.association = inspection.association;
+            this.subscription = currentSubscription;
+            this.version = inspection.version;
+
             if (inspection.association === "current") {
-              this.subscription = currentSubscription;
-              this.version = inspection.version;
               this.state = "on_current";
 
               return;
@@ -283,7 +304,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
         try {
           if (
-            snapshot.state === "on_current" &&
+            snapshot.association === "current" &&
             snapshot.accessToken !== null &&
             snapshot.version !== null
           ) {
@@ -334,6 +355,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           this.subscription = null;
         }
 
+        this.association = null;
         this.version = null;
         this.state = this.accountId === null ? "anonymous_off" : "off_current";
         this.operation = null;
@@ -351,7 +373,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         accountId: this.accountId,
         accessToken: this.accessToken,
         generation: this.generation,
-        state: this.state,
+        association: this.association,
         subscription: this.subscription,
         publicKey: this.publicKey,
         version: this.version,

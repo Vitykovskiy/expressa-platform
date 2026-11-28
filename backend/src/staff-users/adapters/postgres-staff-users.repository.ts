@@ -1,7 +1,10 @@
 import type { StaffPorts } from "./postgres-staff-users.repository.types";
 import type { Pool, PoolClient } from "pg";
 import type { UserRole } from "../../auth/domain/auth.types";
-import { readAccountMemberships } from "../../auth/adapters/account-membership";
+import {
+  readAccountMemberships,
+  readAuthContext,
+} from "../../auth/adapters/account-membership";
 import type {
   StaffUsersTransaction,
   StaffUserAudit,
@@ -11,6 +14,8 @@ import type {
 } from "../application/staff-users.repository.types";
 import {
   StaffUserError,
+  accountContextForRole,
+  assertAccountRoleContext,
   assertActiveAdministrator,
 } from "../domain/staff-user.policy";
 import type {
@@ -99,7 +104,7 @@ export class PostgresStaffUsersRepository implements StaffPorts {
         "code" in error &&
         error.code === "23505" &&
         "constraint" in error &&
-        error.constraint === "users_phone_e164_key"
+        error.constraint === "users_phone_e164_account_context_key"
       ) {
         throw new StaffUserError("USER_PHONE_CONFLICT");
       }
@@ -118,17 +123,27 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
     context: UserCommandContext,
     target: UserCommandTarget,
   ): Promise<void> {
-    // Новая строка ещё приватна транзакции; существующие аккаунты блокируем по ID до участий и сессий.
-    if (target.createAccount && target.phoneE164 !== undefined) {
+    const phoneTarget = "phoneE164" in target ? target : null;
+
+    // Новая строка ещё приватна транзакции. Существующие аккаунты блокируем по ID до участий и сессий.
+    if (phoneTarget?.createAccount) {
       await this.client.query(
-        "INSERT INTO users(phone_e164) VALUES ($1) ON CONFLICT(phone_e164) DO NOTHING",
-        [target.phoneE164],
+        `INSERT INTO users(phone_e164, account_context) VALUES ($1, $2)
+         ON CONFLICT(phone_e164, account_context) DO NOTHING`,
+        [phoneTarget.phoneE164, phoneTarget.accountContext],
       );
     }
 
     const accounts = await this.client.query<DatabaseRow>(
-      `SELECT id FROM users WHERE id = $1 OR id = $2 OR phone_e164 = $3 ORDER BY id FOR UPDATE`,
-      [context.actorId, target.userId ?? null, target.phoneE164 ?? null],
+      `SELECT id FROM users
+       WHERE id = $1 OR id = $2 OR (phone_e164 = $3 AND account_context = $4)
+       ORDER BY id FOR UPDATE`,
+      [
+        context.actorId,
+        "userId" in target ? target.userId : null,
+        phoneTarget?.phoneE164 ?? null,
+        phoneTarget?.accountContext ?? null,
+      ],
     );
     const ids = accounts.rows.map((row) => readString(row, "id"));
 
@@ -191,13 +206,15 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
     phoneE164: string,
     role: UserRole,
   ): Promise<OperationsUserCreation> {
+    const accountContext = accountContextForRole(role);
     const inserted = await this.client.query<DatabaseRow>(
-      "INSERT INTO users(phone_e164) VALUES ($1) ON CONFLICT (phone_e164) DO NOTHING RETURNING id",
-      [phoneE164],
+      `INSERT INTO users(phone_e164, account_context) VALUES ($1, $2)
+       ON CONFLICT (phone_e164, account_context) DO NOTHING RETURNING id`,
+      [phoneE164, accountContext],
     );
     const account = await this.client.query<DatabaseRow>(
-      "SELECT id FROM users WHERE phone_e164 = $1 FOR UPDATE",
-      [phoneE164],
+      "SELECT id FROM users WHERE phone_e164 = $1 AND account_context = $2 FOR UPDATE",
+      [phoneE164, accountContext],
     );
     const id = readString(requiredRow(account.rows[0]), "id");
 
@@ -210,7 +227,7 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
       [id],
     );
     if (inserted.rows[0] !== undefined) {
-      await this.changeRole(id, role, id);
+      await this.changeRole(id, role);
     }
 
     return {
@@ -221,19 +238,19 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
 
   async create(details: StaffUserDetails): Promise<StaffUser> {
     const result = await this.client.query<DatabaseRow>(
-      "INSERT INTO users(name, phone_e164) VALUES ($1, $2) RETURNING id",
-      [details.name, details.phoneE164],
+      "INSERT INTO users(name, phone_e164, account_context) VALUES ($1, $2, $3) RETURNING id",
+      [details.name, details.phoneE164, accountContextForRole(details.role)],
     );
     const id = readString(requiredRow(result.rows[0]), "id");
 
-    return this.changeRole(id, details.role, id);
+    return this.changeRole(id, details.role);
   }
 
   async enrollEmployee(
     details: EmployeeDetails,
   ): Promise<{ before: StaffUser; after: StaffUser }> {
     const result = await this.client.query<DatabaseRow>(
-      "SELECT id FROM users WHERE phone_e164 = $1",
+      "SELECT id FROM users WHERE phone_e164 = $1 AND account_context = 'staff'",
       [details.phoneE164],
     );
     const id = readString(requiredRow(result.rows[0]), "id");
@@ -258,23 +275,17 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
       );
     }
 
-    const after = await this.changeRole(id, details.role, id);
+    const after = await this.changeRole(id, details.role);
 
     return { before, after };
   }
 
-  async changeRole(
-    userId: string,
-    role: UserRole,
-    actorId: string,
-  ): Promise<StaffUser> {
+  async changeRole(userId: string, role: UserRole): Promise<StaffUser> {
     const before = await this.requireUser(userId);
 
-    if (role === "customer") {
-      if (before.employee?.accessEnabled) {
-        await this.changeEmployeeAccess(userId, false, actorId);
-      }
+    assertAccountRoleContext(before, role);
 
+    if (role === "customer") {
       if (before.name !== null && before.customer === null) {
         await this.client.query("INSERT INTO customers(user_id) VALUES ($1)", [
           userId,
@@ -409,10 +420,12 @@ function parseStaffUser(row: DatabaseRow): StaffUser {
     throw new Error("Invalid account metadata.");
   }
 
-  const membership = readAccountMemberships(row, "customer");
+  const accountContext = readAuthContext(row.account_context);
+  const membership = readAccountMemberships(row, accountContext);
 
   return {
     id: readString(row, "id"),
+    accountContext,
     name: row.name,
     phoneE164: readString(row, "phone_e164"),
     customer: membership.customer,

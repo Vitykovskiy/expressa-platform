@@ -6,6 +6,8 @@ implementation_status: current
 last_verified: 2026-08-11
 sources:
   - ../../front-office/src/pages/CartPage.vue
+  - ../../front-office/src/pages/PickupSlotPage.vue
+  - ../../front-office/src/features/checkout/checkout.store.ts
 knowledge_role: implementation
 scope: system
 ---
@@ -28,4 +30,6 @@ scope: system
 Гость из корзины идёт на OTP с внутренним `returnTo`; customer
 переходит на `/checkout/pickup`, читает доступность и явно отправляет окончательный заказ. Нормальный выбор по умолчанию — «Как можно скорее»; доступно точное десятиминутное UTC-окно текущего дня по [ADR-018](../20-architecture/ADR/ADR-018-customer-pickup-selection.md). Выбор не резервирует место. Успех очищает корзину и открывает `/orders/:id`; страница загружает собственный заказ с backend. [Источники: CartPage](../../front-office/src/pages/CartPage.vue), [OrderPage](../../front-office/src/pages/OrderPage.vue).
 
-Network повторяет точный запрос с прежним ключом независимо от изменения доступности. Изменение total возвращает к reconfirm в корзине, unavailable выделяет позиции, закрытый intake предлагает обновление. Конфликт времени очищает выбор, обновляет список и ждёт явного выбора; новая отправка без вместимости, при ошибке чтения или закрытом приёме недоступна. [Источники: PickupSlotPage](../../front-office/src/pages/PickupSlotPage.vue), [checkout store](../../front-office/src/features/checkout/checkout.store.ts), [контракт API](../../backend/docs/50-api/Customer-pickup-slots.md).
+При сбое оформления сообщение показывается уведомлением, покупатель остаётся на текущем шаге. Если ответ потерян, то же действие повторяет исходный запрос с прежним ключом идемпотентности. При обновлении вкладки клиент восстанавливает попытку для того же аккаунта и неизменённой корзины. Успешный ответ открывает заказ и очищает корзину. При изменении суммы покупатель видит новый итог и подтверждает его на текущем шаге. Недоступные позиции в корзине исключаются из итога и требуют удаления перед новой отправкой. Закрытый приём проверяется обновлением страницы средствами браузера.
+
+Конфликт времени очищает выбор, обновляет список и ждёт нового выбора. Новая отправка доступна после успешного чтения списка при открытом приёме и наличии свободного времени. [PickupSlotPage](../../front-office/src/pages/PickupSlotPage.vue), [checkout store](../../front-office/src/features/checkout/checkout.store.ts), [контракт API](../../backend/docs/50-api/Customer-pickup-slots.md).

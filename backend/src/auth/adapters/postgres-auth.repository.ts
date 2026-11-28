@@ -35,6 +35,21 @@ class OtpSecurityThrottleExceededError extends Error {
   }
 }
 
+async function readDefaultAccountContext(
+  client: PoolClient,
+  phoneE164: string,
+): Promise<AuthContext> {
+  const staff = await client.query(
+    `SELECT users.id
+     FROM users JOIN employees ON employees.user_id = users.id
+     WHERE users.phone_e164 = $1 AND users.account_context = 'staff'
+       AND employees.access_disabled_at IS NULL`,
+    [phoneE164],
+  );
+
+  return staff.rows.length === 0 ? "customer" : "staff";
+}
+
 async function reserveOtpSecurityThrottle(
   client: PoolClient,
   phoneE164: string,
@@ -271,18 +286,21 @@ export class PostgresAuthRepository implements AuthRepository {
          WHERE id = $1`,
           [challenge.id, now],
         );
+        const sessionContext =
+          context ?? (await readDefaultAccountContext(client, phoneE164));
+
         await client.query(
-          `INSERT INTO users (phone_e164)
-         VALUES ($1)
-         ON CONFLICT (phone_e164) DO NOTHING`,
-          [phoneE164],
+          `INSERT INTO users (phone_e164, account_context)
+         VALUES ($1, $2)
+         ON CONFLICT (phone_e164, account_context) DO NOTHING`,
+          [phoneE164, sessionContext],
         );
         const userResult = await client.query<DatabaseRow>(
           `SELECT users.id, users.phone_e164, users.blocked_at
          FROM users
-         WHERE phone_e164 = $1
+         WHERE phone_e164 = $1 AND account_context = $2
          FOR UPDATE`,
-          [phoneE164],
+          [phoneE164, sessionContext],
         );
         const userRow = userResult.rows[0];
 
@@ -304,12 +322,6 @@ export class PostgresAuthRepository implements AuthRepository {
           throw new Error("Missing account memberships.");
         }
 
-        const sessionContext =
-          context ??
-          (membership.employee_role !== null &&
-          membership.access_disabled_at === null
-            ? "staff"
-            : "customer");
         const user = parseAuthUser({
           ...userRow,
           ...membership,

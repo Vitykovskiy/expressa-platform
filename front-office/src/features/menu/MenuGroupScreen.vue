@@ -19,10 +19,6 @@
       </h1>
     </header>
 
-    <p class="menu-group__feedback" role="status" aria-atomic="true">
-      {{ feedback ?? "" }}
-    </p>
-
     <ul
       v-if="category.products.length"
       class="menu-group__grid"
@@ -111,18 +107,6 @@ function returnToMenu(): void {
   padding: 0 var(--customer-space-9) var(--customer-space-17);
   list-style: none;
 }
-.menu-group__feedback {
-  min-height: 0;
-  margin: calc(var(--customer-space-15) * -1) 0 0;
-  padding: 0 var(--customer-space-9) var(--customer-space-7);
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-body);
-  font-weight: var(--customer-font-weight-semibold);
-  line-height: var(--customer-line-height-body);
-}
-.menu-group__feedback:empty {
-  display: none;
-}
 .menu-group__grid > li {
   min-width: 0;
 }
@@ -178,10 +162,6 @@ function returnToMenu(): void {
     padding-left: 0;
   }
   .menu-group__grid {
-    padding-right: 0;
-    padding-left: 0;
-  }
-  .menu-group__feedback {
     padding-right: 0;
     padding-left: 0;
   }

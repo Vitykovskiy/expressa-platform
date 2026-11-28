@@ -19,7 +19,7 @@
         class="cart-item__unavailable"
         role="status"
       >
-        Сейчас недоступно
+        Временно недоступно
       </p>
     </div>
     <div class="cart-item__actions">

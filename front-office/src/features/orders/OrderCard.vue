@@ -31,10 +31,6 @@
     <p v-if="rejectionReason !== null" class="order-card__rejection">
       {{ rejectionReason }}
     </p>
-    <p v-if="!rejected" class="order-card__pickup-cue">{{ pickupLabel }}</p>
-    <p v-if="readyForPickup" class="order-card__pickup-cue">
-      Заберите заказ на кассе.
-    </p>
     <div v-if="isOpen" :id="detailsId" class="order-card__details">
       <ul class="order-card__items" aria-label="Состав заказа">
         <li v-for="item in props.order.items" :key="itemKey(item)">
@@ -65,10 +61,12 @@
     >
       <ui-btn
         class="order-card__repeat"
+        :disabled="props.repeatDisabled"
+        :loading="props.repeatPending"
         type="button"
-        @click="emit('repeat', props.order.id)"
+        @click="emit('repeat', props.order.id, $event.currentTarget)"
       >
-        Повторить заказ
+        {{ props.repeatFailed ? "Повторить" : "Повторить заказ" }}
       </ui-btn>
     </div>
   </article>
@@ -84,7 +82,6 @@ import type { OrderItem } from "@/shared/api/orders.api";
 import {
   formatCustomerOrderNumber,
   formatOrderCreatedAt,
-  formatOrderPickupSlot,
   isOrderRejected,
 } from "./order-status";
 import { orderStatusMessages } from "./order-status.constants";
@@ -103,12 +100,6 @@ const statusClass = computed(() =>
 );
 const displayedStageLabel = computed(() =>
   rejected.value ? orderStatusMessages.rejected : props.stageLabel,
-);
-const pickupLabel = computed(() =>
-  formatOrderPickupSlot(props.order.pickupSlot),
-);
-const readyForPickup = computed(
-  () => !rejected.value && props.order.stage === "READY",
 );
 const canRepeat = computed(
   () => !rejected.value && props.order.stage === "ISSUED",
@@ -234,7 +225,6 @@ function itemKey(item: OrderItem): string {
   color: var(--customer-text-secondary-on-brand);
 }
 .order-card__meta,
-.order-card__pickup-cue,
 .order-card__item-quantity,
 .order-card__modifier {
   color: var(--customer-color-text-secondary-on-surface);
@@ -242,7 +232,6 @@ function itemKey(item: OrderItem): string {
   font-weight: var(--customer-font-weight-semibold);
 }
 .order-card--issued .order-card__meta,
-.order-card--issued .order-card__pickup-cue,
 .order-card--issued .order-card__item-quantity,
 .order-card--issued .order-card__modifier {
   color: var(--customer-text-secondary-on-brand);
@@ -255,20 +244,16 @@ function itemKey(item: OrderItem): string {
   background: var(--customer-surface-info);
   border-top: 1px solid var(--customer-border-subtle-on-surface);
 }
-.order-card__pickup-cue {
-  margin: 0;
-  padding: 0 var(--customer-space-10) var(--customer-space-9);
-}
 .order-card__rejection {
-  margin: 0;
-  padding: 0 var(--customer-space-10) var(--customer-space-9);
+  margin: var(--customer-space-4) var(--customer-space-13)
+    var(--customer-space-9);
+  padding: var(--customer-space-4) var(--customer-space-6);
   color: var(--customer-text-on-surface);
+  background: var(--customer-color-warning-surface);
+  border-radius: var(--customer-radius-sm);
   font-size: var(--customer-font-size-body);
   font-weight: var(--customer-font-weight-semibold);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.order-card__pickup-cue {
   overflow-wrap: anywhere;
 }
 .order-card--issued .order-card__details {
@@ -354,10 +339,6 @@ function itemKey(item: OrderItem): string {
 .order-card--rejected .order-card__summary strong {
   color: var(--customer-text-on-surface);
 }
-.order-card--rejected .order-card__rejection {
-  padding: var(--customer-space-3) var(--customer-space-13)
-    var(--customer-space-9);
-}
 .order-card--rejected .order-card__details {
   margin: 0 var(--customer-space-13);
   padding: var(--customer-space-9) 0 var(--customer-space-13);
@@ -370,8 +351,8 @@ function itemKey(item: OrderItem): string {
   .order-card__rejected-status {
     padding-inline: var(--customer-space-9);
   }
-  .order-card--rejected .order-card__rejection {
-    padding-inline: var(--customer-space-9);
+  .order-card__rejection {
+    margin-inline: var(--customer-space-9);
   }
   .order-card--rejected .order-card__details {
     margin-inline: var(--customer-space-9);

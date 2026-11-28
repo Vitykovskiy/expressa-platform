@@ -1,8 +1,6 @@
 <template>
   <AuthScreen
     :state="authState"
-    :name-readonly="hasCanonicalName"
-    :context-description="contextDescription"
     :is-loading="registration.pending.value"
     otp=""
     :resend-remaining-seconds="0"
@@ -22,7 +20,8 @@ import { routePaths } from "@/shared/config/customer-routes.constants";
 import type { AuthState } from "@/entities/customer/model/customer.types";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
-import { ApiError } from "@/shared/api/client";
+import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const route = useRoute();
 const router = useRouter();
@@ -34,28 +33,18 @@ if (registrationContext === undefined) {
 
 const registration = registrationContext;
 const name = shallowRef("");
-const errorMessage = shallowRef("");
+const { notify } = useCustomerNotifications();
 let mounted = true;
-const hasCanonicalName = computed(
-  () => registration.canonicalName.value !== null,
-);
-const submittedName = computed(
-  () => registration.canonicalName.value ?? name.value,
-);
-const contextDescription = computed(() =>
-  hasCanonicalName.value ? customerRegistrationMessages.confirmName : undefined,
-);
 const authState = computed<AuthState>(() => ({
   step: "register",
-  name: submittedName.value,
+  name: name.value,
   phone: registration.phone.value,
   verified: true,
-  errorMessage: errorMessage.value,
+  errorMessage: "",
 }));
 
 watch([registration.accountId, registration.generation], () => {
   name.value = "";
-  errorMessage.value = "";
 });
 
 onBeforeUnmount(() => {
@@ -63,25 +52,22 @@ onBeforeUnmount(() => {
 });
 
 function updateName(value: string): void {
-  if (hasCanonicalName.value || registration.pending.value) {
+  if (registration.pending.value) {
     return;
   }
 
   name.value = value;
-  errorMessage.value = "";
 }
 
 async function submitName(): Promise<void> {
-  if (registration.pending.value || submittedName.value.trim() === "") {
+  if (registration.pending.value || name.value.trim() === "") {
     return;
   }
 
   const isCurrentOperation = registration.captureOperation();
 
-  errorMessage.value = "";
-
   try {
-    const saved = await registration.complete(submittedName.value.trim());
+    const saved = await registration.complete(name.value.trim());
 
     if (!mounted || !saved || !isCurrentOperation()) {
       return;
@@ -92,13 +78,9 @@ async function submitName(): Promise<void> {
     );
   } catch (error) {
     if (mounted && isCurrentOperation()) {
-      if (error instanceof ApiError && error.code === "USER_NAME_CONFLICT") {
-        errorMessage.value = customerRegistrationMessages.nameConflict;
-      } else if (error instanceof ApiError && error.status === 400) {
-        errorMessage.value = customerRegistrationMessages.saveFailed;
-      } else {
-        errorMessage.value = customerRegistrationMessages.resultUnknown;
-      }
+      notify(
+        getCustomerErrorMessage(error, customerRegistrationMessages.saveFailed),
+      );
     }
   }
 }
