@@ -175,6 +175,12 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         return;
       }
 
+      if (navigator.serviceWorker.controller === null) {
+        this.state = "failed_enable";
+
+        return;
+      }
+
       const snapshot = this.snapshot();
       const accessToken = snapshot.accessToken;
 
@@ -322,17 +328,13 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         }
 
         try {
-          const browserSubscription = await navigator.serviceWorker.ready.then(
-            (registration) => registration.pushManager.getSubscription(),
-          );
+          const browserSubscription = await readBrowserPushSubscription();
 
           if (browserSubscription === null) {
             localStopped = true;
           } else {
             await browserSubscription.unsubscribe();
-            const observed = await navigator.serviceWorker.ready.then(
-              (registration) => registration.pushManager.getSubscription(),
-            );
+            const observed = await readBrowserPushSubscription();
 
             localStopped = observed === null;
           }
@@ -403,18 +405,27 @@ function supportsPush(): boolean {
 }
 
 async function getBrowserSubscription(): Promise<PushSubscriptionRequest | null> {
-  const subscription = await navigator.serviceWorker.ready.then(
-    (registration) => registration.pushManager.getSubscription(),
-  );
+  const subscription = await readBrowserPushSubscription();
 
   return subscription === null ? null : toPushSubscription(subscription);
+}
+
+async function readBrowserPushSubscription(): Promise<PushSubscription | null> {
+  const registration = await navigator.serviceWorker.getRegistration();
+
+  return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
 async function getOrCreateBrowserSubscription(
   accessToken: string,
   preparedPublicKey: string | null,
 ): Promise<PushSubscriptionRequest> {
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await navigator.serviceWorker.getRegistration();
+
+  if (registration === undefined || registration.active === null) {
+    throw new Error("Push service worker is not active.");
+  }
+
   const current = await registration.pushManager.getSubscription();
   const subscription =
     current ??
