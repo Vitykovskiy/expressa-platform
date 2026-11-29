@@ -73,6 +73,7 @@ function getAccountTrigger(): HTMLElement | null {
   width: 100%;
   min-height: 100dvh;
   overflow-x: clip;
+  padding-block-start: var(--customer-size-shell-header);
   color: var(--customer-text);
   background: var(--customer-background);
   font-family: var(--customer-font-family);
@@ -90,6 +91,7 @@ function getAccountTrigger(): HTMLElement | null {
   .customer-shell {
     flex-direction: row;
     overflow-x: visible;
+    padding-block-start: 0;
   }
 
   .customer-shell__content {

@@ -12,7 +12,7 @@
     </header>
     <div class="slot-picker__surface">
       <div class="slot-picker__times">
-        <p class="slot-picker__day">{{ props.dayLabel }} <span>· UTC</span></p>
+        <p class="slot-picker__day">{{ props.dayLabel }}</p>
         <div class="slot-picker__list" :aria-busy="props.loading">
           <div
             v-if="props.loading"
@@ -43,7 +43,7 @@
             v-else
             class="slot-picker__options"
             role="group"
-            aria-label="Время получения, UTC"
+            aria-label="Время получения"
           >
             <SlotOption
               value="automatic"
@@ -146,10 +146,6 @@ const emit = defineEmits<SlotPickerScreenEmits>();
 .slot-picker__day {
   margin: 0;
   font-weight: var(--customer-font-weight-extrabold);
-}
-.slot-picker__day span {
-  font-weight: var(--customer-font-weight-semibold);
-  color: var(--customer-color-text-secondary-on-surface);
 }
 .slot-picker__list {
   min-height: 0;

@@ -46,7 +46,7 @@ On `PICKUP_SLOT_UNAVAILABLE`, clear selection, retain cart, reload candidates an
 
 Network-unknown retry retains the exact body/key and choice of the immutable attempt. Disable preference changes while submission is busy or unresolved retry could create a second order. Retry replays the same attempt without requiring fresh capacity success; otherwise a committed order could become unrecoverable. Definite rejection releases the attempt; corrected selection/body uses a fresh key. Preserve existing changed-total reconfirmation, item correction and closed-intake behavior; never bypass them through the new page. Success clears cart/selection and navigates to the existing order detail. Back navigation does not submit or mutate an order.
 
-Use accepted one-column layout, CTA-only footer, list-owned scrolling and overlay notification. Show date/time using explicit UTC basis, never implicit browser timezone; no readiness guarantee, duplicate footer summary or new scheduling feature is added.
+Use the accepted one-column layout, CTA-only footer, list-owned scrolling and overlay notification. Show the day and interval on the service's UTC basis. No readiness guarantee, duplicate footer summary or new scheduling feature is added.
 
 ## Compatibility and publication
 

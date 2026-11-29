@@ -24,7 +24,7 @@ Front-office обслуживает покупателя: меню, конфиг
 | `/auth/phone`, `/auth/code` | Запрос и проверка OTP с внутренним `returnTo`                                | [Router](../../src/app/router.ts)                    |
 | `/orders/:id`               | Загрузка собственного заказа с backend и подготовка повтора выданного заказа | [OrderPage](../../src/pages/OrderPage.vue)           |
 | `/orders`                   | История с пагинацией и переходом к деталям / повтору                         | [OrdersPage](../../src/pages/OrdersPage.vue)         |
-| `/checkout/pickup`          | Защищённый выбор UTC-времени и окончательная отправка                        | [PickupSlotPage](../../src/pages/PickupSlotPage.vue) |
+| `/checkout/pickup`          | Защищённый выбор времени получения и окончательная отправка                  | [PickupSlotPage](../../src/pages/PickupSlotPage.vue) |
 
 История и детали требуют customer-сессию. Guard и чтение защищённых данных принадлежат [session store](../../src/app/session.store.ts); наличие маршрута не подтверждает визуальную приёмку.
 

@@ -176,11 +176,11 @@ function getAccountTrigger(): HTMLElement | null {
 }
 
 .shell-navigation__mobile-header {
-  position: sticky;
+  position: fixed;
+  inset-inline: 0;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   display: flex;
-  flex: 0 0 var(--customer-size-shell-header);
   height: var(--customer-size-shell-header);
   align-items: center;
   column-gap: var(--customer-space-3);
@@ -355,14 +355,18 @@ function getAccountTrigger(): HTMLElement | null {
 
   .shell-navigation__nav {
     display: flex;
+    flex: none;
     flex-direction: column;
     gap: var(--customer-space-3);
     margin-top: var(--customer-space-16);
   }
 
   .shell-navigation__category-nav {
+    flex: 0 1 auto;
     gap: var(--customer-space-1);
+    min-height: 0;
     margin-top: 0;
+    overflow-y: auto;
   }
 
   .shell-navigation__nav-title {
@@ -377,6 +381,7 @@ function getAccountTrigger(): HTMLElement | null {
 
   .shell-navigation__nav .ui-btn {
     display: flex;
+    flex-shrink: 0;
     min-height: 44px;
     align-items: center;
     justify-content: flex-start;
@@ -411,6 +416,7 @@ function getAccountTrigger(): HTMLElement | null {
 
   .shell-navigation__account {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: flex-start;
     gap: var(--customer-space-5);
@@ -430,6 +436,28 @@ function getAccountTrigger(): HTMLElement | null {
   .shell-navigation__account > svg {
     width: var(--customer-font-size-body);
     height: var(--customer-font-size-body);
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 32rem) {
+  .shell-navigation__sidebar {
+    padding-block: var(--customer-space-7);
+  }
+
+  .shell-navigation__nav {
+    margin-top: var(--customer-space-7);
+  }
+
+  .shell-navigation__category-nav {
+    margin-top: 0;
+  }
+
+  .shell-navigation__nav-title {
+    margin-block: var(--customer-space-7) var(--customer-space-4);
+  }
+
+  .shell-navigation__account {
+    margin-bottom: 0;
   }
 }
 </style>

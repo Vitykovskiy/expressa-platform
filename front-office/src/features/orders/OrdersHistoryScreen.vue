@@ -7,56 +7,63 @@
     <header class="orders-history__header">
       <h1 id="orders-history-title">История</h1>
     </header>
-    <ul
-      v-if="props.loading && props.orders.length === 0"
-      class="orders-history__grid"
-      aria-label="Загрузка истории заказов"
-    >
-      <li v-for="index in 3" :key="index">
-        <UiSkeleton class="orders-history__skeleton" />
-      </li>
-    </ul>
     <div
-      v-else-if="props.orders.length === 0"
-      class="orders-history__empty"
-      role="status"
+      class="orders-history__body"
+      role="region"
+      aria-label="Список заказов"
+      :tabindex="props.orders.length > 0 ? 0 : undefined"
     >
-      <div class="orders-history__empty-icon" aria-hidden="true">
-        <History class="orders-history__empty-icon-glyph" />
-      </div>
-      <p class="orders-history__empty-message">История заказов пуста</p>
-      <ui-btn
-        class="orders-history__empty-action"
-        color="surface"
-        size="large"
-        @click="emit('continueShopping')"
+      <ul
+        v-if="props.loading && props.orders.length === 0"
+        class="orders-history__grid"
+        aria-label="Загрузка истории заказов"
       >
-        Перейти в меню
-      </ui-btn>
-    </div>
-    <template v-else>
-      <ul class="orders-history__grid" aria-label="История заказов">
-        <li v-for="order in props.orders" :key="order.id">
-          <OrderCard
-            :order="order"
-            :stage-label="orderCardStageLabels[order.stage]"
-            :repeat-pending="props.pendingRepeatId === order.id"
-            :repeat-disabled="props.pendingRepeatId !== null"
-            :repeat-failed="props.failedRepeatId === order.id"
-            @repeat="(orderId, trigger) => emit('repeat', orderId, trigger)"
-          />
+        <li v-for="index in 3" :key="index">
+          <UiSkeleton class="orders-history__skeleton" />
         </li>
       </ul>
-      <ui-btn
-        v-if="props.hasMore"
-        class="orders-history__load-more"
-        :disabled="props.loadingMoreDisabled"
-        type="button"
-        :loading="props.loading"
-        @click="emit('loadMore')"
-        >Показать ещё</ui-btn
+      <div
+        v-else-if="props.orders.length === 0"
+        class="orders-history__empty"
+        role="status"
       >
-    </template>
+        <div class="orders-history__empty-icon" aria-hidden="true">
+          <History class="orders-history__empty-icon-glyph" />
+        </div>
+        <p class="orders-history__empty-message">История заказов пуста</p>
+        <ui-btn
+          class="orders-history__empty-action"
+          color="surface"
+          size="large"
+          @click="emit('continueShopping')"
+        >
+          Перейти в меню
+        </ui-btn>
+      </div>
+      <template v-else>
+        <ul class="orders-history__grid" aria-label="История заказов">
+          <li v-for="order in props.orders" :key="order.id">
+            <OrderCard
+              :order="order"
+              :stage-label="orderCardStageLabels[order.stage]"
+              :repeat-pending="props.pendingRepeatId === order.id"
+              :repeat-disabled="props.pendingRepeatId !== null"
+              :repeat-failed="props.failedRepeatId === order.id"
+              @repeat="(orderId, trigger) => emit('repeat', orderId, trigger)"
+            />
+          </li>
+        </ul>
+        <ui-btn
+          v-if="props.hasMore"
+          class="orders-history__load-more"
+          :disabled="props.loadingMoreDisabled"
+          type="button"
+          :loading="props.loading"
+          @click="emit('loadMore')"
+          >Показать ещё</ui-btn
+        >
+      </template>
+    </div>
   </section>
 </template>
 
@@ -78,20 +85,32 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 <style scoped lang="scss">
 .orders-history {
   display: flex;
-  flex: 1;
   flex-direction: column;
   width: 100%;
   max-width: 55rem; /* Ширина 880px из принятого макета; отдельного токена нет. */
-  min-height: 100%;
+  height: calc(100dvh - var(--customer-size-shell-header));
+  min-height: 0;
   color: var(--customer-text);
 }
 .orders-history__header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--customer-space-9);
   padding: var(--customer-space-13) var(--customer-space-9)
     var(--customer-space-9);
+}
+.orders-history__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.orders-history__body:focus-visible {
+  outline: 2px solid var(--customer-focus-ring);
+  outline-offset: -2px;
 }
 .orders-history h1 {
   margin: 0;
@@ -103,14 +122,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 .orders-history__skeleton {
   --customer-skeleton-height: 6.5rem;
   border-radius: var(--customer-radius-xl);
-}
-.orders-history__load-more {
-  align-self: center;
-  margin: var(--customer-space-9);
-  padding-inline: var(--customer-space-10);
-  color: var(--customer-text-on-surface);
-  background: var(--customer-surface);
-  font-weight: var(--customer-font-weight-bold);
 }
 .orders-history__empty {
   display: flex;
@@ -161,8 +172,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 .orders-history__grid > li {
   min-width: 0;
 }
-.orders-history > .ui-btn {
+.orders-history__load-more {
   align-self: center;
+  flex-shrink: 0;
   margin: var(--customer-space-9) var(--customer-space-9)
     var(--customer-space-17);
   padding: 0 var(--customer-space-11);
@@ -178,6 +190,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   }
 }
 @media (min-width: 1024px) {
+  .orders-history {
+    height: calc(100dvh - var(--customer-space-9));
+  }
   .orders-history__header {
     padding-right: 0;
     padding-left: 0;
@@ -185,14 +200,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   .orders-history__grid {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--customer-space-17);
-  }
-  .orders-history__state {
-    padding-right: 0;
-    padding-left: 0;
-  }
-  .orders-history__stale {
-    margin-right: 0;
-    margin-left: 0;
   }
 }
 </style>
