@@ -8,67 +8,72 @@
     :return-focus-to="props.returnFocusTo"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <section class="account-settings" aria-labelledby="account-settings-title">
-      <header class="account-settings__header">
-        <h2 id="account-settings-title">Аккаунт</h2>
-        <ui-icon-btn
-          class="account-settings__close"
-          aria-label="Закрыть настройки аккаунта"
-          type="button"
-          @click="emit('update:modelValue', false)"
-        >
-          <X aria-hidden="true" :size="18" :stroke-width="2.5" />
-        </ui-icon-btn>
-      </header>
-      <div v-if="props.authenticated" class="account-settings__body">
-        <div class="account-settings__row account-settings__phone">
-          <span class="account-settings__row-icon" aria-hidden="true">
-            <Phone :size="22" :stroke-width="2.5" />
-          </span>
-          <div class="account-settings__row-content">
-            <span class="account-settings__row-label">Номер телефона</span>
-            <p>{{ props.accountLabel }}</p>
+    <div class="account-settings-frame">
+      <section
+        class="account-settings"
+        aria-labelledby="account-settings-title"
+      >
+        <header class="account-settings__header">
+          <h2 id="account-settings-title">Аккаунт</h2>
+          <ui-icon-btn
+            class="account-settings__close"
+            aria-label="Закрыть настройки аккаунта"
+            type="button"
+            @click="emit('update:modelValue', false)"
+          >
+            <X aria-hidden="true" :size="18" :stroke-width="2.5" />
+          </ui-icon-btn>
+        </header>
+        <div v-if="props.authenticated" class="account-settings__body">
+          <div class="account-settings__row account-settings__phone">
+            <span class="account-settings__row-icon" aria-hidden="true">
+              <Phone :size="22" :stroke-width="2.5" />
+            </span>
+            <div class="account-settings__row-content">
+              <span class="account-settings__row-label">Номер телефона</span>
+              <p>{{ props.accountLabel }}</p>
+            </div>
           </div>
+          <section
+            class="account-settings__row account-settings__notifications"
+            aria-labelledby="account-notifications-title"
+          >
+            <div class="account-settings__row-content">
+              <h3 id="account-notifications-title">Уведомления о заказах</h3>
+              <p
+                id="account-notifications-state"
+                class="account-settings__status"
+              >
+                {{ isEnabled ? "Включены" : "Выключены" }}
+              </p>
+            </div>
+            <UiToggle
+              label="Уведомления о заказах"
+              aria-describedby="account-notifications-state"
+              :model-value="isEnabled"
+              :disabled="isBusy"
+              :loading="notifications.operation !== null"
+              @update:model-value="toggleNotifications"
+            />
+          </section>
         </div>
-        <section
-          class="account-settings__row account-settings__notifications"
-          aria-labelledby="account-notifications-title"
-        >
-          <div class="account-settings__row-content">
-            <h3 id="account-notifications-title">Уведомления о заказах</h3>
-            <p
-              id="account-notifications-state"
-              class="account-settings__status"
-            >
-              {{ isEnabled ? "Включены" : "Выключены" }}
-            </p>
-          </div>
-          <UiToggle
-            label="Уведомления о заказах"
-            aria-describedby="account-notifications-state"
-            :model-value="isEnabled"
-            :disabled="isBusy"
-            :loading="notifications.operation !== null"
-            @update:model-value="toggleNotifications"
-          />
-        </section>
-      </div>
-      <footer v-if="props.authenticated" class="account-settings__footer">
-        <ui-btn
-          class="account-settings__logout"
-          :disabled="notifications.operation !== null"
-          type="button"
-          :loading="props.logoutPending"
-          @click="emit('signOut')"
-        >
-          <span class="account-settings__row-icon" aria-hidden="true">
-            <LogOut :size="22" :stroke-width="2.5" />
-          </span>
-          <span>Выйти из аккаунта</span>
-        </ui-btn>
-      </footer>
-    </section>
-    <slot name="notification" />
+        <footer v-if="props.authenticated" class="account-settings__footer">
+          <ui-btn
+            class="account-settings__logout"
+            :disabled="notifications.operation !== null"
+            type="button"
+            :loading="props.logoutPending"
+            @click="emit('signOut')"
+          >
+            <span class="account-settings__row-icon" aria-hidden="true">
+              <LogOut :size="22" :stroke-width="2.5" />
+            </span>
+            <span>Выйти из аккаунта</span>
+          </ui-btn>
+        </footer>
+      </section>
+      <slot name="notification" />
+    </div>
   </ui-dialog>
 </template>
 
@@ -278,5 +283,38 @@ function rememberChoice(): void {
   flex: none;
   padding-top: var(--customer-space-9);
   border-top: 1px solid var(--customer-border);
+}
+
+@media (max-width: 1023px) {
+  .account-settings-frame {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--customer-space-18));
+  }
+
+  .account-settings {
+    min-height: 0;
+  }
+
+  .account-settings-frame :deep(.ui-notification) {
+    position: static;
+    width: 100%;
+    margin-block-start: var(--customer-space-7);
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 32rem) {
+  .account-settings-frame:has(.ui-notification) {
+    max-height: calc(100dvh - var(--customer-space-13) * 2);
+  }
+
+  .account-settings-frame:has(.ui-notification) .account-settings {
+    gap: var(--customer-space-6);
+    padding-block: var(--customer-space-7);
+  }
+
+  .account-settings-frame:has(.ui-notification) .account-settings__footer {
+    padding-top: var(--customer-space-5);
+  }
 }
 </style>
