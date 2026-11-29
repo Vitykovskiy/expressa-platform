@@ -65,7 +65,7 @@ export class ApiClient {
     validate: ResponseValidator<T>,
     options: ApiRequestOptions = {},
   ): Promise<T> {
-    const { expectedStatus, ...requestOptions } = options;
+    const { expectedStatus, onResponseHeaders, ...requestOptions } = options;
     const response = await this.fetchResponse(path, requestOptions);
     const payload =
       response.status === noContentStatus
@@ -95,6 +95,8 @@ export class ApiClient {
         status: response.status,
       });
     }
+
+    onResponseHeaders?.(response.headers);
 
     return payload;
   }

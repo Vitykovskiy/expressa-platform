@@ -1,3 +1,5 @@
+import type { serviceTimeZone } from "../lib/service-time.constants";
+
 export type PickupChoice = {
   startsAt: string;
   label: string;
@@ -6,13 +8,14 @@ export type PickupChoice = {
 
 export type PickupAvailability = {
   serviceDay: string;
+  serverClock?: { timestamp: number; receivedAt: number };
   acceptsNewOrders: boolean;
   choices: PickupChoice[];
 };
 
 export type PickupSlotsResponse = {
   serviceDay: string;
-  timeZone: "UTC";
+  timeZone: typeof serviceTimeZone;
   slotMinutes: 10;
   acceptsNewOrders: boolean;
   slots: { startsAt: string; endsAt: string; available: boolean }[];

@@ -96,15 +96,17 @@ const isLoading = computed(() => props.isLoading ?? false);
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   width: 100%;
   min-height: 0;
   padding: var(--customer-space-17) var(--customer-space-9);
+  overflow-y: auto;
   background: var(--customer-background);
 }
 
 .auth-content {
   display: flex;
+  flex: none;
   flex-direction: column;
   align-items: center;
   width: 100%;
@@ -183,5 +185,30 @@ const isLoading = computed(() => props.isLoading ?? false);
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-body);
   font-weight: var(--customer-font-weight-bold);
+}
+
+@media (max-height: 32rem) {
+  .auth-screen {
+    padding-block: var(--customer-space-5);
+  }
+
+  .auth-content {
+    gap: var(--customer-space-7);
+  }
+
+  .state-icon {
+    display: none;
+  }
+
+  .auth-heading {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--customer-background);
+  }
+
+  .auth-title {
+    font-size: var(--customer-font-size-4xl);
+  }
 }
 </style>

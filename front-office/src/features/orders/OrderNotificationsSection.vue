@@ -11,12 +11,14 @@
         <ui-btn
           class="order-notifications__primary"
           type="button"
+          aria-label="Включить уведомления"
           :loading="notifications.operation !== null"
           @click="enable"
         >
-          Включить уведомления
+          Включить
         </ui-btn>
         <ui-btn
+          class="order-notifications__secondary"
           type="button"
           :disabled="notifications.operation !== null"
           @click="dismiss"
@@ -173,13 +175,9 @@ async function enable(): Promise<void> {
 }
 
 function dismiss(): void {
-  const wasFocused = section.value?.contains(document.activeElement) ?? false;
-
   rememberChoice();
   dismissed.value = true;
-  if (wasFocused) {
-    props.returnFocusTo?.focus();
-  }
+  props.returnFocusTo?.focus({ preventScroll: true });
 }
 
 function rememberChoice(): void {
@@ -192,17 +190,25 @@ function rememberChoice(): void {
 <style scoped lang="scss">
 .order-notifications__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-4);
+  gap: var(--customer-space-5);
 }
 .order-notifications__actions .ui-btn {
-  padding: 0 var(--customer-space-8);
-  border: 1px solid var(--customer-border-subtle-on-surface);
+  padding-inline: var(--customer-space-5);
   border-radius: var(--customer-radius-pill);
-  font-weight: var(--customer-font-weight-extrabold);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-bold);
+  line-height: var(--customer-line-height-label);
+  overflow-wrap: anywhere;
 }
 .order-notifications__primary {
-  color: var(--customer-background);
-  background: var(--customer-primary);
+  color: var(--customer-text);
+  background: var(--customer-background);
+}
+.order-notifications__primary[aria-busy="true"] {
+  opacity: 1;
+}
+.order-notifications__secondary {
+  color: var(--customer-text-on-surface);
+  background: var(--customer-surface-info);
 }
 </style>

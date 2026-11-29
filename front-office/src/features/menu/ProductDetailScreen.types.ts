@@ -12,6 +12,7 @@ export interface ProductDetailScreenProps {
   category: PublicMenuCategory;
   product: PublicMenuProduct;
   cartItem?: PricedCartItem | OtherCartItem;
+  submitPending?: boolean;
 }
 export type ProductDetailScreenEmits = {
   back: [];

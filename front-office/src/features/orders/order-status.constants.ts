@@ -1,3 +1,5 @@
+import { serviceTimeZone } from "@/shared/lib/service-time.constants";
+
 export const datedOrderNumberPattern = /^\d{8}-(\d{3})$/;
 
 export const orderCreationDateFormat = {
@@ -6,13 +8,7 @@ export const orderCreationDateFormat = {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-  timeZone: "UTC",
-} satisfies Intl.DateTimeFormatOptions;
-
-export const orderPickupTimeFormat = {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "UTC",
+  timeZone: serviceTimeZone,
 } satisfies Intl.DateTimeFormatOptions;
 
 export const orderStatusMessages = {

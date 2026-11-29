@@ -40,7 +40,7 @@
 
   <form
     v-else-if="props.state.step === 'otp'"
-    class="auth-form"
+    class="auth-form auth-form--otp"
     @submit.prevent="verifyOtp"
   >
     <ui-text-field
@@ -285,5 +285,24 @@ function submitName() {
   font-weight: var(--customer-font-weight-bold);
   line-height: var(--customer-line-height-body);
   text-align: center;
+}
+
+@media (max-height: 32rem) {
+  .auth-form--otp {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--customer-space-4);
+  }
+
+  .auth-form--otp .auth-form__field,
+  .auth-form--otp .auth-form__primary-button {
+    grid-column: 1 / -1;
+  }
+
+  .auth-form__ghost-button {
+    min-width: 0;
+    padding-inline: var(--customer-space-5);
+    white-space: normal;
+  }
 }
 </style>

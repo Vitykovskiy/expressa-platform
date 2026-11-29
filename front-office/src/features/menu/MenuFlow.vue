@@ -6,6 +6,8 @@
   />
   <template v-else-if="screen.id === 'category'">
     <menu-group-screen
+      :key="selectedCategory?.id"
+      ref="categoryScreen"
       :category="selectedCategory"
       @return-to-menu="openRoot"
       @select-product="openProduct(selectedCategory?.id, $event)"
@@ -16,6 +18,7 @@
       v-if="selectedCategory && selectedProduct"
       :category="selectedCategory"
       :product="selectedProduct"
+      :submit-pending="isAdding"
       @back="returnToCategory"
       @submit="addConfigured"
     />
@@ -29,12 +32,17 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  useTemplateRef,
   watch,
 } from "vue";
+import { useCartStore } from "@/entities/customer/model/cart.store";
+import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import { addCartFailedMessage } from "./MenuFlow.constants";
 import MenuGroupScreen from "./MenuGroupScreen.vue";
+import type { MenuGroupScrollHandle } from "./MenuGroupScreen.types";
 import MenuRootScreen from "./MenuRootScreen.vue";
 import ProductDetailScreen from "./ProductDetailScreen.vue";
-import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import type {
   MenuFlowEmits,
   MenuFlowProps,
@@ -43,8 +51,13 @@ import type {
 
 const props = defineProps<MenuFlowProps>();
 const emit = defineEmits<MenuFlowEmits>();
+const cartStore = useCartStore();
+const { notify } = useCustomerNotifications();
 const screen = ref<MenuFlowScreen>({ id: "root" });
-const productScrollY = ref(0);
+const categoryScreen = useTemplateRef<MenuGroupScrollHandle>("categoryScreen");
+let categoryScrollTop = 0;
+const isAdding = ref(false);
+let active = true;
 let lastConsumedMenuShellCommandId = 0;
 
 watch(
@@ -76,9 +89,10 @@ onMounted(() => {
   window.addEventListener("popstate", restoreHistoryScreen);
   consumeMenuShellCommand(props.menuShellCommand);
 });
-onBeforeUnmount(() =>
-  window.removeEventListener("popstate", restoreHistoryScreen),
-);
+onBeforeUnmount(() => {
+  active = false;
+  window.removeEventListener("popstate", restoreHistoryScreen);
+});
 const selectedCategory = computed(() => {
   const currentScreen = screen.value;
 
@@ -105,6 +119,7 @@ const selectedProduct = computed(() => {
 function openCategory(categoryId: string): void {
   const focusedElement = getFocusedElement();
 
+  categoryScrollTop = 0;
   screen.value = { id: "category", categoryId };
   history.pushState(
     { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
@@ -200,28 +215,49 @@ function openProduct(categoryId: string | undefined, productId: string): void {
     return;
   }
 
-  productScrollY.value = window.scrollY;
+  const openedFromCategory =
+    screen.value.id === "category" && screen.value.categoryId === category.id;
+
+  categoryScrollTop = categoryScreen.value?.getScrollTop() ?? 0;
   screen.value = {
     id: "product",
     categoryId: category.id,
     productId,
   };
   history.pushState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+    {
+      ...history.state,
+      menuFlowScreen: toHistoryScreen(screen.value),
+      menuFlowProductParent: openedFromCategory ? category.id : null,
+    },
     "",
   );
 }
 
-function returnToCategory(): void {
+function returnToCategory(forceFocus = false): void {
   if (screen.value.id !== "product") {
     return;
   }
 
-  screen.value = { id: "category", categoryId: screen.value.categoryId };
-  history.pushState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
-    "",
-  );
+  const focusedElement = getFocusedElement();
+  const categoryId = screen.value.categoryId;
+  const historyState = history.state as {
+    menuFlowProductParent?: unknown;
+  } | null;
+
+  screen.value = { id: "category", categoryId };
+
+  if (historyState?.menuFlowProductParent === categoryId) {
+    history.back();
+  } else {
+    history.replaceState(
+      { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+      "",
+    );
+  }
+
+  focusHeadingAfterRemovedControl(focusedElement, forceFocus);
+  restoreCategoryScroll();
 }
 
 function restoreHistoryScreen(event: PopStateEvent): void {
@@ -241,9 +277,19 @@ function restoreHistoryScreen(event: PopStateEvent): void {
 
   screen.value = nextScreen ?? { id: "root" };
   focusHeadingAfterRemovedControl(focusedElement);
-  if (previousScreen.id === "product" && screen.value.id === "category") {
-    void nextTick(() => window.scrollTo({ top: productScrollY.value }));
+  if (
+    previousScreen.id === "product" &&
+    screen.value.id === "category" &&
+    previousScreen.categoryId === screen.value.categoryId
+  ) {
+    restoreCategoryScroll();
   }
+}
+
+function restoreCategoryScroll(): void {
+  void nextTick(() =>
+    categoryScreen.value?.restoreScrollTop(categoryScrollTop),
+  );
 }
 
 function getFocusedElement(): HTMLElement | null {
@@ -271,7 +317,7 @@ function focusHeadingAfterRemovedControl(
     }
 
     if (headingId) {
-      document.getElementById(headingId)?.focus();
+      document.getElementById(headingId)?.focus({ preventScroll: true });
     }
   });
 }
@@ -346,7 +392,40 @@ function getValidHistoryScreen(value: unknown): MenuFlowScreen | undefined {
   return undefined;
 }
 
-function addConfigured(item: ConfiguredCartItemDraft): void {
-  emit("add", item);
+async function addConfigured(item: ConfiguredCartItemDraft): Promise<void> {
+  const origin = screen.value;
+
+  if (origin.id !== "product" || isAdding.value) {
+    return;
+  }
+
+  isAdding.value = true;
+  let saved = false;
+
+  try {
+    cartStore.addConfigured(item);
+    saved = true;
+  } catch {
+    // Ошибку показываем после кадра ожидания, сохраняя открытую карточку.
+  }
+
+  if (!document.hidden) {
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    });
+  }
+
+  isAdding.value = false;
+  if (!active || screen.value !== origin) {
+    return;
+  }
+
+  if (saved) {
+    returnToCategory(true);
+  } else {
+    notify(addCartFailedMessage);
+  }
 }
 </script>

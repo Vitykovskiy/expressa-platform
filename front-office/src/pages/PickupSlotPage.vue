@@ -41,6 +41,11 @@ import SlotPickerScreen from "@/features/checkout/SlotPickerScreen.vue";
 import { apiClientKey } from "@/shared/api/client";
 import { createPickupSlotsApi } from "@/shared/api/pickup-slots.api";
 import { pickupSlotDurationMs } from "@/shared/api/pickup-slots.api.constants";
+import {
+  formatServiceTimeRange,
+  getServiceDay,
+} from "@/shared/lib/service-time";
+import { serviceTimeZone } from "@/shared/lib/service-time.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { usePickupSelection } from "@/features/checkout/usePickupSelection";
 
@@ -120,7 +125,7 @@ const choices = computed(() => {
   return [
     {
       startsAt: selectedStart,
-      label: `${selectedStart.slice(11, 16)}–${end.slice(11, 16)}`,
+      label: formatServiceTimeRange(selectedStart, end),
       available: true,
     },
   ];
@@ -132,10 +137,10 @@ const dayLabel = computed(() => {
     hasLockedAttempt.value &&
     selectedStart !== null &&
     selectedStart !== "automatic" &&
-    selectedStart.slice(0, 10) !== new Date().toISOString().slice(0, 10)
+    getServiceDay(Date.parse(selectedStart)) !== pickup.currentServiceDay.value
   ) {
     return new Date(selectedStart).toLocaleDateString("ru-RU", {
-      timeZone: "UTC",
+      timeZone: serviceTimeZone,
     });
   }
 

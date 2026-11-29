@@ -1,3 +1,4 @@
+import { serviceTimeZone } from "../../../shared/service-time.constants";
 import type { OrderStage } from "../orders.types";
 import type { OrderPresentationStage } from "./OrderCard.types";
 
@@ -12,11 +13,11 @@ export const SOURCE_ORDER_STAGES: Readonly<
   ISSUED: "closed",
 };
 
-// UTC — основа часов сервиса; часовой пояс браузера не сдвигает окно получения.
+// Часовой пояс браузера не сдвигает окно получения.
 export const ORDER_TIME_FORMAT = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit",
   minute: "2-digit",
-  timeZone: "UTC",
+  timeZone: serviceTimeZone,
 });
 
 export const ORDER_DATE_FORMAT = new Intl.DateTimeFormat("ru-RU", {
@@ -25,5 +26,5 @@ export const ORDER_DATE_FORMAT = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-  timeZone: "UTC",
+  timeZone: serviceTimeZone,
 });

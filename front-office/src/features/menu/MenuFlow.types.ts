@@ -1,4 +1,3 @@
-import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import type { PublicMenu } from "@/shared/api/public-menu.api";
 
 export type MenuFlowScreen =
@@ -20,7 +19,6 @@ export interface MenuFlowProps {
 }
 
 export type MenuFlowEmits = {
-  add: [item: ConfiguredCartItemDraft];
   changeLevel: [level: MenuFlowScreen["id"]];
   menuScreenChange: [screen: MenuFlowScreen];
   menuShellCommandAck: [requestId: number];

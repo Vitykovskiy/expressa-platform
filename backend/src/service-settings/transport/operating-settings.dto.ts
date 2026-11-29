@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { serviceTimeZone } from "../domain/operating-settings.constants";
 import type { OperatingSettingsInput } from "../domain/operating-settings.types";
 import type { OperatingSettingsResponse } from "./operating-settings.dto.types";
 
@@ -15,7 +16,7 @@ export class OperatingSettingsResponseDto
   extends OperatingSettingsInputDto
   implements OperatingSettingsResponse {
   @ApiProperty({ enum: [10], type: "integer" }) slotMinutes!: 10;
-  @ApiProperty({ enum: ["UTC"] }) timeZone!: "UTC";
+  @ApiProperty({ enum: [serviceTimeZone] }) timeZone!: typeof serviceTimeZone;
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   updatedAt!: string | null;
 }

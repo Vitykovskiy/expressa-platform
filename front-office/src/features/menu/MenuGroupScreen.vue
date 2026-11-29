@@ -4,12 +4,15 @@
     class="menu-group"
     :aria-labelledby="`menu-group-${category.id}`"
   >
-    <div class="menu-group__context-row">
-      <ui-icon-btn type="button" aria-label="Назад" @click="returnToMenu">
+    <header class="menu-group__header">
+      <ui-icon-btn
+        class="menu-group__back"
+        type="button"
+        aria-label="Назад"
+        @click="returnToMenu"
+      >
         <ArrowLeft aria-hidden="true" :size="18" :stroke-width="2.5" />
       </ui-icon-btn>
-    </div>
-    <header class="menu-group__header">
       <h1
         :id="`menu-group-${category.id}`"
         class="menu-group__title"
@@ -21,6 +24,7 @@
 
     <ul
       v-if="category.products.length"
+      ref="productGrid"
       class="menu-group__grid"
       :aria-label="`Товары категории ${category.name}`"
     >
@@ -48,11 +52,13 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import ProductCard from "./ProductCard.vue";
 import type {
+  MenuGroupScrollHandle,
   MenuGroupScreenEmits,
   MenuGroupScreenProps,
 } from "./MenuGroupScreen.types";
@@ -60,6 +66,19 @@ import type {
 defineProps<MenuGroupScreenProps>();
 
 const emit = defineEmits<MenuGroupScreenEmits>();
+const productGrid = useTemplateRef<HTMLUListElement>("productGrid");
+
+defineExpose<MenuGroupScrollHandle>({ getScrollTop, restoreScrollTop });
+
+function getScrollTop(): number {
+  return productGrid.value?.scrollTop ?? 0;
+}
+
+function restoreScrollTop(scrollTop: number): void {
+  if (productGrid.value) {
+    productGrid.value.scrollTop = scrollTop;
+  }
+}
 
 function selectProduct(productId: string): void {
   emit("selectProduct", productId);
@@ -76,20 +95,21 @@ function returnToMenu(): void {
   flex: 1;
   flex-direction: column;
   width: 100%;
-  min-height: 100%;
-  padding-bottom: var(--customer-space-17);
+  min-height: 0;
   color: var(--customer-text);
 }
 .menu-group__header {
-  padding: var(--customer-space-5) var(--customer-space-9)
-    var(--customer-space-15);
-}
-.menu-group__context-row {
   display: flex;
-  justify-content: flex-start;
-  padding: var(--customer-space-11) var(--customer-space-9) 0;
+  flex: none;
+  align-items: center;
+  gap: var(--customer-space-9);
+  padding: var(--customer-space-11) var(--customer-space-9);
+}
+.menu-group__back {
+  flex: none;
 }
 .menu-group__title {
+  min-width: 0;
   margin: 0;
   color: var(--customer-text);
   font-size: var(--customer-font-size-page-heading);
@@ -103,8 +123,10 @@ function returnToMenu(): void {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--customer-space-8);
   width: 100%;
+  min-height: 0;
   margin: 0;
-  padding: 0 var(--customer-space-9) var(--customer-space-17);
+  padding: 0 var(--customer-space-9) var(--customer-space-9);
+  overflow-y: auto;
   list-style: none;
 }
 .menu-group__grid > li {
@@ -114,6 +136,7 @@ function returnToMenu(): void {
   display: grid;
   gap: var(--customer-space-5);
   justify-items: start;
+  overflow-y: auto;
   padding: var(--customer-space-12) var(--customer-space-9);
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
@@ -153,14 +176,7 @@ function returnToMenu(): void {
   }
 }
 @media (min-width: 1024px) {
-  .menu-group__header {
-    padding-right: 0;
-    padding-left: 0;
-  }
-  .menu-group__context-row {
-    padding-right: 0;
-    padding-left: 0;
-  }
+  .menu-group__header,
   .menu-group__grid {
     padding-right: 0;
     padding-left: 0;

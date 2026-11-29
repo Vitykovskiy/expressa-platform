@@ -54,7 +54,7 @@ ID, количество и скрытая доступность существ
 
 Доступность читает v2 availability; product/modifier используют действующий
 PATCH, price-choice — v3 availability/price-choice, intake — v2 service/intake.
-Настройки сохраняют полный v3 backoffice/settings, часы UTC и положительную целую
+Настройки сохраняют полный v3 backoffice/settings, московские часы и положительную целую
 вместимость; новые значения не переносят уже назначенные окна.
 Пользователи используют отдельные v3 backoffice/employees и customers.
 Employees читает search/role/blocked, enrollment отправляет name/phoneE164/role;

@@ -3,7 +3,6 @@ import { readPickupCandidates } from "./postgres-pickup-slots";
 import type { CustomerPickupSlots } from "../application/pickup-slots.types";
 import { readOrderMetadata } from "./order-metadata";
 import type { OrderStage } from "../domain/order-lifecycle.types";
-import type { PickupSlot } from "../domain/order-metadata.types";
 import {
   catalogAdvisoryLockKey,
   publicMenuAdvisoryLockSql,
@@ -32,6 +31,7 @@ import type {
   StoredOrder,
 } from "../application/order-unit-of-work.types";
 import type {
+  AllocatedPickupSlot,
   DatabaseRow,
   PostgresOrderUnitOfWorkDependencies,
   TransactionClient,
@@ -75,7 +75,7 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
         command.request.items.map((item) => item.productId),
       );
       const snapshot = revalidateOrder(command.request, catalog);
-      const pickupSlot = await this.allocatePickupSlot(
+      const allocation = await this.allocatePickupSlot(
         client,
         command.request.pickupSlotStart,
       );
@@ -84,7 +84,7 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
         command,
         fingerprint,
         snapshot,
-        pickupSlot,
+        allocation,
       );
       const persistedOrder = await findOrderByIdempotencyKey(
         client,
@@ -133,7 +133,7 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
   private async allocatePickupSlot(
     client: TransactionClient,
     requestedStart?: string,
-  ): Promise<PickupSlot> {
+  ): Promise<AllocatedPickupSlot> {
     // Общая блокировка settings сериализует автоматический и явный выбор.
     const candidates = await readPickupCandidates(client, {
       lockSettings: true,
@@ -154,7 +154,10 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
       throw new OrderCapacityUnavailableError();
     }
 
-    return { startsAt: selected.startsAt, endsAt: selected.endsAt };
+    return {
+      pickupSlot: { startsAt: selected.startsAt, endsAt: selected.endsAt },
+      serviceDay: candidates.serviceDay,
+    };
   }
 }
 
@@ -380,9 +383,8 @@ async function insertOrder(
   command: CreateOrderCommand,
   fingerprint: string,
   snapshot: OrderRevalidationResult,
-  pickupSlot: PickupSlot,
+  { pickupSlot, serviceDay: orderDay }: AllocatedPickupSlot,
 ): Promise<StoredOrder> {
-  const orderDay = toUtcOrderDay(pickupSlot.startsAt);
   const dailyNumber = await allocateDailyNumber(client, orderDay);
   const number =
     orderDay.replaceAll("-", "") +
@@ -476,14 +478,6 @@ async function allocateDailyNumber(
     requireSingleRow(result.rows, "daily order number"),
     "last_number",
   );
-}
-
-function toUtcOrderDay(now: Date): string {
-  if (Number.isNaN(now.getTime())) {
-    throw new Error("Order creation time is invalid");
-  }
-
-  return now.toISOString().slice(0, 10);
 }
 
 function readAcceptsNewOrders(rows: DatabaseRow[]): boolean {

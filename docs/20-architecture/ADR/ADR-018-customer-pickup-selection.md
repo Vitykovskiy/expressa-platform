@@ -4,6 +4,7 @@ type: adr
 owner: root
 status: proposed
 date: 2026-11-14
+last_verified: 2026-11-29
 knowledge_role: decision
 scope: system
 sources:
@@ -16,15 +17,15 @@ sources:
 
 ## Context and authority
 
-The current user requests implementation of accepted front-office pages four and five, including pickup selection. This narrowly supersedes the former customer-selection exclusion in ADR-012 and MVP scope. Existing UTC current-day ten-minute windows, configured hours/capacity, active occupancy and atomic order allocation remain required. Accepted Figma examples do not establish a fifteen-minute policy.
+The customer can choose a pickup window. This supersedes the customer-selection exclusion in ADR-012 and MVP scope. The service uses the Moscow business day (`Europe/Moscow`) for operating hours, pickup and new daily order numbers. Configured capacity, ten-minute windows, occupancy and atomic allocation remain required.
 
 This is the pre-code contract decision A01-S1. `proposed` means implementation and independent review are pending; it is not a runtime or user acceptance claim. The bounded additive implementation may proceed under the original request. No framework, storage topology or existing public API is removed.
 
 ## Customer API target
 
-Add `GET /api/v3/orders/pickup-slots`, under the same customer authentication/authorization as order creation. Register the static route before `:orderId`. Return 200 with `serviceDay` (`YYYY-MM-DD`, UTC), `timeZone: "UTC"`, `slotMinutes: 10`, `acceptsNewOrders: boolean` and `slots: [{startsAt, endsAt, available}]`. Timestamps use canonical UTC ISO serialization. Read settings, database clock and occupancy in one consistent read snapshot. Send `Cache-Control: no-store`. Do not reserve capacity or expose customer/order identities or counts.
+Add `GET /api/v3/orders/pickup-slots`, under the same customer authentication/authorization as order creation. Register the static route before `:orderId`. Return 200 with `serviceDay` (`YYYY-MM-DD` in Moscow), `timeZone: "Europe/Moscow"`, `slotMinutes: 10`, `acceptsNewOrders: boolean` and `slots: [{startsAt, endsAt, available}]`. Timestamps use canonical UTC ISO serialization. Back-office `/api/v3/backoffice/settings` returns the same `timeZone` and interprets `opensAt` and `closesAt` as Moscow wall-clock times. Read settings, database clock and occupancy in one consistent read snapshot. Send `Cache-Control: no-store`. The response exposes availability without reserving capacity or publishing order identities or counts.
 
-Generate all remaining current-day candidates, sorted by start, using the existing automatic allocation sequence: start at `max(opening, ceil(now / ten minutes) * ten minutes)`, then ten-minute increments whose end does not exceed closing. Availability is active occupancy below configured capacity. Include occupied candidates as unavailable; return an empty list after the day's candidates end. `acceptsNewOrders=false` prevents booking independently of capacity. No query date, timezone, branch or pagination is added.
+Generate the day's ten-minute candidates in ascending order. The first starts at the later of opening and the next ten-minute boundary at or after the database clock. Subsequent starts are ten minutes apart. Windows end at or before closing. Availability is active occupancy below configured capacity. Include occupied candidates as unavailable and return an empty list after the day's candidates end. `acceptsNewOrders=false` prevents booking independently of capacity. The business day changes at midnight in Moscow. New order numbers use the day of the assigned window.
 
 Extend `POST /api/v3/orders` with optional `pickupSlotStart: string`. Omission means automatic nearest selection. Explicit `null`, malformed or noncanonical UTC timestamp is 400 `VALIDATION_ERROR`. Accept only the start; server derives the end. Both successful paths retain existing response shape, including assigned `pickupSlot`, monetary/item snapshots and status.
 
@@ -46,11 +47,11 @@ On `PICKUP_SLOT_UNAVAILABLE`, clear selection, retain cart, reload candidates an
 
 Network-unknown retry retains the exact body/key and choice of the immutable attempt. Disable preference changes while submission is busy or unresolved retry could create a second order. Retry replays the same attempt without requiring fresh capacity success; otherwise a committed order could become unrecoverable. Definite rejection releases the attempt; corrected selection/body uses a fresh key. Preserve existing changed-total reconfirmation, item correction and closed-intake behavior; never bypass them through the new page. Success clears cart/selection and navigates to the existing order detail. Back navigation does not submit or mutate an order.
 
-Use the accepted one-column layout, CTA-only footer, list-owned scrolling and overlay notification. Show the day and interval on the service's UTC basis. No readiness guarantee, duplicate footer summary or new scheduling feature is added.
+Use the accepted one-column layout, CTA-only footer, list-owned scrolling and overlay notification. Show the day and interval in Moscow time without a timezone label. An open picker uses the available HTTP Date header plus elapsed time to exclude expired windows and refresh open intake on the new business day. The server revalidates every new submission against its own clock. A valid unknown-result retry retains its original selection and request, including after the interval passes.
 
 ## Compatibility and publication
 
-Reuse existing paired pickup timestamps and ten-minute schema constraint. No schema, migration, seed, stored status or order-read DTO change is required. Existing clients omitting selection and repeats remain automatic. Publish backend OpenAPI and synchronize both client snapshots according to the existing cross-repository contract. Update backend Orders/API notes, consuming checkout/scenario notes, coverage/navigation and the narrow superseded exclusions in the same packet. No back-office runtime change is required.
+Reuse existing paired pickup timestamps and ten-minute schema constraint. The database default for new order dates uses the Moscow business day. Previously stored identifiers and pickup timestamps retain their values. Existing clients omitting selection and repeats remain automatic. Publish backend OpenAPI and synchronize both client snapshots. Deploy the backend and the two consumers together because the timezone enum changes. Development databases follow the existing reset policy.
 
 ## Consequences and revision trigger
 

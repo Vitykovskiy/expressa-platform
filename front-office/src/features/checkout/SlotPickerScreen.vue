@@ -101,11 +101,11 @@ const emit = defineEmits<SlotPickerScreenEmits>();
 <style scoped>
 .slot-picker {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--customer-space-7);
   width: 100%;
   max-width: 55rem; /* Ширина области 880px принятого макета; отдельного токена нет. */
-  height: calc(100dvh - var(--customer-size-shell-header));
   min-height: 0;
   padding: var(--customer-space-9);
   color: var(--customer-text);
@@ -205,11 +205,8 @@ const emit = defineEmits<SlotPickerScreenEmits>();
 }
 @media (min-width: 1024px) {
   .slot-picker {
-    height: calc(100dvh - var(--customer-space-9));
     padding: var(--customer-space-17) 0 var(--customer-space-13);
   }
-}
-@media (min-width: 1024px) {
   .slot-picker__surface {
     flex: 0 1 auto;
   }

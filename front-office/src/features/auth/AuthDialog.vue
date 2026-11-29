@@ -45,14 +45,17 @@ function updateOpen(open: boolean): void {
 <style scoped>
 .auth-dialog {
   position: relative;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--customer-space-18));
+  overflow: clip;
   background: var(--customer-background);
   border-radius: var(--customer-radius-xl);
 }
 
 .auth-dialog__close {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: var(--customer-space-6);
   right: var(--customer-space-6);
 }
@@ -69,5 +72,15 @@ function updateOpen(open: boolean): void {
 .auth-dialog :deep(.state-icon) {
   width: 3rem;
   height: 3rem;
+}
+
+@media (max-height: 32rem) {
+  .auth-dialog :deep(.auth-screen) {
+    padding-block: var(--customer-space-5) var(--customer-space-3);
+  }
+
+  .auth-dialog :deep(.auth-heading) {
+    margin-inline: var(--customer-size-control-lg);
+  }
 }
 </style>

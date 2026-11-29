@@ -10,6 +10,7 @@ export type ResponseValidator<T> = (value: unknown) => value is T;
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   expectedStatus?: number | readonly number[];
+  onResponseHeaders?: (headers: Headers) => void;
 }
 export interface ApiClientOptions {
   baseUrl: string;

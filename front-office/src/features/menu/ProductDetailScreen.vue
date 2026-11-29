@@ -42,7 +42,7 @@
             }"
             type="button"
             :aria-pressed="configuration.selectedPriceChoiceId === choice.id"
-            :disabled="!product.isAvailable || !choice.isAvailable"
+            :disabled="!canConfigure || !choice.isAvailable"
             @click="selectPriceChoice(choice.id)"
           >
             {{ choice.portionLabel }} · {{ formatRubles(choice.price) }}
@@ -70,7 +70,7 @@
             class="product-detail__choice product-detail__choice--addon"
             :aria-pressed="isOptionSelected(group.id, option.id)"
             :disabled="
-              !product.isAvailable ||
+              !canConfigure ||
               isOptionDisabled(group.id, option.id, option.isAvailable)
             "
             @click="toggleOption(group.id, option.id)"
@@ -89,7 +89,7 @@
         <ui-icon-btn
           type="button"
           aria-label="Уменьшить количество"
-          :disabled="!product.isAvailable || configuration.quantity === 1"
+          :disabled="!canConfigure || configuration.quantity === 1"
           @click="setQuantity(configuration.quantity - 1)"
         >
           <Minus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -98,7 +98,7 @@
         <ui-icon-btn
           type="button"
           aria-label="Увеличить количество"
-          :disabled="!product.isAvailable"
+          :disabled="!canConfigure"
           @click="setQuantity(configuration.quantity + 1)"
         >
           <Plus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -107,7 +107,9 @@
       <ui-btn
         type="button"
         class="product-detail__submit"
+        :class="{ 'product-detail__submit--add': !props.cartItem }"
         :disabled="!isValid"
+        :loading="props.submitPending"
         @click="submit"
       >
         <ShoppingCart :size="17" :stroke-width="2.5" aria-hidden="true" />
@@ -153,6 +155,9 @@ const totals = computed(() =>
   getProductConfigurationTotals(configuration.value),
 );
 const total = computed(() => totals.value?.lineTotal ?? null);
+const canConfigure = computed(
+  () => props.product.isAvailable && !props.submitPending,
+);
 const isValid = computed(
   () =>
     props.product.isAvailable &&
@@ -237,7 +242,7 @@ function isOptionDisabled(
 }
 
 function submit(): void {
-  if (!isValid.value) {
+  if (!isValid.value || props.submitPending) {
     return;
   }
 
@@ -279,9 +284,11 @@ function createInitialConfiguration(product = props.product) {
   flex: 1;
   flex-direction: column;
   width: 100%;
+  min-height: 0;
   color: var(--customer-text);
 }
 .product-detail__header {
+  flex: none;
   padding: var(--customer-spacing-xl);
   margin: var(--customer-space-7) var(--customer-space-9) 0;
   background: var(--customer-color-surface-subtle);
@@ -289,6 +296,7 @@ function createInitialConfiguration(product = props.product) {
 }
 .product-detail__context-row {
   display: flex;
+  flex: none;
   justify-content: flex-start;
   padding: var(--customer-space-7) var(--customer-space-9) 0;
 }
@@ -309,6 +317,7 @@ function createInitialConfiguration(product = props.product) {
   font-weight: var(--customer-font-weight-page-heading);
   letter-spacing: var(--customer-letter-spacing-tight);
   line-height: var(--customer-line-height-page-heading);
+  overflow-wrap: anywhere;
 }
 .product-detail__total {
   margin: 0;
@@ -320,7 +329,9 @@ function createInitialConfiguration(product = props.product) {
   flex: 1;
   flex-direction: column;
   gap: var(--customer-space-11);
+  min-height: 0;
   padding: var(--customer-space-13) var(--customer-space-9);
+  overflow-y: auto;
 }
 .product-detail__description {
   margin: 0;
@@ -372,10 +383,8 @@ function createInitialConfiguration(product = props.product) {
   background: var(--customer-surface);
 }
 .product-detail__footer {
-  margin-top: auto;
-  position: sticky;
-  bottom: 0;
   display: flex;
+  flex: none;
   gap: var(--customer-space-7);
   padding: var(--customer-space-9);
   padding-bottom: max(
@@ -435,7 +444,14 @@ function createInitialConfiguration(product = props.product) {
   font-weight: var(--customer-font-weight-black);
   cursor: pointer;
 }
-@media (max-width: 359px) {
+.product-detail__submit--add {
+  --customer-action-shimmer-delay: -0.45s;
+}
+.product-detail__submit-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 359px) and (height > 32rem) {
   .product-detail__footer {
     flex-direction: column;
   }
@@ -463,12 +479,43 @@ function createInitialConfiguration(product = props.product) {
     padding-left: 0;
   }
   .product-detail__footer {
-    margin-top: 0;
-    position: static;
     margin-bottom: var(--customer-space-13);
     padding: var(--customer-space-9) 0;
     background: transparent;
     border-top: 0;
+  }
+}
+@media (max-height: 32rem) {
+  .product-detail__context-row {
+    padding-top: var(--customer-space-5);
+  }
+  .product-detail__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--customer-space-7);
+    margin-top: var(--customer-space-5);
+    padding: var(--customer-space-7) var(--customer-space-9);
+  }
+  .product-detail__eyebrow {
+    display: none;
+  }
+  .product-detail__title,
+  .product-detail__total {
+    margin: 0;
+    font-size: var(--customer-font-size-3xl);
+  }
+  .product-detail__content {
+    padding-block: var(--customer-space-5);
+  }
+  .product-detail__footer {
+    margin-bottom: 0;
+  }
+  .product-detail__submit {
+    min-width: 0;
+  }
+  .product-detail__submit :deep(svg) {
+    flex: none;
   }
 }
 </style>

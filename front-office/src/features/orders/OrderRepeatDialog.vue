@@ -58,8 +58,10 @@ const emit = defineEmits<OrderRepeatDialogEmits>();
 
 <style scoped>
 .order-repeat-dialog {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--customer-space-9);
+  max-height: calc(100dvh - var(--customer-space-18));
   padding: var(--customer-space-11);
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
@@ -68,6 +70,7 @@ const emit = defineEmits<OrderRepeatDialogEmits>();
 
 .order-repeat-dialog-header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--customer-space-5);
@@ -93,6 +96,8 @@ const emit = defineEmits<OrderRepeatDialogEmits>();
 
 .order-repeat-dialog p {
   margin: 0;
+  min-height: 0;
+  overflow-y: auto;
   color: var(--customer-color-text-secondary-on-surface);
   font-size: var(--customer-font-size-sm);
   line-height: var(--customer-line-height-relaxed);
@@ -100,6 +105,7 @@ const emit = defineEmits<OrderRepeatDialogEmits>();
 
 .order-repeat-dialog-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: var(--customer-space-5);
 }

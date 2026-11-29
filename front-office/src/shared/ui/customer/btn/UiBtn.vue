@@ -4,6 +4,7 @@
     v-bind="$attrs"
     class="ui-btn"
     :class="{
+      'ui-btn--empty-state': props.emptyState,
       'ui-btn--loading': props.loading,
       'ui-btn--navigation': props.navigation,
       'ui-btn--navigation-forward':
@@ -28,6 +29,7 @@
     v-bind="$attrs"
     class="ui-btn"
     :class="{
+      'ui-btn--empty-state': props.emptyState,
       'ui-btn--loading': props.loading,
       'ui-btn--navigation': props.navigation,
       'ui-btn--navigation-forward':
@@ -97,6 +99,7 @@ defineSlots<{
   background-repeat: no-repeat;
   pointer-events: none;
   animation: customer-action-shimmer 1.4s linear infinite;
+  animation-delay: var(--customer-action-shimmer-delay, 0s);
   content: "";
 }
 
@@ -145,6 +148,16 @@ defineSlots<{
 
 .ui-btn[variant="text"] {
   min-height: 0;
+}
+
+.ui-btn--empty-state {
+  padding: var(--customer-space-7) var(--customer-space-15);
+  color: var(--customer-background);
+  background: var(--customer-surface);
+  border-radius: var(--customer-radius-md);
+  font-size: var(--customer-font-size-md);
+  font-weight: var(--customer-font-weight-extrabold);
+  line-height: 1.5;
 }
 
 .ui-btn--navigation {

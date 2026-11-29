@@ -1,3 +1,4 @@
+import { serviceTimeZone } from "../../shared/service-time.constants";
 import { SETTINGS_TIMESTAMP_PATTERN } from "./settings.constants";
 import { isSettingsInputValid } from "./settings.validation";
 import type { OperatingSettingsDto } from "./settings.dto.types";
@@ -22,7 +23,7 @@ export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
     !("slotMinutes" in value) ||
     value.slotMinutes !== 10 ||
     !("timeZone" in value) ||
-    value.timeZone !== "UTC"
+    value.timeZone !== serviceTimeZone
   ) {
     return null;
   }

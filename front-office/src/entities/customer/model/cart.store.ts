@@ -27,8 +27,7 @@ export const useCartStore = defineStore(cartStoreId, {
     repeatWarnings: [],
   }),
   getters: {
-    itemCount: (state) =>
-      state.items.reduce((total, item) => total + item.quantity, 0),
+    itemCount: (state) => state.items.length,
     total: (state) =>
       state.items.reduce((total, item) => total + getLineTotal(item), 0),
   },
@@ -131,9 +130,11 @@ export const useCartStore = defineStore(cartStoreId, {
       }
     },
     replace(items: CartItem[], storage: CartStorage = localStorage): void {
-      this.items = items.map(normalizeCartItem);
+      const nextItems = items.map(normalizeCartItem);
+
+      persistCartItems(nextItems, storage);
+      this.items = nextItems;
       this.clearRepeatWarnings();
-      this.persist(storage);
     },
     clear(storage: CartStorage = localStorage): void {
       this.items = [];
@@ -162,10 +163,14 @@ export const useCartStore = defineStore(cartStoreId, {
       this.repeatWarnings = [];
     },
     persist(storage: CartStorage = localStorage): void {
-      storage.setItem(cartStorageKey, JSON.stringify(this.items));
+      persistCartItems(this.items, storage);
     },
   },
 });
+
+function persistCartItems(items: CartItem[], storage: CartStorage): void {
+  storage.setItem(cartStorageKey, JSON.stringify(items));
+}
 
 function isCartItems(value: unknown): value is CartItem[] {
   return Array.isArray(value) && value.every(isCartItem);

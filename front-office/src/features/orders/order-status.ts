@@ -3,9 +3,12 @@ import type {
   OrderPickupSlot,
 } from "@/shared/api/orders.api.types";
 import {
+  formatServiceTimeRange,
+  getServiceDay,
+} from "@/shared/lib/service-time";
+import {
   datedOrderNumberPattern,
   orderCreationDateFormat,
-  orderPickupTimeFormat,
   orderStatusMessages,
 } from "./order-status.constants";
 
@@ -38,8 +41,8 @@ export function formatHistoricalOrderDate(
   now: Date,
 ): string | null {
   // День сервиса не зависит от часового пояса устройства.
-  const creationDay = new Date(createdAt).toISOString().slice(0, 10);
-  const currentDay = now.toISOString().slice(0, 10);
+  const creationDay = getServiceDay(Date.parse(createdAt));
+  const currentDay = getServiceDay(now.getTime());
 
   if (creationDay === currentDay) {
     return null;
@@ -55,12 +58,5 @@ export function formatOrderPickupSlot(
     return orderStatusMessages.pickupUnassigned;
   }
 
-  const start = new Intl.DateTimeFormat("ru-RU", orderPickupTimeFormat).format(
-    new Date(slot.startsAt),
-  );
-  const end = new Intl.DateTimeFormat("ru-RU", orderPickupTimeFormat).format(
-    new Date(slot.endsAt),
-  );
-
-  return `Время получения: ${start}–${end}`;
+  return `Время получения: ${formatServiceTimeRange(slot.startsAt, slot.endsAt)}`;
 }

@@ -71,7 +71,7 @@ function getAccountTrigger(): HTMLElement | null {
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-height: 100dvh;
+  height: 100dvh;
   overflow-x: clip;
   padding-block-start: var(--customer-size-shell-header);
   color: var(--customer-text);
@@ -85,6 +85,7 @@ function getAccountTrigger(): HTMLElement | null {
   flex-direction: column;
   width: 100%;
   min-width: 0;
+  min-height: 0;
 }
 
 @media (min-width: 1024px) {

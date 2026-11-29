@@ -108,7 +108,9 @@ async function loadProduct(): Promise<void> {
   align-content: start;
   justify-items: start;
   gap: var(--customer-space-7);
+  min-height: 0;
   padding: var(--customer-space-13) var(--customer-space-9);
+  overflow-y: auto;
   color: var(--customer-text);
 }
 
@@ -144,7 +146,9 @@ async function loadProduct(): Promise<void> {
   gap: var(--customer-space-9);
   width: 100%;
   max-width: 55rem; /* Ширина 880px из принятого макета; отдельного токена нет. */
+  min-height: 0;
   padding: var(--customer-space-9);
+  overflow-y: auto;
 }
 .cart-editor-error__back {
   display: flex;

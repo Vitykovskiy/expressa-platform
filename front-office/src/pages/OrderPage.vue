@@ -26,7 +26,11 @@
       </div>
       <header class="order-page__header">
         <p class="order-page__number">Заказ №{{ displayedNumber }}</p>
-        <h1 id="order-title" ref="orderHeading">{{ stageLabel }}</h1>
+        <h1 id="order-title" ref="orderHeading" tabindex="-1">
+          {{ stageLabel }}
+        </h1>
+      </header>
+      <div class="order-page__body">
         <p
           v-if="!issued"
           class="order-page__stage-hint"
@@ -38,47 +42,47 @@
         <p v-if="historicalDateLabel" class="order-page__stage-hint">
           {{ historicalDateLabel }}
         </p>
-      </header>
-      <ui-btn
-        v-if="refreshFailed"
-        class="order-page__state-action"
-        :loading="detailRequestPending"
-        type="button"
-        @click="refreshOrder"
-      >
-        Повторить
-      </ui-btn>
-      <ul class="order-page__items" aria-label="Состав заказа">
-        <li v-for="item in order.items" :key="itemKey(item)">
-          <div class="order-page__item-main">
-            <strong>{{ item.productName }}</strong>
-            <span
-              >{{ item.quantity }} × {{ formatRubles(item.unitTotal) }}</span
+        <ui-btn
+          v-if="refreshFailed"
+          class="order-page__state-action"
+          :loading="detailRequestPending"
+          type="button"
+          @click="refreshOrder"
+        >
+          Повторить
+        </ui-btn>
+        <ul class="order-page__items" aria-label="Состав заказа">
+          <li v-for="item in order.items" :key="itemKey(item)">
+            <div class="order-page__item-main">
+              <strong>{{ item.productName }}</strong>
+              <span
+                >{{ item.quantity }} × {{ formatRubles(item.unitTotal) }}</span
+              >
+              <p v-if="item.portionLabel">{{ item.portionLabel }}</p>
+              <p
+                v-for="modifier in item.modifiers"
+                :key="modifier.modifierOptionId"
+              >
+                + {{ modifier.modifierName }}
+              </p>
+            </div>
+            <strong
+              class="order-page__item-total"
+              data-testid="order-item-line-total"
+              >{{ formatRubles(item.lineTotal) }}</strong
             >
-            <p v-if="item.portionLabel">{{ item.portionLabel }}</p>
-            <p
-              v-for="modifier in item.modifiers"
-              :key="modifier.modifierOptionId"
-            >
-              + {{ modifier.modifierName }}
-            </p>
-          </div>
-          <strong
-            class="order-page__item-total"
-            data-testid="order-item-line-total"
-            >{{ formatRubles(item.lineTotal) }}</strong
-          >
-        </li>
-      </ul>
-      <p class="order-page__total">
-        <span>Итого</span
-        ><strong data-testid="order-total">{{
-          formatRubles(order.total)
-        }}</strong>
-      </p>
-      <p v-if="!terminal" class="order-page__payment">
-        Оплата на кассе при получении
-      </p>
+          </li>
+        </ul>
+        <p class="order-page__total">
+          <span>Итого</span
+          ><strong data-testid="order-total">{{
+            formatRubles(order.total)
+          }}</strong>
+        </p>
+        <p v-if="!terminal" class="order-page__payment">
+          Оплата на кассе при получении
+        </p>
+      </div>
       <OrderNotificationsSection
         :account-id="sessionStore.currentUser?.id ?? null"
         :eligible="!terminal"
@@ -444,21 +448,33 @@ function itemKey(item: OrderPageItem): string {
 
 <style scoped lang="scss">
 .order-page {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: var(--customer-space-9);
   width: 100%;
   max-width: var(--customer-size-content-detail);
+  min-height: 0;
   margin: 0 auto;
   padding: var(--customer-space-13) var(--customer-space-9)
     var(--customer-space-17);
 }
 .order-page__header {
   display: grid;
+  flex: none;
   gap: var(--customer-space-4);
 }
 .order-page__context-row {
   display: flex;
+  flex: none;
   justify-content: flex-start;
+}
+.order-page__body {
+  display: grid;
+  align-content: start;
+  gap: var(--customer-space-9);
+  min-height: 0;
+  overflow-y: auto;
 }
 .order-page__header h1,
 .order-page__number,
@@ -489,10 +505,12 @@ function itemKey(item: OrderPageItem): string {
 }
 .order-page__state {
   display: grid;
+  flex: 0 1 15rem;
   gap: var(--customer-space-7);
-  min-height: 15rem;
-  align-content: center;
+  min-height: 0;
+  align-content: safe center;
   justify-items: center;
+  overflow-y: auto;
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-bold);
@@ -518,6 +536,8 @@ function itemKey(item: OrderPageItem): string {
 .order-page__skeleton {
   display: grid;
   gap: var(--customer-space-9);
+  min-height: 0;
+  overflow-y: auto;
 }
 .order-page__skeleton-title {
   --customer-skeleton-height: 3rem;
@@ -597,7 +617,8 @@ function itemKey(item: OrderPageItem): string {
 }
 .order-page__repeat,
 .order-page__notifications-link {
-  justify-self: start;
+  flex: none;
+  align-self: flex-start;
   padding: 0 var(--customer-space-10);
   color: var(--customer-text);
   background: var(--customer-primary);

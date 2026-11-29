@@ -8,3 +8,8 @@ export type MenuGroupScreenEmits = {
   returnToMenu: [];
   selectProduct: [productId: string];
 };
+
+export interface MenuGroupScrollHandle {
+  getScrollTop(): number;
+  restoreScrollTop(scrollTop: number): void;
+}

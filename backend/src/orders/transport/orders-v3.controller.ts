@@ -151,7 +151,7 @@ export class OrdersV3Controller {
     status: 409,
     type: ApiHttpErrorDto,
     description:
-      "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current UTC service day has no free pickup slot.",
+      "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current Moscow service day has no free pickup slot.",
   })
   create(
     @Body() body: CreateOrderV3Dto,
@@ -177,7 +177,7 @@ export class OrdersV3Controller {
     status: 409,
     type: ApiHttpErrorDto,
     description:
-      "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current UTC service day has no free pickup slot.",
+      "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current Moscow service day has no free pickup slot.",
   })
   async repeat(
     @Param("orderId") orderId: string,

@@ -20,7 +20,7 @@
           <X aria-hidden="true" :size="18" :stroke-width="2.5" />
         </ui-icon-btn>
       </header>
-      <template v-if="props.authenticated">
+      <div v-if="props.authenticated" class="account-settings__body">
         <div class="account-settings__row account-settings__phone">
           <span class="account-settings__row-icon" aria-hidden="true">
             <Phone :size="22" :stroke-width="2.5" />
@@ -30,27 +30,29 @@
             <p>{{ props.accountLabel }}</p>
           </div>
         </div>
-      </template>
-      <section
-        v-if="props.authenticated"
-        class="account-settings__row account-settings__notifications"
-        aria-labelledby="account-notifications-title"
-      >
-        <div class="account-settings__row-content">
-          <h3 id="account-notifications-title">Уведомления о заказах</h3>
-          <p id="account-notifications-state" class="account-settings__status">
-            {{ isEnabled ? "Включены" : "Выключены" }}
-          </p>
-        </div>
-        <UiToggle
-          label="Уведомления о заказах"
-          aria-describedby="account-notifications-state"
-          :model-value="isEnabled"
-          :disabled="isBusy"
-          :loading="notifications.operation !== null"
-          @update:model-value="toggleNotifications"
-        />
-      </section>
+        <section
+          class="account-settings__row account-settings__notifications"
+          aria-labelledby="account-notifications-title"
+        >
+          <div class="account-settings__row-content">
+            <h3 id="account-notifications-title">Уведомления о заказах</h3>
+            <p
+              id="account-notifications-state"
+              class="account-settings__status"
+            >
+              {{ isEnabled ? "Включены" : "Выключены" }}
+            </p>
+          </div>
+          <UiToggle
+            label="Уведомления о заказах"
+            aria-describedby="account-notifications-state"
+            :model-value="isEnabled"
+            :disabled="isBusy"
+            :loading="notifications.operation !== null"
+            @update:model-value="toggleNotifications"
+          />
+        </section>
+      </div>
       <footer v-if="props.authenticated" class="account-settings__footer">
         <ui-btn
           class="account-settings__logout"
@@ -168,11 +170,11 @@ function rememberChoice(): void {
 
 <style scoped>
 .account-settings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--customer-space-9);
   max-height: calc(100dvh - var(--customer-space-18));
   padding: var(--customer-space-11);
-  overflow-y: auto;
   color: var(--customer-text);
   background: var(--customer-surface-account);
   border-radius: var(--customer-space-12);
@@ -184,6 +186,7 @@ function rememberChoice(): void {
 }
 .account-settings__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--customer-space-5);
@@ -191,6 +194,13 @@ function rememberChoice(): void {
 .account-settings__header h2 {
   font-size: var(--customer-font-size-4xl);
   font-weight: var(--customer-font-weight-black);
+}
+.account-settings__body {
+  display: grid;
+  align-content: start;
+  gap: var(--customer-space-9);
+  min-height: 0;
+  overflow-y: auto;
 }
 .account-settings__close {
   flex: 0 0 44px;
@@ -265,6 +275,7 @@ function rememberChoice(): void {
   background: var(--customer-color-surface-subtle);
 }
 .account-settings__footer {
+  flex: none;
   padding-top: var(--customer-space-9);
   border-top: 1px solid var(--customer-border);
 }

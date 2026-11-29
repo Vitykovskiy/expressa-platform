@@ -196,7 +196,7 @@ CREATE TABLE orders (
   pickup_slot_start timestamptz,
   pickup_slot_end timestamptz,
   total integer NOT NULL CHECK (total >= 0),
-  order_day date NOT NULL DEFAULT ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date),
+  order_day date NOT NULL DEFAULT ((CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Moscow')::date),
   daily_number smallint NOT NULL CHECK (daily_number BETWEEN 1 AND 999),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK ((rejected_at IS NULL) = (rejected_by IS NULL)),

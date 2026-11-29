@@ -1,3 +1,5 @@
+import type { serviceTimeZone } from "./operating-settings.constants";
+
 export type OperatingSettingsInput = {
   opensAt: string;
   closesAt: string;
@@ -5,6 +7,6 @@ export type OperatingSettingsInput = {
 };
 export type OperatingSettings = OperatingSettingsInput & {
   slotMinutes: 10;
-  timeZone: "UTC";
+  timeZone: typeof serviceTimeZone;
   updatedAt: Date | null;
 };

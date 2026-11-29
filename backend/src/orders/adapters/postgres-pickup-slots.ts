@@ -17,25 +17,46 @@ export async function readPickupCandidates(
     `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1${options.lockSettings ? " FOR UPDATE" : ""}`,
   );
   const operating = readOperatingSettings(settings.rows);
-  const clock = await client.query<DatabaseRow>(
-    "SELECT clock_timestamp() AS now",
+  const boundaries = await client.query<DatabaseRow>(
+    `WITH clock AS (
+       SELECT clock_timestamp() AS now
+     ), business_day AS (
+       SELECT now, (now AT TIME ZONE $1)::date AS service_day FROM clock
+     ), business_hours AS (
+       SELECT now, service_day,
+              (service_day + $2::time) AT TIME ZONE $1 AS opens_at,
+              (service_day + $3::time) AT TIME ZONE $1 AS closes_at
+       FROM business_day
+     )
+     SELECT to_char(service_day, 'YYYY-MM-DD') AS service_day, closes_at,
+            GREATEST(opens_at,
+              to_timestamp(ceil(extract(epoch FROM now) / $4::integer) * $4::integer)
+            ) AS earliest
+     FROM business_hours`,
+    [
+      operating.timeZone,
+      operating.opensAt,
+      operating.closesAt,
+      pickupSlotMilliseconds / 1000,
+    ],
   );
-  const now = clock.rows[0]?.now;
+  const {
+    service_day: serviceDay,
+    earliest,
+    closes_at: closesAt,
+  } = boundaries.rows[0] ?? {};
 
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
-    throw new Error("Invalid PostgreSQL pickup clock");
+  if (
+    boundaries.rows.length !== 1 ||
+    typeof serviceDay !== "string" ||
+    !(earliest instanceof Date) ||
+    Number.isNaN(earliest.getTime()) ||
+    !(closesAt instanceof Date) ||
+    Number.isNaN(closesAt.getTime())
+  ) {
+    throw new Error("Invalid PostgreSQL pickup bounds");
   }
 
-  const serviceDay = now.toISOString().slice(0, 10);
-  const opensAt = new Date(serviceDay + "T" + operating.opensAt + ":00Z");
-  const closesAt = new Date(serviceDay + "T" + operating.closesAt + ":00Z");
-  const earliest = new Date(
-    Math.max(
-      opensAt.getTime(),
-      Math.ceil(now.getTime() / pickupSlotMilliseconds) *
-        pickupSlotMilliseconds,
-    ),
-  );
   const intake = await client.query<DatabaseRow>(
     "SELECT value FROM service_settings WHERE key = $1",
     [acceptsNewOrdersSettingKey],
@@ -55,7 +76,7 @@ export async function readPickupCandidates(
 
   return {
     serviceDay,
-    timeZone: "UTC",
+    timeZone: operating.timeZone,
     slotMinutes: 10,
     acceptsNewOrders: intake.rows[0].value,
     slots: candidates.rows.map((row) => {

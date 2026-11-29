@@ -1,4 +1,5 @@
 import type { OperatingSettings } from "../domain/operating-settings.types";
+import { serviceTimeZone } from "../domain/operating-settings.constants";
 import { validateOperatingSettings } from "../domain/operating-settings";
 import type { OperatingSettingsDatabaseRow } from "./postgres-operating-settings.repository.types";
 
@@ -35,7 +36,7 @@ export function readOperatingSettings(
   return {
     ...settings,
     slotMinutes: 10,
-    timeZone: "UTC",
+    timeZone: serviceTimeZone,
     updatedAt: row.updated_at,
   };
 }

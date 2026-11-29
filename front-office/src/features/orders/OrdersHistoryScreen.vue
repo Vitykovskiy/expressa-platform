@@ -31,12 +31,7 @@
           <History class="orders-history__empty-icon-glyph" />
         </div>
         <p class="orders-history__empty-message">История заказов пуста</p>
-        <ui-btn
-          class="orders-history__empty-action"
-          color="surface"
-          size="large"
-          @click="emit('continueShopping')"
-        >
+        <ui-btn empty-state @click="emit('continueShopping')">
           Перейти в меню
         </ui-btn>
       </div>
@@ -85,10 +80,10 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 <style scoped lang="scss">
 .orders-history {
   display: flex;
+  flex: 1;
   flex-direction: column;
   width: 100%;
   max-width: 55rem; /* Ширина 880px из принятого макета; отдельного токена нет. */
-  height: calc(100dvh - var(--customer-size-shell-header));
   min-height: 0;
   color: var(--customer-text);
 }
@@ -128,7 +123,7 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: var(--customer-space-11);
   min-width: 0;
   padding: var(--customer-space-18) var(--customer-space-9);
@@ -153,13 +148,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   overflow-wrap: anywhere;
   color: var(--customer-color-text-muted-on-brand);
   font-weight: var(--customer-font-weight-bold);
-}
-.orders-history__empty-action {
-  padding: var(--customer-space-7) var(--customer-space-15);
-  border-radius: var(--customer-radius-md);
-  font-size: var(--customer-font-size-md);
-  font-weight: var(--customer-font-weight-extrabold);
-  line-height: 1.5;
 }
 .orders-history__grid {
   display: grid;
@@ -190,9 +178,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   }
 }
 @media (min-width: 1024px) {
-  .orders-history {
-    height: calc(100dvh - var(--customer-space-9));
-  }
   .orders-history__header {
     padding-right: 0;
     padding-left: 0;

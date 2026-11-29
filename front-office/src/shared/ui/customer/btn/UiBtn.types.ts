@@ -3,6 +3,7 @@ export type UiBtnNavigationDirection = "back" | "forward";
 
 export interface UiBtnProps {
   disabled?: boolean;
+  emptyState?: boolean;
   loading?: boolean;
   navigation?: boolean;
   navigationDirection?: UiBtnNavigationDirection;

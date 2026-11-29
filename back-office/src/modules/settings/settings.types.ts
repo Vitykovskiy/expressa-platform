@@ -1,3 +1,5 @@
+import type { serviceTimeZone } from "../../shared/service-time.constants";
+
 export interface SettingsInput {
   readonly opensAt: string;
   readonly closesAt: string;
@@ -6,7 +8,7 @@ export interface SettingsInput {
 
 export interface OperatingSettings extends SettingsInput {
   readonly slotMinutes: 10;
-  readonly timeZone: "UTC";
+  readonly timeZone: typeof serviceTimeZone;
   readonly updatedAt: string | null;
 }
 

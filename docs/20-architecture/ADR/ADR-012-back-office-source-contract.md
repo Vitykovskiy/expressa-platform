@@ -136,18 +136,18 @@ Git не восстанавливаются. Поставка — только d
 
 ### settings_routes
 
-- `GET /api/v3/backoffice/settings`: response: 200 {opensAt:'HH:mm',closesAt:'HH:mm',slotCapacity:integer,slotMinutes:10,timeZone:'UTC',updatedAt:ISO|null}
+- `GET /api/v3/backoffice/settings`: response: 200 {opensAt:'HH:mm',closesAt:'HH:mm',slotCapacity:integer,slotMinutes:10,timeZone:'Europe/Moscow',updatedAt:ISO|null}
 - `PUT /api/v3/backoffice/settings`: body: {opensAt:'HH:mm',closesAt:'HH:mm',slotCapacity:integer}; response: 200 same confirmed DTO; 400 invalid time/capacity/open>=close
 
-**allocation_policy:** New orders and repeats receive earliest available ten-minute pickup window on current UTC service day, starting no earlier than max(opening,next ten-minute boundary at/after transaction clock), ending no later than closing. Capacity counts unrejected CREATED/ACCEPTED/PREPARING/READY orders assigned to that window. Serialize allocation using singleton settings row lock; creation/repeat/idempotency and allocation commit atomically. Existing idempotent replay returns original allocation before taking a new place. No same-day capacity →409 ORDER_CAPACITY_UNAVAILABLE. Issued/rejected no longer count active. Existing accepts_new_orders=false still refuses new creation, not old processing.
+**allocation_policy:** New orders and repeats receive the earliest open ten-minute pickup window on the current Moscow business day. The first candidate starts at the later of opening and the next ten-minute boundary at or after the database clock. Windows end by closing time. Capacity counts unrejected CREATED/ACCEPTED/PREPARING/READY orders assigned to that window. The singleton settings row lock serializes allocation within the order transaction. A valid idempotency replay returns the original window. No same-day capacity returns `409 ORDER_CAPACITY_UNAVAILABLE`. Issued and rejected orders release capacity. Closing intake prevents new orders.
 
-**defaults:** Deterministic new settings row 09:00–20:00,capacity5 from current Figma40:1565. UTC is explicit selected technical time basis, matching existing UTC order_day, not inferred cafe locale or browser timezone. Render pickup slot using response timeZone UTC consistently. No overnight/multi-day/branch/special holiday scheduling added. The former customer-selection exclusion is superseded narrowly by [ADR-018](ADR-018-customer-pickup-selection.md), under the 2026-11-14 user request; original automatic allocation remains the omission/repeat path.
+**defaults:** The seed initializes opening hours 09:00–20:00 Moscow time and capacity 5. [ADR-018](ADR-018-customer-pickup-selection.md) defines the service day, customer selection and the automatic omission/repeat path. APIs store and serialize pickup instants in canonical UTC. Staff and customer interfaces render the intervals in Moscow time.
 
 **settings_effect:** Changed working hours/capacity affects future allocation only, never reassigns stored orders or erases audit. Reducing capacity below already booked active count stops new allocation for that slot but preserves existing commitments. Domain audit records settings change.
 
 **source:** Fresh40:1565 screenshot/context confirms actual hours and active orders per ten-minute slot. Original MVP section4 explicitly excluded slots/staff-management; latest U007 full named-design delivery authorizes these bounded source features. Record that difference, not historical compatibility. Fresh source metadata/card evidence A01 supplies customer-name/pickup slots and Reject/Confirmed/Ready actions.
 
-**risks:** Automatic next-slot assignment, UTC basis and source default hours are explicit minimal policies selected because source omits customer slot selection/timezone. If primary current Figma/source states a different policy, revise the affected order/settings contracts and consumers before delivery. No real order may be seeded merely to manufacture verification.
+**risks:** The coordinated timezone contract affects the backend and both clients. Development starts from the canonical seed. No real order may be seeded merely to manufacture verification.
 
 ## Поставка
 
@@ -237,8 +237,6 @@ product_modifier_groups не удаляется, но не читается и �
 [домену доступности](../../30-domain/Availability.md) и
 [управлению доступностью](../../40-features/Manage-availability.md).
 
-Техническая основа времени UTC и политика распределения сохраняются.
-Окно получения показывается временем HH:mm–HH:mm без даты/UTC; UI не
-преобразует часы в часовую зону браузера. Настройки и их восстановление не
-выводят техническую метку UTC. Исторический контекст и аудит дат сохраняются
-отдельно. Полный номер сотрудника и его фильтры не сокращаются.
+Окно получения отображается как HH:mm–HH:mm по Москве без даты или обозначения
+часового пояса. Настройки используют московские часы. Исторический контекст
+и аудит дат сохраняются отдельно. Полный номер сотрудника и его фильтры не сокращаются.

@@ -98,7 +98,7 @@ watch(
       env(safe-area-inset-bottom)
   );
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--customer-space-5);
   /* Для ширины уведомления принятого макета нет отдельного токена компоновки. */
   width: min(26.25rem, calc(100% - var(--customer-space-16)));
@@ -142,12 +142,15 @@ watch(
 .ui-notification__message {
   margin: 0;
   font-size: var(--customer-font-size-body);
+  line-height: var(--customer-line-height-body);
   overflow-wrap: anywhere;
 }
 .ui-notification__close {
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
+  margin-block-start: calc(-1 * var(--customer-space-7));
+  margin-inline-end: calc(-1 * var(--customer-space-5));
   color: var(--customer-text-on-surface);
   background: transparent;
   border: 0;

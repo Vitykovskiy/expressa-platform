@@ -51,11 +51,11 @@ function selectCategory(categoryId: string): void {
   flex: 1;
   flex-direction: column;
   width: 100%;
-  min-height: 100%;
-  padding-bottom: var(--customer-space-17);
+  min-height: 0;
   color: var(--customer-text);
 }
 .menu-root__header {
+  flex: none;
   padding: var(--customer-space-11) var(--customer-space-9);
 }
 .menu-root__title {
@@ -67,6 +67,7 @@ function selectCategory(categoryId: string): void {
   line-height: var(--customer-line-height-page-heading);
 }
 .menu-root__empty {
+  overflow-y: auto;
   margin: 0;
   padding: var(--customer-space-18) var(--customer-space-9);
   color: var(--customer-text-subtle-on-brand);
@@ -79,8 +80,10 @@ function selectCategory(categoryId: string): void {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--customer-space-8);
   width: 100%;
+  min-height: 0;
   margin: 0;
   padding: 0 var(--customer-space-9) var(--customer-space-9);
+  overflow-y: auto;
   list-style: none;
 }
 .menu-root__categories > li {

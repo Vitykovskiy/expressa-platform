@@ -1,5 +1,6 @@
-import { computed, onUnmounted, readonly, shallowRef } from "vue";
+import { computed, onUnmounted, readonly, shallowRef, watch } from "vue";
 import type { PickupAvailability } from "@/shared/api/pickup-slots.api.types";
+import { getServiceDay } from "@/shared/lib/service-time";
 import { checkoutMessages } from "./checkout.store.constants";
 import type { PickupSelectionDependencies } from "./usePickupSelection.types";
 
@@ -11,13 +12,22 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   const selection = shallowRef<string | null>(null);
   const rejectedStart = shallowRef<string | null>(null);
   const recoveringConflict = shallowRef(false);
+  const observedAt = shallowRef(Date.now());
   let loadVersion = 0;
+  let refreshedForDay: string | null = null;
 
+  const currentServiceDay = computed(() => getServiceDay(observedAt.value));
   const choices = computed(() =>
-    (availability.value?.choices ?? []).map((choice) => ({
-      ...choice,
-      available: choice.available && choice.startsAt !== rejectedStart.value,
-    })),
+    (availability.value?.choices ?? [])
+      .filter(
+        (choice) =>
+          availability.value?.serverClock === undefined ||
+          Date.parse(choice.startsAt) >= observedAt.value,
+      )
+      .map((choice) => ({
+        ...choice,
+        available: choice.available && choice.startsAt !== rejectedStart.value,
+      })),
   );
   const hasCapacity = computed(() =>
     choices.value.some((choice) => choice.available),
@@ -59,9 +69,48 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
     );
   });
 
+  const clock = setInterval(syncClock, 1000);
+
+  watch(
+    [
+      currentServiceDay,
+      () => availability.value?.serviceDay,
+      loading,
+      dependencies.locked,
+    ],
+    ([day, loadedDay, pending, locked]) => {
+      if (
+        availability.value?.serverClock === undefined ||
+        loadedDay === undefined ||
+        loadedDay >= day ||
+        pending ||
+        locked ||
+        intakeClosed.value ||
+        refreshedForDay === day
+      ) {
+        return;
+      }
+
+      refreshedForDay = day;
+      rejectedStart.value = null;
+      recoveringConflict.value = false;
+      void load();
+    },
+  );
+
   onUnmounted(() => {
     loadVersion += 1;
+    clearInterval(clock);
   });
+
+  function syncClock(): void {
+    const serverClock = availability.value?.serverClock;
+
+    observedAt.value =
+      serverClock === undefined
+        ? Date.now()
+        : serverClock.timestamp + (performance.now() - serverClock.receivedAt);
+  }
 
   async function load(): Promise<void> {
     if (dependencies.locked.value) {
@@ -81,14 +130,13 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
       }
 
       availability.value = result;
-      const bookable =
-        result.acceptsNewOrders &&
-        result.choices.some(
-          (choice) =>
-            choice.available && choice.startsAt !== rejectedStart.value,
-        );
+      syncClock();
 
-      if (bookable && !recoveringConflict.value) {
+      if (
+        result.acceptsNewOrders &&
+        hasCapacity.value &&
+        !recoveringConflict.value
+      ) {
         selection.value = "automatic";
       }
     } catch {
@@ -106,6 +154,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   }
 
   function select(value: string): void {
+    syncClock();
     if (
       dependencies.locked.value ||
       readFailed.value ||
@@ -137,6 +186,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
 
   return {
     choices,
+    currentServiceDay,
     intakeClosed,
     loading: readonly(loading),
     readFailed: readonly(readFailed),

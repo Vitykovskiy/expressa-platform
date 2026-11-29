@@ -6,9 +6,9 @@
     <div v-if="items.length === 0" class="cart-screen__empty" role="status">
       <ShoppingCart class="cart-screen__empty-icon" aria-hidden="true" />
       <p class="cart-screen__empty-message">Пока ничего не добавлено</p>
-      <UiBtn class="cart-screen__empty-action" @click="emit('continueShopping')"
-        >Перейти в меню</UiBtn
-      >
+      <UiBtn empty-state @click="emit('continueShopping')">
+        Перейти в меню
+      </UiBtn>
     </div>
     <div v-else class="cart-screen__content">
       <ul
@@ -159,11 +159,11 @@ function emitCheckout(): void {
 <style scoped>
 .cart-screen {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--customer-space-9);
   width: 100%;
   max-width: 55rem; /* Ширина области 880px из принятого макета; отдельного токена нет. */
-  height: calc(100dvh - var(--customer-size-shell-header));
   min-height: 0;
   padding: var(--customer-space-13) var(--customer-space-9)
     max(var(--customer-space-9), env(safe-area-inset-bottom));
@@ -251,9 +251,11 @@ function emitCheckout(): void {
 .cart-screen__empty {
   display: grid;
   flex: 1;
-  align-content: center;
+  align-content: safe center;
   justify-items: center;
   gap: var(--customer-space-9);
+  min-height: 0;
+  overflow-y: auto;
   text-align: center;
 }
 .cart-screen__empty-icon {
@@ -263,13 +265,8 @@ function emitCheckout(): void {
 .cart-screen__empty-message {
   margin: 0;
 }
-.cart-screen__empty-action {
-  color: var(--customer-text-on-surface);
-  background: var(--customer-surface);
-}
 @media (min-width: 1024px) {
   .cart-screen {
-    height: calc(100dvh - var(--customer-space-9));
     padding: var(--customer-space-17) 0 var(--customer-space-13);
   }
   .cart-screen__content {
@@ -277,7 +274,7 @@ function emitCheckout(): void {
     gap: 0;
     background: var(--customer-surface);
     border-radius: var(--customer-radius-xl);
-    overflow: hidden;
+    overflow: clip;
   }
   .cart-screen__items {
     padding-inline: var(--customer-space-13);
@@ -301,6 +298,15 @@ function emitCheckout(): void {
   }
   .cart-screen__total strong {
     font-size: var(--customer-font-size-3xl);
+  }
+}
+@media (max-height: 32rem) {
+  .cart-screen {
+    gap: var(--customer-space-7);
+    padding-top: var(--customer-space-7);
+  }
+  .cart-screen__checkout-footer {
+    padding-block: var(--customer-space-7);
   }
 }
 </style>

@@ -23,7 +23,6 @@
       <menu-flow
         :menu="menuStore.menu"
         :menu-shell-command="props.menuShellCommand"
-        @add="addConfigured"
         @menu-screen-change="emit('menuScreenChange', $event)"
         @menu-shell-command-ack="emit('menuShellCommandAck', $event)"
       />
@@ -39,13 +38,11 @@ import type {
   MenuFlowScreen,
   MenuShellCommand,
 } from "@/features/menu/MenuFlow.types";
-import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const menuStore = useMenuStore();
-const cartStore = useCartStore();
 const { notify } = useCustomerNotifications();
 const props = defineProps<{
   menuShellCommand?: MenuShellCommand | null;
@@ -71,12 +68,6 @@ watch(
     }
   },
 );
-
-function addConfigured(
-  item: Parameters<typeof cartStore.addConfigured>[0],
-): void {
-  cartStore.addConfigured(item);
-}
 </script>
 
 <style scoped lang="scss">
@@ -84,13 +75,18 @@ function addConfigured(
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 100%;
+  min-height: 0;
 }
 .menu-page__loading {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
   padding: var(--customer-space-11) var(--customer-space-9);
 }
 
 .menu-page__loading h1 {
+  flex: none;
   margin-bottom: var(--customer-space-11);
   font-size: var(--customer-font-size-page-heading);
   font-weight: var(--customer-font-weight-page-heading);
@@ -102,9 +98,11 @@ function addConfigured(
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--customer-space-8);
+  overflow-y: auto;
 }
 
 .menu-page__notice {
+  flex: none;
   margin: var(--customer-space-7) var(--customer-space-9) 0;
   padding: var(--customer-space-6) var(--customer-space-8);
   color: var(--customer-text-on-surface);
