@@ -1,5 +1,6 @@
 import { computed, onUnmounted, readonly, shallowRef } from "vue";
 import type { PickupAvailability } from "@/shared/api/pickup-slots.api.types";
+import { checkoutMessages } from "./checkout.store.constants";
 import type { PickupSelectionDependencies } from "./usePickupSelection.types";
 
 /** Выбор живёт отдельно от неизменяемой попытки отправки заказа. */
@@ -21,13 +22,16 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
   const hasCapacity = computed(() =>
     choices.value.some((choice) => choice.available),
   );
+  const intakeClosed = computed(
+    () => availability.value?.acceptsNewOrders === false,
+  );
   const message = computed(() => {
     if (readFailed.value) {
       return null;
     }
 
-    if (availability.value?.acceptsNewOrders === false) {
-      return "Сейчас не принимаем заказы.";
+    if (intakeClosed.value) {
+      return checkoutMessages.intakeClosed;
     }
 
     if (!loading.value && !hasCapacity.value) {
@@ -133,6 +137,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
 
   return {
     choices,
+    intakeClosed,
     loading: readonly(loading),
     readFailed: readonly(readFailed),
     selection: readonly(selection),

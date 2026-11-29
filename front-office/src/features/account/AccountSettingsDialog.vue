@@ -2,6 +2,7 @@
   <ui-dialog
     :label="accountSettingsDialogLabel"
     max-width="28rem"
+    content-class="customer-notification-dialog-content"
     :width="'calc(100% - 3rem)'"
     :model-value="props.modelValue"
     :return-focus-to="props.returnFocusTo"
@@ -37,24 +38,18 @@
       >
         <div class="account-settings__row-content">
           <h3 id="account-notifications-title">Уведомления о заказах</h3>
-          <p class="account-settings__status">
+          <p id="account-notifications-state" class="account-settings__status">
             {{ isEnabled ? "Включены" : "Выключены" }}
           </p>
         </div>
-        <ui-btn
-          class="account-settings__notification-switch"
-          type="button"
-          role="switch"
-          aria-label="Уведомления о заказах"
-          :aria-checked="isEnabled"
+        <UiToggle
+          label="Уведомления о заказах"
+          aria-describedby="account-notifications-state"
+          :model-value="isEnabled"
           :disabled="isBusy"
           :loading="notifications.operation !== null"
-          @click="toggleNotifications"
-        >
-          <span aria-hidden="true" class="account-settings__switch-track">
-            <span class="account-settings__switch-thumb" />
-          </span>
-        </ui-btn>
+          @update:model-value="toggleNotifications"
+        />
       </section>
       <footer v-if="props.authenticated" class="account-settings__footer">
         <ui-btn
@@ -71,6 +66,7 @@
         </ui-btn>
       </footer>
     </section>
+    <slot name="notification" />
   </ui-dialog>
 </template>
 
@@ -82,6 +78,7 @@ import { orderNotificationsMessages } from "@/entities/customer/model/order-noti
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
+import UiToggle from "@/shared/ui/customer/toggle/UiToggle.vue";
 import { rememberNotificationInvitationChoice } from "@/entities/customer/model/notification-invitation";
 import { accountSettingsDialogLabel } from "./AccountSettingsDialog.constants";
 import type {
@@ -101,7 +98,21 @@ watch(
   () => props.modelValue,
   (open) => {
     if (open && props.authenticated) {
-      void inspectNotifications();
+      void notifications.inspect();
+    }
+  },
+);
+
+watch(
+  () => notifications.state,
+  (state) => {
+    if (
+      state === "failed_check" &&
+      props.modelValue &&
+      props.authenticated &&
+      notifications.accountId === props.accountId
+    ) {
+      emit("feedback", orderNotificationsMessages.failedInspection);
     }
   },
 );
@@ -114,14 +125,6 @@ watch(
     }
   },
 );
-
-async function inspectNotifications(): Promise<void> {
-  await notifications.inspect();
-
-  if (props.modelValue && notifications.state === "failed_check") {
-    emit("feedback", orderNotificationsMessages.failedInspection);
-  }
-}
 
 async function toggleNotifications(): Promise<void> {
   if (isBusy.value) {
@@ -244,33 +247,6 @@ function rememberChoice(): void {
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-label);
-}
-.account-settings__notification-switch {
-  flex: 0 0 60px;
-  width: 60px;
-  min-height: 44px;
-  border-radius: var(--customer-radius-pill);
-}
-.account-settings__switch-track {
-  display: flex;
-  align-items: center;
-  width: var(--customer-size-control-xl);
-  height: var(--customer-size-control-sm);
-  padding: var(--customer-space-3);
-  background: var(--customer-color-white-85);
-  border: 2px solid var(--customer-color-white-50);
-  border-radius: var(--customer-radius-pill);
-}
-.account-settings__switch-thumb {
-  width: var(--customer-space-9);
-  height: var(--customer-space-9);
-  background: var(--customer-surface-account);
-  border-radius: var(--customer-radius-round);
-}
-.account-settings__notification-switch[aria-checked="true"]
-  .account-settings__switch-track {
-  justify-content: flex-end;
-  background: var(--customer-surface);
 }
 .account-settings__logout {
   min-height: 48px;

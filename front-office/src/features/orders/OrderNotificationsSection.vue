@@ -52,7 +52,7 @@ import type { OrderNotificationsSectionProps } from "./OrderNotificationsSection
 
 const props = defineProps<OrderNotificationsSectionProps>();
 const notifications = useOrderNotificationsStore();
-const { notify } = useCustomerNotifications();
+const { notify, suppressInvitations } = useCustomerNotifications();
 const section = ref<HTMLElement | null>(null);
 const dismissed = ref(false);
 const exposureRecordedThisVisit = ref(false);
@@ -65,6 +65,7 @@ const failed = computed(() => notifications.state === "failed_enable");
 const visible = computed(
   () =>
     props.eligible &&
+    !suppressInvitations.value &&
     props.accountId !== null &&
     !dismissed.value &&
     !storageUnavailable.value &&

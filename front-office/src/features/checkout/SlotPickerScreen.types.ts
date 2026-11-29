@@ -5,6 +5,7 @@ export type SlotPickerScreenProps = {
   selection: string | null;
   loading: boolean;
   readFailed: boolean;
+  intakeClosed?: boolean;
   dayLabel: string;
   reconfirmedTotalRub: number | null;
   busy: boolean;

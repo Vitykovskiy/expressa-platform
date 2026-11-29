@@ -4,6 +4,7 @@
     :selection="selection"
     :loading="loading"
     :read-failed="readFailed"
+    :intake-closed="intakeClosed"
     :day-label="dayLabel"
     :reconfirmed-total-rub="checkout.reconfirmedTotal"
     :busy="busy"
@@ -85,6 +86,11 @@ const pickup = usePickupSelection({
   },
 });
 const { loading, load, readFailed, select } = pickup;
+const intakeClosed = computed(
+  () =>
+    checkout.errorCode === checkoutErrorCodes.intakeClosed ||
+    pickup.intakeClosed.value,
+);
 const selection = computed(() =>
   hasLockedAttempt.value
     ? (checkout.attempt?.request.pickupSlotStart ?? "automatic")
@@ -140,7 +146,7 @@ const message = computed(() => {
     return null;
   }
 
-  return checkout.errorCode === checkoutErrorCodes.intakeClosed
+  return intakeClosed.value
     ? checkoutMessages.intakeClosed
     : pickup.message.value;
 });
@@ -150,7 +156,7 @@ const canSubmit = computed(
     (pendingRetry.value ||
       (pickup.canSubmit.value &&
         checkout.errorCode !== checkoutErrorCodes.itemUnavailable &&
-        checkout.errorCode !== checkoutErrorCodes.intakeClosed)),
+        !intakeClosed.value)),
 );
 
 watch(readFailed, (failed) => {

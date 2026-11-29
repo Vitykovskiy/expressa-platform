@@ -23,13 +23,13 @@ scope: front-office
 | Phone/OTP поля          | оба принимают `modelValue`, `label`, `loading`, `disabled`, `readonly` и испускают только `update:modelValue`; loading отключает поле, phone задаёт tel/inputmode/auto-complete, OTP оставляет цифры и максимум шесть                                                                                                                                                  | [PhoneInput](../../src/shared/ui/customer/phone-input/UiPhoneInput.vue), [OtpInput](../../src/shared/ui/customer/otp-input/UiOtpInput.vue)                                                                                   |
 | Dialog/progress/message | `UiDialog` принимает `modelValue`, необязательные `label` и `returnFocusTo`, сообщает `update:modelValue`; consumer повтора заказа передаёт actual trigger. Browser-проверка подтверждает контекстное имя и возврат фокуса после Escape/Отмены. Progress и field message показывают состояние вызывающего                                                              | [Dialog](../../src/shared/ui/customer/dialog/UiDialog.vue), [dialog spec](../../src/shared/ui/customer/dialog/UiDialog.spec.ts), [OrderPage](../../src/pages/OrderPage.vue), [order spec](../../src/pages/OrderPage.spec.ts) |
 
-`AuthGatePrompt`, `UiPhoneInput`, `UiOtpInput`, `UiSurfaceCard` и `UiToggle` не
+`AuthGatePrompt`, `UiPhoneInput`, `UiOtpInput` и `UiSurfaceCard` не
 имеют runtime consumer и не описывают активный пользовательский
 путь. Их props описывают layout, confirm, model
 value, перенос текста и disabled/model state; AuthForm использует
 `UiTextField`, не phone/OTP primitives. [Источники: shell](../../src/widgets/customer-shell/CustomerShell.vue),
 [phone](../../src/shared/ui/customer/phone-input/UiPhoneInput.vue), [OTP](../../src/shared/ui/customer/otp-input/UiOtpInput.vue),
-[surface](../../src/shared/ui/customer/surface-card/UiSurfaceCard.vue), [toggle](../../src/shared/ui/customer/toggle/UiToggle.vue), [prompt](../../src/features/auth/AuthGatePrompt.vue), [form](../../src/features/auth/AuthForm.vue).
+[surface](../../src/shared/ui/customer/surface-card/UiSurfaceCard.vue), [prompt](../../src/features/auth/AuthGatePrompt.vue), [form](../../src/features/auth/AuthForm.vue).
 
 Минимальная ширина body — 320px. Shell остаётся full-page на всех ширинах;
 reduced motion отключает анимации. Контентные
@@ -82,12 +82,14 @@ Disclosure использует единственную native button-обла�
 содержит действия, остаётся видимым до выбора и использует ту же плашку.
 На мобильном уведомление находится над нижней зоной действий, оставляя
 видимыми навигацию и кнопку «Назад». Нажатия перехватывают только кнопки
-самого уведомления.
+самого уведомления. При активном диалоге входа или аккаунта нотификация
+остаётся в его дереве доступности и доступна с клавиатуры.
 
 ## Диалоги аккаунта и входа
 
 Гость открывает модальное окно входа, вошедший покупатель — настройки.
-Аккаунт переиспользует `UiDialog`, `UiIconBtn` и `UiBtn`.
+Аккаунт переиспользует `UiDialog`, `UiIconBtn`, `UiBtn` и
+[UiToggle](../../src/shared/ui/customer/toggle/UiToggle.vue).
 Основной вариант — «Фирменный синий»: тёмно-синяя карточка,
 белые текст и иконки, мягкая светлая подложка строки уведомлений и контурная
 кнопка выхода. Используются Customer tokens для поверхности аккаунта,
@@ -95,14 +97,16 @@ Disclosure использует единственную native button-обла�
 имеет max-width 28rem, внутренний scroll и разделённый footer logout.
 Текст и controls сохраняют contrast; orange-on-blue пара не используется.
 
-Неудачная проверка, включение или выключение уведомлений сообщается только
-через временный верхний `UiNotification`. После неуспешного переключения
-сохраняется предыдущее положение; подтверждённое отключение на сервере или
-устройстве по-прежнему считается успехом операции. Ошибка выхода также
-показывается верхним уведомлением, окно остаётся доступным для повтора.
-Состояния переключателя «Включены» и «Выключены» относятся к текущему
-покупателю в текущем браузере. При заблокированном разрешении уведомление
-подсказывает, где его включить.
+Строка настроек содержит название «Уведомления о заказах», статус «Включены»
+или «Выключены» и переключатель с областью нажатия 44 × 44 px. Статус относится
+к текущему покупателю в текущем браузере. `UiToggle` получает подтверждённое
+значение, сохраняет его при ожидании и блокирует повторное действие.
+Подтверждённое отключение на сервере или устройстве считается успехом.
+
+При сбое проверки, переключения или выхода появляется общее всплывающее
+уведомление `error`. Открытый аккаунт показывает и результат проверки,
+начатой на экране заказа. Ошибка сохраняет прежнее положение переключателя.
+При заблокированном разрешении уведомление подсказывает, где его включить.
 
 App — единственный владелец accountOpen. Account composition только эмитит
 close. Оболочка разрешает текущий видимый account trigger в момент возврата
@@ -112,6 +116,8 @@ HTMLElement, component target или resolver текущего HTMLElement; reso
 slot activator других consumers сохраняет прежнюю семантику. X, Escape и
 backdrop закрывают один раз, после leave фокус возвращается точно в
 desktop/mobile trigger. Быстрые повторные клики создают не более одного dialog.
+Шаги входа из профиля занимают одну запись браузерной истории. Закрытие
+диалога и Back возвращают на исходный экран.
 При prefers-reduced-motion: reduce нет пространственного выезда к trigger.
 Видимая close-control и все targets не меньше 44px.
 

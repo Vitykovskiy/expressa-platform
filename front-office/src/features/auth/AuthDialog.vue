@@ -1,7 +1,9 @@
 <template>
-  <VDialog
+  <UiDialog
     :model-value="props.open"
-    aria-label="Вход в аккаунт"
+    :close-on-back="false"
+    label="Вход в аккаунт"
+    content-class="customer-notification-dialog-content"
     max-width="440"
     @update:model-value="updateOpen"
     @after-leave="emit('afterLeave')"
@@ -17,16 +19,21 @@
       </UiIconBtn>
       <slot />
     </div>
-  </VDialog>
+    <slot name="notification" />
+  </UiDialog>
 </template>
 
 <script setup lang="ts">
+import { provide } from "vue";
 import { X } from "lucide-vue-next";
-import { VDialog } from "vuetify/components";
+import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
+import { profileAuthDialogKey } from "./AuthDialog.constants";
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; afterLeave: [] }>();
+
+provide(profileAuthDialogKey, true);
 
 function updateOpen(open: boolean): void {
   if (!open) {

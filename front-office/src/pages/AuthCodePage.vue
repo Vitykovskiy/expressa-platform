@@ -13,13 +13,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef } from "vue";
+import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
@@ -28,6 +29,7 @@ import type { AuthCodePageState } from "./AuthCodePage.types";
 
 const route = useRoute();
 const router = useRouter();
+const inProfileDialog = inject(profileAuthDialogKey, false);
 const sessionStore = useSessionStore();
 const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
@@ -111,7 +113,11 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
       return;
     }
 
-    await router.replace(returnTo());
+    if (inProfileDialog) {
+      router.back();
+    } else {
+      await router.replace(returnTo());
+    }
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
       notify(

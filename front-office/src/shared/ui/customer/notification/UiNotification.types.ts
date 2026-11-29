@@ -1,3 +1,5 @@
+import type { Ref } from "vue";
+
 export type UiNotificationVariant = "warning" | "error" | "success";
 
 export interface UiNotificationProps {
@@ -5,6 +7,7 @@ export interface UiNotificationProps {
   role?: "status" | "alert";
   variant?: UiNotificationVariant;
   persistent?: boolean;
+  teleportTarget?: HTMLElement | null;
 }
 
 export type UiNotificationEmits = {
@@ -18,5 +21,6 @@ export interface CustomerNotification {
 }
 
 export interface CustomerNotifications {
+  suppressInvitations: Readonly<Ref<boolean>>;
   notify(message: string, variant?: UiNotificationVariant): void;
 }

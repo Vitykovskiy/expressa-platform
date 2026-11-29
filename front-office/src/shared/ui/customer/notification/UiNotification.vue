@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport :to="props.teleportTarget ?? 'body'">
     <div
       v-if="visible && props.message"
       class="ui-notification"
@@ -85,6 +85,10 @@ watch(
 </script>
 
 <style scoped>
+:global(.customer-notification-dialog-content) {
+  /* Сохраняет привязку уведомления к экрану внутри доступного диалога. */
+  contain: none;
+}
 .ui-notification {
   position: fixed;
   z-index: var(--customer-layer-notification);

@@ -32,6 +32,7 @@
           >
             <p v-if="props.message">{{ props.message }}</p>
             <UiBtn
+              v-if="!props.intakeClosed"
               class="slot-picker__refresh"
               :disabled="props.locked"
               @click="emit('refresh')"

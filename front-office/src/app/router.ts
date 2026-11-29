@@ -72,10 +72,7 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
     destinationPath === routePaths.authPhone ||
     destinationPath === routePaths.authCode ||
     destinationPath === routePaths.authName;
-  const needsRegistration =
-    isAuthDestination ||
-    destinationPath === "/cart" ||
-    to.meta.requiresCustomer;
+  const needsRegistration = isAuthDestination || to.meta.requiresCustomer;
 
   if (needsRegistration && sessionStore.status === "unknown") {
     await sessionStore.bootstrap();

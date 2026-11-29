@@ -19,12 +19,14 @@ import {
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import type { AuthState } from "@/entities/customer/model/customer.types";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const route = useRoute();
 const router = useRouter();
+const inProfileDialog = inject(profileAuthDialogKey, false);
 const registrationContext = inject(customerRegistrationKey);
 
 if (registrationContext === undefined) {
@@ -73,9 +75,13 @@ async function submitName(): Promise<void> {
       return;
     }
 
-    await router.replace(
-      getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
-    );
+    if (inProfileDialog) {
+      router.back();
+    } else {
+      await router.replace(
+        getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
+      );
+    }
   } catch (error) {
     if (mounted && isCurrentOperation()) {
       notify(
