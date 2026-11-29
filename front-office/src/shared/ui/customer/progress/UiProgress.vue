@@ -40,7 +40,7 @@ const aria = computed(() =>
 );
 </script>
 <style scoped>
-.ui-progress {
+.ui-progress.v-progress-linear {
   width: 100%;
 }
 </style>

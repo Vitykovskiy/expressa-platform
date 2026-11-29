@@ -5,7 +5,12 @@
       class="session-boundary"
       aria-busy="true"
     >
-      <UiProgress kind="circular" label="Загрузка" indeterminate />
+      <UiProgress
+        kind="circular"
+        label="Загрузка"
+        color="surface"
+        indeterminate
+      />
     </main>
     <CustomerShell
       v-else
