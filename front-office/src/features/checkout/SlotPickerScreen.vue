@@ -151,7 +151,7 @@ const emit = defineEmits<SlotPickerScreenEmits>();
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   padding: 2px;
 }
 .slot-picker__options {

@@ -191,7 +191,7 @@ function emitCheckout(): void {
   margin: 0;
   padding: 0 var(--customer-space-9);
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   list-style: none;
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
