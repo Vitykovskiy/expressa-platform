@@ -27,7 +27,11 @@ export function createProductConfiguration(
     quantity: initialProductConfigurationQuantity,
     selectedModifierGroups: product.modifierGroups.map((group) => ({
       groupId: group.id,
-      optionIds: group.options[0]?.isAvailable ? [group.options[0].id] : [],
+      optionIds:
+        group.options[0]?.isAvailable &&
+        !(group.minSelect === 0 && group.options.length === 1)
+          ? [group.options[0].id]
+          : [],
     })),
     selectedPriceChoiceId:
       (product.priceChoices ?? []).find((choice) => choice.isAvailable)?.id ??

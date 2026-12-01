@@ -1,3 +1,4 @@
+import { retiredDevelopmentModifierOptions } from "../src/catalog/domain/retired-development-modifier-options.constants";
 import type {
   CatalogSeed,
   ModifierGroupSeed,
@@ -484,14 +485,12 @@ const customerModifierOptionRows: readonly (readonly [
   ["301", "201", "Сладкий", 0, true],
   ["302", "201", "Несладкий", 0, false],
   ["303", "202", "Альт. молоко", 40, false],
-  ["312", "203", "Обычный кофе", 0, true],
   ["304", "203", "Декаф", 40, false],
   ["305", "204", "Джем", 30, false],
   ["306", "205", "Кофейный сироп", 40, false],
   ["307", "206", "Маршмеллоу", 30, false],
   ["313", "207", "Без добавления воды", 0, true],
   ["308", "207", "Налить воды", 40, false],
-  ["314", "208", "Без дополнительного шота", 0, true],
   ["309", "208", "Доп. шот эспрессо", 70, false],
   ["310", "209", "С сахаром", 0, true],
   ["311", "209", "Без сахара", 0, false],
@@ -566,6 +565,7 @@ export const developmentCatalogOwnedIds = {
   groups: [...customerModifierGroups.map((group) => group.id), milkGroupId],
   options: [
     ...customerModifierOptions.map((option) => option.id),
+    ...retiredDevelopmentModifierOptions.map((option) => option.id),
     "00000000-0000-4000-8000-000000000101",
     "00000000-0000-4000-8000-000000000102",
   ],

@@ -6,6 +6,7 @@ import {
   cartStoreId,
   configuredCartProductTypes,
   legacyCartStorageKey,
+  maximumCartPositionQuantity,
 } from "./cart.store.constants";
 import type {
   CartState,
@@ -19,6 +20,7 @@ import type {
   OtherCartItem,
   PricedCartItem,
 } from "./customer.types";
+import { isRetiredModifierOption } from "./retired-modifier-options";
 
 export const useCartStore = defineStore(cartStoreId, {
   state: (): CartState => ({
@@ -28,6 +30,8 @@ export const useCartStore = defineStore(cartStoreId, {
   }),
   getters: {
     itemCount: (state) => state.items.length,
+    hasOversizedPosition: (state) =>
+      state.items.some((item) => item.quantity > maximumCartPositionQuantity),
     total: (state) =>
       state.items.reduce((total, item) => total + getLineTotal(item), 0),
   },
@@ -37,7 +41,8 @@ export const useCartStore = defineStore(cartStoreId, {
       storage: CartStorage = localStorage,
     ): void {
       const configurationId = createCartItemId(item);
-      const existingItem = this.items.find(
+      const currentItems = removeRetiredModifierOptions(this.items);
+      const existingItem = currentItems.find(
         (cartItem) =>
           isConfiguredCartItem(cartItem) &&
           createCartItemId(cartItem) === configurationId,
@@ -46,10 +51,10 @@ export const useCartStore = defineStore(cartStoreId, {
       if (existingItem === undefined) {
         const nextItem = createConfiguredCartItem(
           item,
-          createAvailableCartItemId(configurationId, this.items),
+          createAvailableCartItemId(configurationId, currentItems),
         );
 
-        this.replace([...this.items, nextItem], storage);
+        this.replace([...currentItems, nextItem], storage);
 
         return;
       }
@@ -64,7 +69,7 @@ export const useCartStore = defineStore(cartStoreId, {
       };
 
       this.replace(
-        this.items.map((cartItem) =>
+        currentItems.map((cartItem) =>
           cartItem.id === existingItem.id ? mergedItem : cartItem,
         ),
         storage,
@@ -129,6 +134,14 @@ export const useCartStore = defineStore(cartStoreId, {
         storage.removeItem(cartStorageKey);
       }
     },
+    discardRetiredOptions(storage: CartStorage = localStorage): void {
+      const nextItems = removeRetiredModifierOptions(this.items);
+
+      if (nextItems !== this.items) {
+        persistCartItems(nextItems, storage);
+        this.items = nextItems;
+      }
+    },
     replace(items: CartItem[], storage: CartStorage = localStorage): void {
       const nextItems = items.map(normalizeCartItem);
 
@@ -155,7 +168,7 @@ export const useCartStore = defineStore(cartStoreId, {
       this.repeatWarnings = warnings.map((warning) => ({ ...warning }));
       this.repeatResult = result === null ? null : { ...result };
 
-      this.items = items.map(normalizeCartItem);
+      this.items = mergeEqualConfigurations(items.map(normalizeCartItem));
       this.persist(targetStorage);
     },
     clearRepeatWarnings(): void {
@@ -347,4 +360,48 @@ function normalizeCartItem(item: CartItem): CartItem {
     lineTotal,
     lineTotalRub: lineTotal,
   };
+}
+
+function removeRetiredModifierOptions(items: CartItem[]): CartItem[] {
+  const updated = items.map((item) => {
+    const options = item.selectedModifierOptions.filter(
+      ({ id, priceDelta }) => !isRetiredModifierOption(id, priceDelta),
+    );
+
+    return options.length === item.selectedModifierOptions.length
+      ? item
+      : {
+          ...item,
+          selectedModifierOptions: options,
+          addons: item.addons.filter(
+            ({ id, priceRub }) => !isRetiredModifierOption(id, priceRub),
+          ),
+        };
+  });
+
+  return updated.some((item, index) => item !== items[index])
+    ? mergeEqualConfigurations(updated)
+    : items;
+}
+
+function mergeEqualConfigurations(items: CartItem[]): CartItem[] {
+  const byConfiguration = new Map<string, CartItem>();
+
+  for (const item of items) {
+    const key = createCartItemId(item);
+    const previous = byConfiguration.get(key);
+
+    byConfiguration.set(
+      key,
+      previous === undefined
+        ? item
+        : normalizeCartItem({
+            ...item,
+            id: previous.id,
+            quantity: previous.quantity + item.quantity,
+          }),
+    );
+  }
+
+  return [...byConfiguration.values()];
 }

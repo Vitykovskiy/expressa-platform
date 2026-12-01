@@ -6,6 +6,7 @@ import type {
   CartItem,
   ConfiguredCartItemDraft,
 } from "@/entities/customer/model/customer.types";
+import { isRetiredModifierOption } from "@/entities/customer/model/retired-modifier-options";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { toCartItemDraft } from "@/features/menu/product-configuration";
 import { apiClientKey } from "@/shared/api/client";
@@ -153,12 +154,16 @@ function createRepeatItems(
       continue;
     }
 
+    const originalModifiers = item.modifiers.filter(
+      ({ modifierOptionId, priceDelta }) =>
+        !isRetiredModifierOption(modifierOptionId, priceDelta),
+    );
     const draft = toCartItemDraft({
       product,
       quantity: item.quantity,
       selectedModifierGroups: product.modifierGroups.map((group) => ({
         groupId: group.id,
-        optionIds: item.modifiers
+        optionIds: originalModifiers
           .filter((modifier) =>
             group.options.some(
               (option) => option.id === modifier.modifierOptionId,
@@ -169,7 +174,10 @@ function createRepeatItems(
       selectedPriceChoiceId: item.priceChoiceId,
     });
 
-    if (draft === null || !doesDraftPreserveModifiers(draft, item)) {
+    if (
+      draft === null ||
+      !doesDraftPreserveModifiers(draft, originalModifiers)
+    ) {
       continue;
     }
 
@@ -181,11 +189,11 @@ function createRepeatItems(
 
 function doesDraftPreserveModifiers(
   draft: ConfiguredCartItemDraft,
-  item: OrderItem,
+  originalModifiers: OrderItem["modifiers"],
 ): boolean {
   return (
-    draft.selectedModifierOptions.length === item.modifiers.length &&
-    item.modifiers.every((modifier) =>
+    draft.selectedModifierOptions.length === originalModifiers.length &&
+    originalModifiers.every((modifier) =>
       draft.selectedModifierOptions.some(
         (option) => option.id === modifier.modifierOptionId,
       ),

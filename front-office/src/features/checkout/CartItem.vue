@@ -89,6 +89,7 @@
 import { computed } from "vue";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
+import { isRetiredModifierOption } from "@/entities/customer/model/retired-modifier-options";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import type { CartItemEmits, CartItemProps } from "./CartItem.types";
 
@@ -110,6 +111,10 @@ const addonRows = computed(() => {
   >();
 
   for (const addon of props.item.addons) {
+    if (isRetiredModifierOption(addon.id, addon.priceRub)) {
+      continue;
+    }
+
     const existingAddon = addonsById.get(addon.id);
 
     if (existingAddon) {

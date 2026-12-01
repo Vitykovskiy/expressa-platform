@@ -1,3 +1,4 @@
+import { retiredDevelopmentModifierOptions } from "../../catalog/domain/retired-development-modifier-options.constants";
 import {
   maximumOrderItemQuantity,
   minimumOrderItemQuantity,
@@ -16,6 +17,7 @@ import type {
   OrderRequest,
   OrderRequestItem,
   OrderRevalidationResult,
+  OrderSnapshotItem,
   OrderSnapshotModifier,
 } from "./order.types";
 
@@ -67,10 +69,21 @@ export function revalidateOrder(
       quantity: item.quantity,
       unitTotal,
       lineTotal,
-      modifiers: Object.freeze(modifiers.map(toSnapshotModifier)),
+      modifiers: Object.freeze(
+        modifiers
+          .filter(
+            (modifier) =>
+              modifier.priceDelta !== 0 ||
+              !retiredDevelopmentModifierOptions.some(
+                (retired) => retired.id === modifier.id,
+              ),
+          )
+          .map(toSnapshotModifier),
+      ),
     });
   });
-  const total = items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const mergedItems = mergeEquivalentItems(items);
+  const total = mergedItems.reduce((sum, item) => sum + item.lineTotal, 0);
 
   if (!isNonNegativeAmount(total)) {
     throw new OrderValidationError();
@@ -80,7 +93,46 @@ export function revalidateOrder(
     throw new OrderTotalChangedError(total);
   }
 
-  return Object.freeze({ total, items: Object.freeze(items) });
+  return Object.freeze({ total, items: Object.freeze(mergedItems) });
+}
+
+function mergeEquivalentItems(
+  items: readonly OrderSnapshotItem[],
+): OrderSnapshotItem[] {
+  const byConfiguration = new Map<string, OrderSnapshotItem>();
+
+  for (const item of items) {
+    const key = createConfigurationKey({
+      ...item,
+      modifierOptionIds: item.modifiers.map(
+        (option) => option.modifierOptionId,
+      ),
+    });
+    const previous = byConfiguration.get(key);
+
+    if (previous === undefined) {
+      byConfiguration.set(key, item);
+
+      continue;
+    }
+
+    const quantity = previous.quantity + item.quantity;
+
+    if (quantity > maximumOrderItemQuantity) {
+      throw new OrderValidationError();
+    }
+
+    byConfiguration.set(
+      key,
+      Object.freeze({
+        ...previous,
+        quantity,
+        lineTotal: previous.lineTotal + item.lineTotal,
+      }),
+    );
+  }
+
+  return [...byConfiguration.values()];
 }
 
 function assertValidRequest(request: OrderRequest): void {
@@ -137,9 +189,22 @@ function getPriceChoice(
 }
 
 function getValidModifiers(
-  groups: readonly OrderCatalogModifierGroup[],
+  catalogGroups: readonly OrderCatalogModifierGroup[],
   optionIds: readonly string[],
 ): readonly OrderCatalogModifierOption[] {
+  const groups = catalogGroups.map((group) => {
+    const retiredOptions = retiredDevelopmentModifierOptions.filter(
+      (option) =>
+        group.minSelect === 0 &&
+        option.groupId === group.id &&
+        optionIds.includes(option.id) &&
+        !group.options.some((current) => current.id === option.id),
+    );
+
+    return retiredOptions.length === 0
+      ? group
+      : { ...group, options: [...group.options, ...retiredOptions] };
+  });
   const optionsById = new Map<string, OrderCatalogModifierOption>();
 
   for (const group of groups) {

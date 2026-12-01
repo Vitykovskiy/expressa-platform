@@ -142,6 +142,7 @@ onMounted(async () => {
     return;
   }
 
+  cartStore.discardRetiredOptions();
   await menuStore.load(true);
 
   if (mounted && menuStore.status === "error") {
@@ -218,6 +219,12 @@ async function checkout(): Promise<void> {
 
   if (!isRetry && optionsRequiredItemIds.value.length > 0) {
     notify(checkoutMessages.chooseRequiredOptions, "warning");
+
+    return;
+  }
+
+  if (!isRetry && cartStore.hasOversizedPosition) {
+    notify(checkoutMessages.reducePositionQuantity, "warning");
 
     return;
   }

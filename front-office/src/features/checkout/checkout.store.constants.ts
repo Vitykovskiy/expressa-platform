@@ -26,6 +26,7 @@ export const checkoutErrorCodes = {
 
 export const checkoutMessages = {
   chooseRequiredOptions: "Выберите опции напитков в корзине.",
+  reducePositionQuantity: "Уменьшите количество до 20 единиц на позицию.",
   menuReadFailed:
     "Не удалось проверить доступность товаров. Обновите страницу.",
   pickupUnavailable:

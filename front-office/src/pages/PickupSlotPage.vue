@@ -242,6 +242,15 @@ async function submit(): Promise<void> {
       (category) => category.products,
     );
 
+    cart.discardRetiredOptions();
+
+    if (cart.hasOversizedPosition) {
+      await router.push("/cart");
+      notify(checkoutMessages.reducePositionQuantity, "warning");
+
+      return;
+    }
+
     if (
       getCartConfigurationProblems(cart.items, products).some(
         ({ problem }) => problem === "options-required",

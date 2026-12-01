@@ -7,3 +7,5 @@ export const cartStoreId = "cart";
 export const cartConfigurationSeparator = ":";
 
 export const configuredCartProductTypes = ["PRICED", "OTHER"] as const;
+
+export const maximumCartPositionQuantity = 20;
