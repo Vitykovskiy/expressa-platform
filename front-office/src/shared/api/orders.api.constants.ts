@@ -1,4 +1,5 @@
 export const ordersPaths = {
+  activeCount: "../v3/orders/active-count",
   create: "../v3/orders",
   details: (orderId: string) => `../v3/orders/${orderId}`,
   list: "../v3/orders",

@@ -15,7 +15,12 @@ scope: system
 
 ## Покупатель
 
-Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+
+`GET /api/v3/orders/active-count` возвращает `{ count }` для текущего
+покупателя. Считаются оформленные, принятые, готовящиеся и готовые к выдаче
+заказы. Отклонённые и выданные исключаются. Ответ не кешируется и не
+зависит от пагинации истории.
 
 `GET /api/v3/orders` возвращает до 20 собственных заказов от новых к старым.
 Первый запрос отправляется без `cursor`. Для следующего передайте предыдущий

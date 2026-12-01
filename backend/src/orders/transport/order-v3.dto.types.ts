@@ -27,3 +27,4 @@ export type CustomerOrdersV3PageDto = {
   orders: CustomerOrderV3Dto[];
   nextCursor: string | null;
 };
+export type CustomerActiveOrderCountDto = { count: number };

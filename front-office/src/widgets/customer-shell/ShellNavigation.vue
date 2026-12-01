@@ -23,13 +23,23 @@
         </ui-icon-btn>
         <ui-icon-btn
           type="button"
+          class="shell-navigation__orders-button"
           aria-label="История заказов"
+          :aria-description="activeOrdersDescription"
           :aria-current="
             props.activeDestination === 'orders' ? 'page' : undefined
           "
           @click="emit('navigate', 'orders')"
         >
           <History aria-hidden="true" :size="18" :stroke-width="2.5" />
+          <ui-badge
+            v-if="props.activeOrdersCount"
+            class="shell-navigation__badge"
+            tone="info"
+            aria-hidden="true"
+          >
+            {{ props.activeOrdersCount }}
+          </ui-badge>
         </ui-icon-btn>
         <ui-icon-btn
           type="button"
@@ -72,6 +82,9 @@
               ? 'page'
               : undefined
           "
+          :aria-description="
+            item.destination === 'orders' ? activeOrdersDescription : undefined
+          "
           type="button"
           @click="emit('navigate', item.destination)"
         >
@@ -83,6 +96,14 @@
             tone="info"
           >
             {{ props.cartCount }}
+          </ui-badge>
+          <ui-badge
+            v-else-if="item.destination === 'orders' && props.activeOrdersCount"
+            class="shell-navigation__badge"
+            tone="info"
+            aria-hidden="true"
+          >
+            {{ props.activeOrdersCount }}
           </ui-badge>
         </ui-btn>
       </nav>
@@ -142,6 +163,11 @@ const props = defineProps<ShellNavigationProps>();
 const emit = defineEmits<ShellNavigationEmits>();
 const mobileAccount = useTemplateRef("mobileAccount");
 const desktopAccount = useTemplateRef("desktopAccount");
+const activeOrdersDescription = computed(() =>
+  props.activeOrdersCount
+    ? `Активных заказов — ${props.activeOrdersCount}`
+    : undefined,
+);
 
 defineExpose<AccountNavigationHandle>({ getAccountTrigger });
 
@@ -303,6 +329,12 @@ function getAccountTrigger(): HTMLElement | null {
 .shell-navigation__cart-button .shell-navigation__badge {
   position: absolute;
   top: calc(var(--customer-space-1) * -1);
+  right: calc(var(--customer-space-1) * -1);
+}
+
+.shell-navigation__orders-button .shell-navigation__badge {
+  position: absolute;
+  bottom: calc(var(--customer-space-1) * -1);
   right: calc(var(--customer-space-1) * -1);
 }
 

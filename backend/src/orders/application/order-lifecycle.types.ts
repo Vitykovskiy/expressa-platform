@@ -44,3 +44,7 @@ export interface OrderReadRepository {
 export interface OrderTransitionUnitOfWork {
   transition(command: TransitionOrderCommand): Promise<OrderDetails>;
 }
+
+export interface ActiveCustomerOrdersReader {
+  countActiveForCustomer(customerId: string): Promise<number>;
+}

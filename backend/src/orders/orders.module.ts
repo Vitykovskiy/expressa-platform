@@ -19,9 +19,11 @@ import {
 } from "./application/order-notification-port.types";
 import type { OrderUnitOfWork } from "./application/order-unit-of-work.types";
 import { GetOrdersUseCase } from "./application/get-orders.use-case";
+import { GetActiveOrderCountUseCase } from "./application/get-active-order-count.use-case";
 import { TransitionOrderUseCase } from "./application/transition-order.use-case";
 import type { OrderMetricsPort } from "./application/order-metrics.types";
 import type {
+  ActiveCustomerOrdersReader,
   OrderReadRepository,
   OrderTransitionUnitOfWork,
 } from "./application/order-lifecycle.types";
@@ -109,6 +111,12 @@ import { BackofficeOrdersV3Controller } from "./transport/backoffice-orders-v3.c
       inject: [orderReadRepositoryPort],
       useFactory: (repository: OrderReadRepository) =>
         new GetOrdersUseCase(repository),
+    },
+    {
+      provide: GetActiveOrderCountUseCase,
+      inject: [PostgresOrderLifecycleRepository],
+      useFactory: (reader: ActiveCustomerOrdersReader) =>
+        new GetActiveOrderCountUseCase(reader),
     },
     {
       provide: TransitionOrderUseCase,

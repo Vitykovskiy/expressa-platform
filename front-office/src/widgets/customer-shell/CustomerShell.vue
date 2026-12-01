@@ -3,6 +3,7 @@
     <ShellNavigation
       ref="navigation"
       :active-destination="props.activeDestination"
+      :active-orders-count="props.activeOrdersCount"
       :cart-count="props.cartCount"
       :categories="props.categories"
       :is-authenticated="props.isAuthenticated"

@@ -21,6 +21,7 @@ type CartScreenBaseProps = {
   repeatWarnings?: RepeatWarning[];
   repeatResult?: RepeatResult | null;
   unavailableItemIds?: string[];
+  optionsRequiredItemIds?: string[];
 };
 
 type CartScreenReconfirmationProps = CartScreenBaseProps & {

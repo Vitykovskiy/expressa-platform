@@ -484,11 +484,14 @@ const customerModifierOptionRows: readonly (readonly [
   ["301", "201", "Сладкий", 0, true],
   ["302", "201", "Несладкий", 0, false],
   ["303", "202", "Альт. молоко", 40, false],
+  ["312", "203", "Обычный кофе", 0, true],
   ["304", "203", "Декаф", 40, false],
   ["305", "204", "Джем", 30, false],
   ["306", "205", "Кофейный сироп", 40, false],
   ["307", "206", "Маршмеллоу", 30, false],
+  ["313", "207", "Без добавления воды", 0, true],
   ["308", "207", "Налить воды", 40, false],
+  ["314", "208", "Без дополнительного шота", 0, true],
   ["309", "208", "Доп. шот эспрессо", 70, false],
   ["310", "209", "С сахаром", 0, true],
   ["311", "209", "Без сахара", 0, false],
@@ -505,6 +508,21 @@ const customerModifierOptions: ModifierOptionSeed[] =
       isAvailable: true,
     }),
   );
+
+const customerCategoryModifierGroups = [
+  { categoryId: customerCategoryIds[1], groups: ["209", "207"] },
+  ...[
+    customerCategoryIds[4],
+    customerCategoryIds[5],
+    customerCategoryIds[6],
+  ].map((categoryId) => ({ categoryId, groups: ["209", "203", "208"] })),
+].flatMap(({ categoryId, groups }) =>
+  groups.map((groupSuffix, sortOrder) => ({
+    categoryId,
+    groupId: customerProductId(groupSuffix),
+    sortOrder,
+  })),
+);
 
 export const customerMenuCatalogSeed: CatalogSeed = {
   categories: [
@@ -526,7 +544,7 @@ export const customerMenuCatalogSeed: CatalogSeed = {
   productPriceChoices: customerProductPriceChoices,
   modifierGroups: customerModifierGroups,
   modifierOptions: customerModifierOptions,
-  categoryModifierGroups: [],
+  categoryModifierGroups: customerCategoryModifierGroups,
   productModifierGroups: [],
 };
 

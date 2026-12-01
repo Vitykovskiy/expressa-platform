@@ -44,6 +44,10 @@ OpenAPI и клиентские snapshots обновляет владелец и
 
 ## Группы опций и связи категорий
 
+Seed development назначает «Сахар» чаю и трём категориям кофе, добавление
+воды чаю, декаф и дополнительный шот — кофе. Для платных дополнений
+первой идёт базовая опция без доплаты. [Seed](../../scripts/seed.constants.ts).
+
 Группа сохраняется отдельно от опций через source `option-groups` с именем и
 обязательным `singleSelection:boolean`. Source Save задаёт `minSelect=0`,
 `single/maxSelect=1` при true и `multiple/maxSelect` по числу опций при false.

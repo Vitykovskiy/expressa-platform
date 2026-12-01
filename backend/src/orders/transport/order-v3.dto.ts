@@ -4,12 +4,18 @@ import {
 } from "./order-metadata.dto";
 import { ApiProperty } from "@nestjs/swagger";
 import type {
+  CustomerActiveOrderCountDto,
   CustomerOrderV3Dto,
   CustomerOrdersV3PageDto,
   OrderV3Dto,
   OrderV3ItemDto,
   OrderV3ModifierDto,
 } from "./order-v3.dto.types";
+
+export class CustomerActiveOrderCountResponseDto implements CustomerActiveOrderCountDto {
+  @ApiProperty({ type: "integer", minimum: 0 })
+  count!: number;
+}
 
 export class OrderV3ModifierResponseDto implements OrderV3ModifierDto {
   @ApiProperty() modifierOptionId!: string;

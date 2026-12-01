@@ -26,7 +26,7 @@ import { useSessionStore } from "@/entities/customer/model/session.store";
 import CartScreen from "@/features/checkout/CartScreen.vue";
 import CartScreenEditor from "@/features/checkout/CartScreenEditor.vue";
 import type { CartScreenProps } from "@/features/checkout/CartScreen.types";
-import { getUnavailableCartItemIds } from "@/features/checkout/cart-availability";
+import { getCartConfigurationProblems } from "@/features/checkout/cart-availability";
 import {
   checkoutErrorCodes,
   checkoutMessages,
@@ -60,16 +60,20 @@ const canCreateNewOrder = computed(
     menuStore.menu?.acceptsNewOrders === true &&
     !intakeClosed.value,
 );
+const configurationProblems = computed(() =>
+  menuStore.menu === null
+    ? []
+    : getCartConfigurationProblems(
+        cartStore.items,
+        menuStore.menu.categories.flatMap((category) => category.products),
+      ),
+);
 const unavailableItemIds = computed(() => {
   const unavailable = new Set(checkoutStore.unavailableCartItemIds);
 
-  if (menuStore.menu !== null) {
-    const products = menuStore.menu.categories.flatMap(
-      (category) => category.products,
-    );
-
-    for (const id of getUnavailableCartItemIds(cartStore.items, products)) {
-      unavailable.add(id);
+  for (const { itemId, problem } of configurationProblems.value) {
+    if (problem === "unavailable") {
+      unavailable.add(itemId);
     }
   }
 
@@ -77,6 +81,15 @@ const unavailableItemIds = computed(() => {
     .filter((item) => unavailable.has(item.id))
     .map((item) => item.id);
 });
+const optionsRequiredItemIds = computed(() =>
+  configurationProblems.value
+    .filter(
+      ({ itemId, problem }) =>
+        problem === "options-required" &&
+        !unavailableItemIds.value.includes(itemId),
+    )
+    .map(({ itemId }) => itemId),
+);
 
 const editingItem = computed(
   () => cartStore.items.find((item) => item.id === editingItemId.value) ?? null,
@@ -88,7 +101,10 @@ const screenProps = computed<CartScreenProps>(() => {
       checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id) ||
       canCreateNewOrder.value,
     intakeRecovery: {
-      status: menuStore.status === "loading" ? "pending" : "idle",
+      status:
+        menuStore.status === "idle" || menuStore.status === "loading"
+          ? "pending"
+          : "idle",
       confirmedClosed: intakeClosed.value,
     },
     listScrollTop: cartListScrollTop.value,
@@ -98,6 +114,7 @@ const screenProps = computed<CartScreenProps>(() => {
     items: cartStore.items,
     requiresPhoneConfirmation: sessionStore.status !== "authenticated",
     unavailableItemIds: unavailableItemIds.value,
+    optionsRequiredItemIds: optionsRequiredItemIds.value,
   } satisfies Omit<CartScreenProps, "checkoutState" | "reconfirmedTotalRub">;
 
   if (checkoutStore.status === checkoutStatuses.reconfirmationRequired) {
@@ -128,7 +145,7 @@ onMounted(async () => {
   await menuStore.load(true);
 
   if (mounted && menuStore.status === "error") {
-    notify(cartPageMessages.menuReadFailed, "error");
+    notify(checkoutMessages.menuReadFailed, "error");
   }
 });
 
@@ -195,6 +212,12 @@ async function checkout(): Promise<void> {
 
   if (!isRetry && unavailableItemIds.value.length > 0) {
     notify(checkoutMessages.removeUnavailableItems, "warning");
+
+    return;
+  }
+
+  if (!isRetry && optionsRequiredItemIds.value.length > 0) {
+    notify(checkoutMessages.chooseRequiredOptions, "warning");
 
     return;
   }

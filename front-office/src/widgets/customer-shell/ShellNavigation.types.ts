@@ -11,6 +11,7 @@ export interface ShellNavigationCategory {
 
 export interface ShellNavigationProps {
   activeDestination: ShellNavigationDestination;
+  activeOrdersCount?: number;
   categories: ShellNavigationCategory[];
   cartCount: number;
   isAuthenticated: boolean;

@@ -24,6 +24,8 @@ import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { useCartStore } from "@/entities/customer/model/cart.store";
+import { useMenuStore } from "@/entities/customer/model/menu.store";
+import { getCartConfigurationProblems } from "@/features/checkout/cart-availability";
 import { useCheckoutStore } from "@/features/checkout/checkout.store";
 import {
   checkoutErrorCodes,
@@ -52,14 +54,14 @@ const pickupApi = createPickupSlotsApi(client);
 const router = useRouter();
 const session = useSessionStore();
 const cart = useCartStore();
+const menu = useMenuStore();
 const checkout = useCheckoutStore();
 const { notify } = useCustomerNotifications();
 let mounted = true;
-const sessionRefreshPending = shallowRef(false);
+const preparationPending = shallowRef(false);
 const busy = computed(
   () =>
-    sessionRefreshPending.value ||
-    checkout.status === checkoutStatuses.submitting,
+    preparationPending.value || checkout.status === checkoutStatuses.submitting,
 );
 const pendingRetry = computed(
   () =>
@@ -195,12 +197,23 @@ async function submit(): Promise<void> {
     return;
   }
 
-  if (checkout.sessionRefreshRequired) {
-    sessionRefreshPending.value = true;
+  const isNewAttempt = !checkout.hasPendingAttemptFor(owner.id);
+
+  if (
+    checkout.sessionRefreshRequired ||
+    (isNewAttempt && menu.status !== "ready")
+  ) {
+    preparationPending.value = true;
     try {
-      await session.bootstrap();
+      if (checkout.sessionRefreshRequired) {
+        await session.bootstrap();
+      }
+
+      if (isNewAttempt && mounted && session.currentUser?.id === owner.id) {
+        await menu.load();
+      }
     } finally {
-      sessionRefreshPending.value = false;
+      preparationPending.value = false;
     }
 
     if (!mounted || session.currentUser?.id !== owner.id) {
@@ -212,6 +225,33 @@ async function submit(): Promise<void> {
     notify(checkoutMessages.retryFailed, "error");
 
     return;
+  }
+
+  if (!canSubmit.value) {
+    return;
+  }
+
+  if (isNewAttempt) {
+    if (menu.menu === null) {
+      notify(checkoutMessages.menuReadFailed, "error");
+
+      return;
+    }
+
+    const products = menu.menu.categories.flatMap(
+      (category) => category.products,
+    );
+
+    if (
+      getCartConfigurationProblems(cart.items, products).some(
+        ({ problem }) => problem === "options-required",
+      )
+    ) {
+      await router.push("/cart");
+      notify(checkoutMessages.chooseRequiredOptions, "warning");
+
+      return;
+    }
   }
 
   const requestedStart = selection.value;

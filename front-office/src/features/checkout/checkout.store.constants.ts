@@ -25,6 +25,9 @@ export const checkoutErrorCodes = {
 } as const;
 
 export const checkoutMessages = {
+  chooseRequiredOptions: "Выберите опции напитков в корзине.",
+  menuReadFailed:
+    "Не удалось проверить доступность товаров. Обновите страницу.",
   pickupUnavailable:
     "На это время уже нет свободных мест. Выберите другое время.",
   capacityUnavailable:

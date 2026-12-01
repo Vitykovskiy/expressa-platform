@@ -6,26 +6,37 @@ export function getUnavailableCartItemIds(
   items: readonly CartItem[],
   products: readonly PublicMenuProduct[],
 ): string[] {
-  const productById = new Map(products.map((product) => [product.id, product]));
-
-  return items
-    .filter((item) => {
-      const product = productById.get(item.productId);
-
-      return product === undefined || !hasAvailableConfiguration(item, product);
-    })
-    .map((item) => item.id);
+  return getCartConfigurationProblems(items, products).map(
+    ({ itemId }) => itemId,
+  );
 }
 
-function hasAvailableConfiguration(
+export function getCartConfigurationProblems(
+  items: readonly CartItem[],
+  products: readonly PublicMenuProduct[],
+) {
+  const productById = new Map(products.map((product) => [product.id, product]));
+
+  return items.flatMap((item) => {
+    const product = productById.get(item.productId);
+    const problem =
+      product === undefined
+        ? "unavailable"
+        : getConfigurationProblem(item, product);
+
+    return problem === null ? [] : [{ itemId: item.id, problem }];
+  });
+}
+
+function getConfigurationProblem(
   item: CartItem,
   product: PublicMenuProduct,
-): boolean {
+): "unavailable" | "options-required" | null {
   if (
     (product.priceChoices.length === 0) !==
     (item.selectedPriceChoice == null)
   ) {
-    return false;
+    return "unavailable";
   }
 
   const selectedModifierGroups = product.modifierGroups.map((group) => ({
@@ -41,13 +52,39 @@ function hasAvailableConfiguration(
       0,
     ) !== item.selectedModifierOptions.length
   ) {
-    return false;
+    return "unavailable";
   }
 
-  return isProductConfigurationValid({
+  const configuration = {
     product,
     quantity: item.quantity,
     selectedModifierGroups,
     selectedPriceChoiceId: item.selectedPriceChoice?.id ?? null,
+  };
+
+  if (isProductConfigurationValid(configuration)) {
+    return null;
+  }
+
+  // Проверяем, поможет ли редактор, без изменения сохранённого выбора.
+  const withRequiredOptions = selectedModifierGroups.map((selection, index) => {
+    const group = product.modifierGroups[index]!;
+
+    return selection.optionIds.length === 0 && group.minSelect > 0
+      ? {
+          ...selection,
+          optionIds: group.options
+            .filter((option) => option.isAvailable)
+            .slice(0, group.minSelect)
+            .map((option) => option.id),
+        }
+      : selection;
   });
+
+  return isProductConfigurationValid({
+    ...configuration,
+    selectedModifierGroups: withRequiredOptions,
+  })
+    ? "options-required"
+    : "unavailable";
 }

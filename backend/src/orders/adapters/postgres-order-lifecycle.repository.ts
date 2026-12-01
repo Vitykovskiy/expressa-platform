@@ -57,6 +57,22 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     return readDetails(this.dependencies.pool, orderId);
   }
 
+  async countActiveForCustomer(customerId: string): Promise<number> {
+    const result = await this.dependencies.pool.query<DatabaseRow>(
+      `SELECT count(*)::integer AS active_count
+       FROM orders
+       WHERE customer_id = $1 AND rejected_at IS NULL AND stage <> 'ISSUED'`,
+      [customerId],
+    );
+    const row = result.rows[0];
+
+    if (row === undefined) {
+      throw new Error("Missing PostgreSQL active customer order count");
+    }
+
+    return readNonNegativeInteger(row, "active_count");
+  }
+
   async listForCustomer(
     customerId: string,
     cursor: CustomerOrdersCursor | null,

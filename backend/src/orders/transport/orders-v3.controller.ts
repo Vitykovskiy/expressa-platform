@@ -1,4 +1,5 @@
 import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case";
+import { GetActiveOrderCountUseCase } from "../application/get-active-order-count.use-case";
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
@@ -52,10 +53,12 @@ import { CreateOrderV3Dto } from "./create-order-v3.dto";
 import type { CreateOrderV3Body } from "./create-order-v3.dto.types";
 import {
   CustomerOrderV3ResponseDto,
+  CustomerActiveOrderCountResponseDto,
   CustomerOrdersV3PageResponseDto,
   OrderV3ResponseDto,
 } from "./order-v3.dto";
 import type {
+  CustomerActiveOrderCountDto,
   CustomerOrderV3Dto,
   CustomerOrdersV3PageDto,
   OrderV3Dto,
@@ -70,6 +73,7 @@ export class OrdersV3Controller {
   constructor(
     private readonly createOrder: CreateOrderUseCase,
     private readonly getOrders: GetOrdersUseCase,
+    private readonly getActiveOrderCount: GetActiveOrderCountUseCase,
     private readonly getPickupSlots: GetPickupSlotsUseCase,
     @Inject(clockPort) private readonly clock: Clock,
   ) {}
@@ -99,6 +103,15 @@ export class OrdersV3Controller {
           ? null
           : Buffer.from(JSON.stringify(page.nextCursor)).toString("base64url"),
     };
+  }
+
+  @Get("active-count")
+  @Header("Cache-Control", "no-store")
+  @ApiResponse({ status: 200, type: CustomerActiveOrderCountResponseDto })
+  async activeCount(
+    @CurrentAuth() auth: CurrentAuthData,
+  ): Promise<CustomerActiveOrderCountDto> {
+    return { count: await this.getActiveOrderCount.execute(auth.userId) };
   }
 
   @Get("pickup-slots")

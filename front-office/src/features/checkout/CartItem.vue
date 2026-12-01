@@ -3,7 +3,9 @@
     class="cart-item"
     :class="{ 'cart-item--unavailable': props.unavailable }"
     :aria-busy="props.disabled"
-    :aria-describedby="props.unavailable ? unavailableMessageId : undefined"
+    :aria-describedby="
+      props.unavailable || props.optionsRequired ? itemStatusId : undefined
+    "
     :aria-label="`Позиция корзины: ${props.item.productName}`"
   >
     <div class="cart-item__details">
@@ -14,12 +16,14 @@
       </div>
       <p v-if="optionSummary" class="cart-item__options">{{ optionSummary }}</p>
       <p
-        v-if="props.unavailable"
-        :id="unavailableMessageId"
-        class="cart-item__unavailable"
+        v-if="props.unavailable || props.optionsRequired"
+        :id="itemStatusId"
+        :class="
+          props.unavailable ? 'cart-item__unavailable' : 'cart-item__options'
+        "
         role="status"
       >
-        Временно недоступно
+        {{ props.unavailable ? "Временно недоступно" : "Выберите опции" }}
       </p>
     </div>
     <div class="cart-item__actions">
@@ -90,7 +94,7 @@ import type { CartItemEmits, CartItemProps } from "./CartItem.types";
 
 const props = defineProps<CartItemProps>();
 const emit = defineEmits<CartItemEmits>();
-const unavailableMessageId = `cart-item-unavailable-${props.item.id}`;
+const itemStatusId = `cart-item-status-${props.item.id}`;
 const portionLabel = computed(() =>
   "portionLabel" in props.item ? props.item.portionLabel : undefined,
 );

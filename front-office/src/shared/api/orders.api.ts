@@ -7,6 +7,7 @@ import {
   ordersUuidPattern,
 } from "./orders.api.constants";
 import type {
+  CustomerActiveOrderCountResponse,
   CustomerOrder,
   CustomerOrderResponse,
   CustomerOrdersApi,
@@ -37,6 +38,19 @@ export type {
 
 export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
   return {
+    async getActiveOrderCount(accessToken): Promise<number> {
+      const { count } = await client.request(
+        ordersPaths.activeCount,
+        isActiveOrderCountResponse,
+        {
+          expectedStatus: ordersStatuses.success,
+          headers: bearer(accessToken),
+          method: "GET",
+        },
+      );
+
+      return count;
+    },
     async createOrder(accessToken, request, idempotencyKey): Promise<Order> {
       const response = await client.request(
         ordersPaths.create,
@@ -88,6 +102,12 @@ export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
       };
     },
   };
+}
+
+function isActiveOrderCountResponse(
+  value: unknown,
+): value is CustomerActiveOrderCountResponse {
+  return isRecord(value) && isNonNegativeInt32(value.count);
 }
 
 function bearer(accessToken: string): Record<string, string> {

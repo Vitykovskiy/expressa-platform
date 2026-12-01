@@ -9,6 +9,7 @@ export type OrdersApi = {
 };
 
 export type CustomerOrdersApi = OrdersApi & {
+  getActiveOrderCount(accessToken: string): Promise<number>;
   getOrder(accessToken: string, orderId: string): Promise<CustomerOrder>;
   listOrders(accessToken: string, cursor?: string): Promise<CustomerOrdersPage>;
 };
@@ -99,6 +100,8 @@ export type CustomerOrdersPageResponse = {
   nextCursor: string | null;
   orders: CustomerOrderResponse[];
 };
+
+export type CustomerActiveOrderCountResponse = { count: number };
 
 export type OrderResponse = OrderMetadata & {
   id: string;

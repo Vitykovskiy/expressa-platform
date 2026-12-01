@@ -16,6 +16,7 @@
       v-else
       ref="customerShell"
       :active-destination="activeDestination"
+      :active-orders-count="activeOrdersCount"
       :cart-count="cartStore.itemCount"
       :categories="menuStore.menu?.categories ?? []"
       :is-authenticated="accountRegistered"
@@ -98,6 +99,7 @@ import { RouterView, useRoute, useRouter } from "vue-router";
 
 import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
 import { useCustomerViewport } from "./useCustomerViewport";
+import { useActiveOrderCount } from "./useActiveOrderCount";
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import UiProgress from "@/shared/ui/customer/progress/UiProgress.vue";
 import AuthDialog from "@/features/auth/AuthDialog.vue";
@@ -159,6 +161,7 @@ if (apiClient !== undefined) {
 
 const route = useRoute();
 const router = useRouter();
+const activeOrdersCount = useActiveOrderCount();
 const bootstrapState = reactive<AppBootstrapState>({ ready: false });
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
 const observedMenuScreen = ref<MenuFlowScreen>({ id: "root" });

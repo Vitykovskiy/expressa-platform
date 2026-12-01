@@ -8,6 +8,4 @@ export const cartPageRoute = {
 export const cartPageMessages = {
   invalidReconfirmedTotal:
     "Для повторного подтверждения требуется новый итог заказа.",
-  menuReadFailed:
-    "Не удалось проверить доступность товаров. Обновите страницу.",
 } as const;

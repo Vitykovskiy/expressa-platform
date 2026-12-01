@@ -21,6 +21,7 @@
           :key="item.id"
           :disabled="isEditingLocked"
           :item="item"
+          :options-required="props.optionsRequiredItemIds?.includes(item.id)"
           :price-outdated="needsReconfirmation"
           :unavailable="unavailableItemIdSet.has(item.id)"
           @edit-item="editItem"
@@ -43,15 +44,11 @@
         </div>
         <div class="cart-screen__actions">
           <div
-            v-if="isIntakeUnavailable"
+            v-if="showIntakeStatus"
             class="cart-screen__closed"
             role="status"
           >
-            <UiSkeleton
-              v-if="isIntakeChecking"
-              class="cart-screen__intake-loading"
-            />
-            <span v-else>{{ intakeMessage }}</span>
+            {{ intakeMessage }}
           </div>
           <UiBtn
             block
@@ -73,7 +70,6 @@ import { ShoppingCart } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
-import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import CartItem from "./CartItem.vue";
 import type { CartScreenEmits, CartScreenProps } from "./CartScreen.types";
 
@@ -106,6 +102,12 @@ const isIntakeUnavailable = computed(() => props.acceptsNewOrders === false);
 const isIntakeChecking = computed(
   () => props.intakeRecovery?.status === "pending",
 );
+const showIntakeStatus = computed(
+  () =>
+    isIntakeUnavailable.value &&
+    (props.intakeRecovery?.status !== "pending" ||
+      props.intakeRecovery.confirmedClosed),
+);
 const intakeMessage = computed(() => {
   if (props.intakeRecovery?.confirmedClosed !== false) {
     return "Сейчас не принимаем заказы";
@@ -119,7 +121,8 @@ const needsReconfirmation = computed(
 const isCheckoutDisabled = computed(
   () =>
     isSubmitting.value ||
-    (isIntakeUnavailable.value && unavailableItemIdSet.value.size === 0),
+    (isIntakeUnavailable.value &&
+      (isIntakeChecking.value || unavailableItemIdSet.value.size === 0)),
 );
 const checkoutLabel = computed(() =>
   props.requiresPhoneConfirmation && unavailableItemIdSet.value.size === 0
@@ -208,10 +211,6 @@ function emitCheckout(): void {
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
   border-radius: var(--customer-radius-xl);
-}
-.cart-screen__intake-loading {
-  width: 12rem;
-  height: var(--customer-space-7);
 }
 .cart-screen__total {
   display: flex;

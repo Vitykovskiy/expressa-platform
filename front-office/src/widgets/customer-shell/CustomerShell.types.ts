@@ -5,6 +5,7 @@ import type {
 
 export interface CustomerShellProps {
   activeDestination: ShellNavigationDestination;
+  activeOrdersCount?: number;
   cartCount: number;
   categories: ShellNavigationCategory[];
   isAuthenticated: boolean;
