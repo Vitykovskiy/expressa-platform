@@ -19,14 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  inject,
-  onMounted,
-  onUnmounted,
-  shallowRef,
-  watch,
-} from "vue";
+import { computed, inject, onMounted, onUnmounted, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
@@ -163,12 +156,6 @@ const canSubmit = computed(
         checkout.errorCode !== checkoutErrorCodes.itemUnavailable &&
         !intakeClosed.value)),
 );
-
-watch(readFailed, (failed) => {
-  if (failed) {
-    notify(checkoutMessages.pickupReadFailed, "error");
-  }
-});
 
 onMounted(async () => {
   if (cart.items.length === 0) {

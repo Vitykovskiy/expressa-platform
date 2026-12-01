@@ -22,19 +22,14 @@
           <UiSkeleton class="orders-history__skeleton" />
         </li>
       </ul>
-      <div
+      <UiEmptyState
         v-else-if="props.orders.length === 0"
         class="orders-history__empty"
-        role="status"
+        message="История заказов пуста"
+        @continue-shopping="emit('continueShopping')"
       >
-        <div class="orders-history__empty-icon" aria-hidden="true">
-          <History class="orders-history__empty-icon-glyph" />
-        </div>
-        <p class="orders-history__empty-message">История заказов пуста</p>
-        <ui-btn empty-state @click="emit('continueShopping')">
-          Перейти в меню
-        </ui-btn>
-      </div>
+        <template #icon><History /></template>
+      </UiEmptyState>
       <template v-else>
         <ul class="orders-history__grid" aria-label="История заказов">
           <li v-for="order in props.orders" :key="order.id">
@@ -65,6 +60,7 @@
 <script setup lang="ts">
 import { History } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import OrderCard from "./OrderCard.vue";
 import { orderCardStageLabels } from "./OrderCard.constants";
@@ -107,6 +103,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   outline: 2px solid var(--customer-focus-ring);
   outline-offset: -2px;
 }
+.orders-history__empty {
+  margin-block-end: max(var(--customer-space-9), env(safe-area-inset-bottom));
+}
 .orders-history h1 {
   margin: 0;
   font-size: var(--customer-font-size-page-heading);
@@ -117,37 +116,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 .orders-history__skeleton {
   --customer-skeleton-height: 6.5rem;
   border-radius: var(--customer-radius-xl);
-}
-.orders-history__empty {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: safe center;
-  gap: var(--customer-space-11);
-  min-width: 0;
-  padding: var(--customer-space-18) var(--customer-space-9);
-  text-align: center;
-}
-.orders-history__empty-icon {
-  display: grid;
-  width: calc(var(--customer-font-size-7xl) + var(--customer-space-11) * 2);
-  height: calc(var(--customer-font-size-7xl) + var(--customer-space-11) * 2);
-  padding: var(--customer-space-11);
-  place-items: center;
-  border-radius: var(--customer-radius-round);
-  background: var(--customer-color-surface-subtle);
-}
-.orders-history__empty-icon-glyph {
-  width: var(--customer-font-size-7xl);
-  height: var(--customer-font-size-7xl);
-  color: var(--customer-color-text-on-brand);
-}
-.orders-history__empty-message {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--customer-color-text-muted-on-brand);
-  font-weight: var(--customer-font-weight-bold);
 }
 .orders-history__grid {
   display: grid;
@@ -185,6 +153,11 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   .orders-history__grid {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--customer-space-17);
+  }
+}
+@media (max-height: 32rem) {
+  .orders-history:has(.orders-history__empty) .orders-history__header {
+    padding-block: var(--customer-space-7);
   }
 }
 </style>

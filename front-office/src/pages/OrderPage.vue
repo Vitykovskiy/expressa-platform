@@ -100,25 +100,18 @@
     </template>
     <div v-else class="order-page__state">
       <h1 id="order-title">Заказ</h1>
-      <p role="status">
-        {{
-          initialRecoveryAvailable
-            ? orderPageMessages.retryHint
-            : orderPageMessages.unavailable
-        }}
-      </p>
-      <ui-btn
+      <UiReadError
         v-if="initialRecoveryAvailable"
-        class="order-page__state-action"
+        :message="orderPageMessages.loadFailed"
         :loading="detailRequestPending"
-        type="button"
-        @click="loadInitialOrder(true)"
-      >
-        Повторить
-      </ui-btn>
-      <ui-btn v-else class="order-page__state-action" to="/orders">
-        К истории заказов
-      </ui-btn>
+        @refresh="loadInitialOrder(true)"
+      />
+      <template v-else>
+        <p role="status">{{ orderPageMessages.unavailable }}</p>
+        <ui-btn class="order-page__state-action" to="/orders">
+          К истории заказов
+        </ui-btn>
+      </template>
     </div>
     <OrderRepeatDialog
       v-model="confirmationOpen"
@@ -154,6 +147,7 @@ import { createOrdersApi } from "@/shared/api/orders.api";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import {
   orderPageMessages,
@@ -299,7 +293,7 @@ async function loadInitialOrder(retry = false): Promise<void> {
       return;
     }
 
-    showOrderReadFailure(error, orderPageMessages.loadFailed);
+    showOrderReadFailure(error);
   } finally {
     finishInitialRequest(owner);
   }
@@ -381,14 +375,14 @@ async function refreshOrder(): Promise<void> {
       return;
     }
 
-    showOrderReadFailure(error, orderPageMessages.refreshFailed);
+    showOrderReadFailure(error);
     stopPolling();
   } finally {
     finishRefreshRequest(owner);
   }
 }
 
-function showOrderReadFailure(error: unknown, message: string): void {
+function showOrderReadFailure(error: unknown): void {
   if (
     error instanceof ApiError &&
     (error.code === "ORDER_NOT_FOUND" ||
@@ -404,7 +398,9 @@ function showOrderReadFailure(error: unknown, message: string): void {
 
   initialRecoveryAvailable.value = order.value === null;
   refreshFailed.value = order.value !== null;
-  notify(getCustomerErrorMessage(error, message));
+  if (refreshFailed.value) {
+    notify(getCustomerErrorMessage(error, orderPageMessages.refreshFailed));
+  }
 }
 
 function beginDetailRequest(): number {

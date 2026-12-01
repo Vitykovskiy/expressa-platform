@@ -46,19 +46,25 @@ function change(): void {
   width: var(--customer-size-control-lg);
   height: var(--customer-space-13);
   padding-inline: var(--customer-space-3);
-  background: var(--customer-color-white-85);
+  background: var(--customer-surface-account-preference);
+  border: 1px solid var(--customer-text-on-surface);
   border-radius: var(--customer-radius-pill);
 }
 
 .ui-toggle__thumb {
   width: var(--customer-space-9);
   height: var(--customer-space-9);
-  background: var(--customer-surface-account);
+  background: var(--customer-text-on-surface);
   border-radius: var(--customer-radius-round);
 }
 
 .ui-toggle[aria-checked="true"] .ui-toggle__track {
   justify-content: flex-end;
+  background: var(--customer-background);
+  border-color: var(--customer-background);
+}
+
+.ui-toggle[aria-checked="true"] .ui-toggle__thumb {
   background: var(--customer-surface);
 }
 </style>

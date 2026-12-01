@@ -12,6 +12,7 @@ export interface UiNotificationProps {
 
 export type UiNotificationEmits = {
   close: [];
+  resize: [height: number];
 };
 
 export interface CustomerNotification {

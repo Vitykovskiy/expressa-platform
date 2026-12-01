@@ -3,13 +3,13 @@
     <header class="cart-screen__header">
       <h1 id="cart-title" class="cart-screen__title">Корзина</h1>
     </header>
-    <div v-if="items.length === 0" class="cart-screen__empty" role="status">
-      <ShoppingCart class="cart-screen__empty-icon" aria-hidden="true" />
-      <p class="cart-screen__empty-message">Пока ничего не добавлено</p>
-      <UiBtn empty-state @click="emit('continueShopping')">
-        Перейти в меню
-      </UiBtn>
-    </div>
+    <UiEmptyState
+      v-if="items.length === 0"
+      message="Пока ничего не добавлено"
+      @continue-shopping="emit('continueShopping')"
+    >
+      <template #icon><ShoppingCart /></template>
+    </UiEmptyState>
     <div v-else class="cart-screen__content">
       <ul
         ref="itemList"
@@ -72,6 +72,7 @@ import { computed, onMounted, useTemplateRef } from "vue";
 import { ShoppingCart } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import CartItem from "./CartItem.vue";
 import type { CartScreenEmits, CartScreenProps } from "./CartScreen.types";
@@ -247,23 +248,6 @@ function emitCheckout(): void {
   background: var(--customer-primary);
   border-radius: var(--customer-radius-sm);
   font-weight: var(--customer-font-weight-extrabold);
-}
-.cart-screen__empty {
-  display: grid;
-  flex: 1;
-  align-content: safe center;
-  justify-items: center;
-  gap: var(--customer-space-9);
-  min-height: 0;
-  overflow-y: auto;
-  text-align: center;
-}
-.cart-screen__empty-icon {
-  width: var(--customer-size-state-icon);
-  height: var(--customer-size-state-icon);
-}
-.cart-screen__empty-message {
-  margin: 0;
 }
 @media (min-width: 1024px) {
   .cart-screen {

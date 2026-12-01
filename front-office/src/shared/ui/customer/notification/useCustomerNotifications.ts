@@ -1,4 +1,4 @@
-import { inject, provide, readonly, shallowRef } from "vue";
+import { computed, inject, provide, readonly, shallowRef } from "vue";
 import type { Ref } from "vue";
 import { customerNotificationsKey } from "./customer-notifications.constants";
 import type {
@@ -19,7 +19,12 @@ export function provideCustomerNotifications(
     current.value = { id: ++nextId, message, variant };
   }
 
-  provide(customerNotificationsKey, { notify, suppressInvitations });
+  provide(customerNotificationsKey, {
+    notify,
+    suppressInvitations: computed(
+      () => suppressInvitations.value || current.value !== null,
+    ),
+  });
 
   function dismiss(): void {
     current.value = null;

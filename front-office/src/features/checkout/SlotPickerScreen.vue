@@ -25,8 +25,15 @@
               class="slot-picker__skeleton"
             />
           </div>
+          <UiReadError
+            v-else-if="props.readFailed"
+            :message="checkoutMessages.pickupReadFailed"
+            :disabled="props.locked"
+            on-surface
+            @refresh="emit('refresh')"
+          />
           <div
-            v-else-if="props.readFailed || props.message"
+            v-else-if="props.message"
             class="slot-picker__state"
             role="status"
           >
@@ -85,9 +92,11 @@
 
 <script setup lang="ts">
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import { formatRubles } from "@/entities/customer/model/money";
 import backIcon from "./assets/back.svg";
+import { checkoutMessages } from "./checkout.store.constants";
 import SlotOption from "./SlotOption.vue";
 import type {
   SlotPickerScreenEmits,
@@ -153,6 +162,9 @@ const emit = defineEmits<SlotPickerScreenEmits>();
   overflow-y: auto;
   overscroll-behavior-x: contain;
   padding: 2px;
+}
+.slot-picker__list > .ui-read-error {
+  min-height: max(100%, 12rem);
 }
 .slot-picker__options {
   display: flex;

@@ -38,7 +38,10 @@ import {
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
-import { addCartFailedMessage } from "./MenuFlow.constants";
+import {
+  addCartFailedMessage,
+  addPendingPaintLimitMs,
+} from "./MenuFlow.constants";
 import MenuGroupScreen from "./MenuGroupScreen.vue";
 import type { MenuGroupScrollHandle } from "./MenuGroupScreen.types";
 import MenuRootScreen from "./MenuRootScreen.vue";
@@ -399,33 +402,47 @@ async function addConfigured(item: ConfiguredCartItemDraft): Promise<void> {
     return;
   }
 
-  isAdding.value = true;
-  let saved = false;
+  const originUrl = window.location.href;
 
-  try {
-    cartStore.addConfigured(item);
-    saved = true;
-  } catch {
-    // Ошибку показываем после кадра ожидания, сохраняя открытую карточку.
-  }
+  isAdding.value = true;
 
   if (!document.hidden) {
-    await new Promise<void>((resolve) => {
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => resolve());
-      });
-    });
+    await waitForPendingPaint();
   }
 
   isAdding.value = false;
-  if (!active || screen.value !== origin) {
+  if (
+    !active ||
+    screen.value !== origin ||
+    window.location.href !== originUrl
+  ) {
     return;
   }
 
-  if (saved) {
-    returnToCategory(true);
-  } else {
+  try {
+    cartStore.addConfigured(item);
+  } catch {
     notify(addCartFailedMessage);
+
+    return;
   }
+
+  returnToCategory(true);
+}
+
+function waitForPendingPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    // В PWA отрисовка может приостановиться до перехода.
+    const timeout = window.setTimeout(finish, addPendingPaintLimitMs);
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(finish);
+    });
+
+    function finish(): void {
+      window.clearTimeout(timeout);
+      window.cancelAnimationFrame(frame);
+      resolve();
+    }
+  });
 }
 </script>

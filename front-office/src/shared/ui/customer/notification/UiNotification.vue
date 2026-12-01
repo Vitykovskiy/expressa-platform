@@ -2,11 +2,9 @@
   <Teleport :to="props.teleportTarget ?? 'body'">
     <div
       v-if="visible && props.message"
+      ref="notification"
       class="ui-notification"
-      :class="[
-        `ui-notification--${props.variant ?? 'warning'}`,
-        { 'ui-notification--persistent': props.persistent },
-      ]"
+      :class="`ui-notification--${props.variant ?? 'warning'}`"
       :role="props.role"
       aria-atomic="true"
     >
@@ -34,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-vue-next";
 import UiIconBtn from "../icon-btn/UiIconBtn.vue";
 import {
@@ -51,6 +49,7 @@ const props = withDefaults(
   UI_NOTIFICATION_DEFAULTS,
 );
 const emit = defineEmits<UiNotificationEmits>();
+const notificationElement = useTemplateRef<HTMLDivElement>("notification");
 const visible = shallowRef(false);
 const noticeIcons = {
   warning: TriangleAlert,
@@ -58,6 +57,19 @@ const noticeIcons = {
   success: CircleCheck,
 };
 const noticeIcon = computed(() => noticeIcons[props.variant ?? "warning"]);
+
+watch(notificationElement, (element, _previous, onCleanup) => {
+  if (element === null || props.persistent) {
+    return;
+  }
+
+  const reportHeight = () => emit("resize", element.offsetHeight);
+  const observer = new ResizeObserver(reportHeight);
+
+  reportHeight();
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+});
 
 function close(): void {
   if (!visible.value) {
@@ -92,11 +104,11 @@ watch(
 .ui-notification {
   position: fixed;
   z-index: var(--customer-layer-notification);
-  right: max(var(--customer-space-9), env(safe-area-inset-right));
-  bottom: calc(
-    var(--customer-size-control-xl) + var(--customer-space-18) +
-      env(safe-area-inset-bottom)
+  top: calc(
+    var(--customer-viewport-top, 0px) + env(safe-area-inset-top) +
+      var(--customer-space-7)
   );
+  right: max(var(--customer-space-9), env(safe-area-inset-right));
   display: flex;
   align-items: flex-start;
   gap: var(--customer-space-5);
@@ -162,22 +174,12 @@ watch(
 }
 @media (min-width: 1024px) {
   .ui-notification {
-    top: var(--customer-space-13);
+    top: calc(
+      var(--customer-viewport-top, 0px) + env(safe-area-inset-top) +
+        var(--customer-space-13)
+    );
     right: var(--customer-space-13);
-    bottom: auto;
     width: 22.5rem; /* Ширина уведомления 360px для настольного экрана; отдельного токена нет. */
   }
-}
-@media (max-width: 1023px) {
-  :global(
-    body:has(.cart-screen__checkout-footer, .ui-notification--persistent)
-      .ui-notification:not(.ui-notification--persistent)
-  ) {
-    bottom: calc(11rem + env(safe-area-inset-bottom));
-  }
-}
-.ui-notification--persistent {
-  top: auto;
-  bottom: max(var(--customer-space-9), env(safe-area-inset-bottom));
 }
 </style>

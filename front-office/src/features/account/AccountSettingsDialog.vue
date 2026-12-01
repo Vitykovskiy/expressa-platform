@@ -1,6 +1,7 @@
 <template>
   <ui-dialog
     :label="accountSettingsDialogLabel"
+    class="account-settings-overlay"
     max-width="28rem"
     content-class="customer-notification-dialog-content"
     :width="'calc(100% - 3rem)'"
@@ -27,11 +28,11 @@
         <div v-if="props.authenticated" class="account-settings__body">
           <div class="account-settings__row account-settings__phone">
             <span class="account-settings__row-icon" aria-hidden="true">
-              <Phone :size="22" :stroke-width="2.5" />
+              <Smartphone :size="22" :stroke-width="2" />
             </span>
             <div class="account-settings__row-content">
               <span class="account-settings__row-label">Номер телефона</span>
-              <p>{{ props.accountLabel }}</p>
+              <p>{{ formattedPhone }}</p>
             </div>
           </div>
           <section
@@ -79,7 +80,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { LogOut, Phone, X } from "lucide-vue-next";
+import { LogOut, Smartphone, X } from "lucide-vue-next";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
@@ -100,6 +101,12 @@ const isBusy = computed(
   () => notifications.operation !== null || props.logoutPending,
 );
 const isEnabled = computed(() => notifications.association === "current");
+const formattedPhone = computed(() =>
+  props.accountLabel.replace(
+    /^(\+7)(\d{3})(\d{3})(\d{2})(\d{2})$/,
+    "$1 ($2) $3-$4-$5",
+  ),
+);
 
 watch(
   () => props.modelValue,
@@ -174,13 +181,17 @@ function rememberChoice(): void {
 </script>
 
 <style scoped>
+:global(.account-settings-overlay) {
+  --v-overlay-opacity: 0.12;
+}
+
 .account-settings {
   display: flex;
   flex-direction: column;
   gap: var(--customer-space-9);
   max-height: calc(100dvh - var(--customer-space-18));
   padding: var(--customer-space-11);
-  color: var(--customer-text);
+  color: var(--customer-text-account);
   background: var(--customer-surface-account);
   border-radius: var(--customer-space-12);
 }
@@ -197,8 +208,9 @@ function rememberChoice(): void {
   gap: var(--customer-space-5);
 }
 .account-settings__header h2 {
+  font-family: var(--customer-font-family-heading);
   font-size: var(--customer-font-size-4xl);
-  font-weight: var(--customer-font-weight-black);
+  font-weight: var(--customer-font-weight-extrabold);
 }
 .account-settings__body {
   display: grid;
@@ -211,12 +223,12 @@ function rememberChoice(): void {
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
-  color: var(--customer-text);
-  background: var(--customer-color-surface-subtle);
-  border: 0;
+  color: var(--customer-text-account);
+  background: transparent;
+  border: 1px solid var(--customer-border-account);
 }
 .account-settings__close:hover:not(:disabled) {
-  background: var(--customer-surface-control);
+  background: var(--customer-surface-account-preference);
 }
 .account-settings__row {
   display: flex;
@@ -227,7 +239,7 @@ function rememberChoice(): void {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  color: inherit;
+  color: var(--customer-background);
 }
 .account-settings__row-content {
   display: grid;
@@ -236,13 +248,13 @@ function rememberChoice(): void {
   min-width: 0;
 }
 .account-settings__row-label {
-  color: var(--customer-color-text-muted-on-brand);
+  color: var(--customer-text-account);
   font-size: var(--customer-font-size-body);
 }
 .account-settings__notifications {
   gap: var(--customer-space-6);
   padding: var(--customer-space-7);
-  background: var(--customer-color-surface-subtle);
+  background: var(--customer-surface-account-preference);
   border-radius: var(--customer-radius-md);
 }
 .account-settings__notifications h3 {
@@ -254,20 +266,20 @@ function rememberChoice(): void {
   overflow-wrap: anywhere;
 }
 .account-settings__phone p {
-  font-size: var(--customer-font-size-4xl);
+  font-size: var(--customer-font-size-2xl);
   font-weight: var(--customer-font-weight-extrabold);
   line-height: var(--customer-line-height-label);
 }
 .account-settings__status {
-  color: var(--customer-color-text-muted-on-brand);
+  color: var(--customer-text-account);
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-label);
 }
 .account-settings__logout {
   min-height: 48px;
   padding: var(--customer-space-6);
-  color: var(--customer-text);
-  border: 1px solid var(--customer-color-text-muted-on-brand);
+  color: var(--customer-text-account);
+  border: 1px solid var(--customer-background);
   border-radius: var(--customer-radius-md);
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-extrabold);
@@ -277,12 +289,12 @@ function rememberChoice(): void {
   gap: var(--customer-space-6);
 }
 .account-settings__logout:hover:not(:disabled) {
-  background: var(--customer-color-surface-subtle);
+  background: var(--customer-surface-account-preference);
 }
 .account-settings__footer {
   flex: none;
   padding-top: var(--customer-space-9);
-  border-top: 1px solid var(--customer-border);
+  border-top: 1px solid var(--customer-border-account);
 }
 
 @media (max-width: 1023px) {
@@ -295,17 +307,21 @@ function rememberChoice(): void {
   .account-settings {
     min-height: 0;
   }
-
-  .account-settings-frame :deep(.ui-notification) {
-    position: static;
-    width: 100%;
-    margin-block-start: var(--customer-space-7);
-  }
 }
 
 @media (max-width: 1023px) and (max-height: 32rem) {
+  :global(.account-settings-overlay:has(.ui-notification)) {
+    --account-notification-room: calc(
+      var(--customer-notice-height, 68px) + var(--customer-space-7) +
+        env(safe-area-inset-top)
+    );
+    padding-block-start: var(--account-notification-room);
+  }
+
   .account-settings-frame:has(.ui-notification) {
-    max-height: calc(100dvh - var(--customer-space-13) * 2);
+    max-height: calc(
+      100dvh - var(--account-notification-room) - var(--customer-space-13) * 2
+    );
   }
 
   .account-settings-frame:has(.ui-notification) .account-settings {

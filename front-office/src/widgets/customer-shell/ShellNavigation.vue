@@ -7,10 +7,7 @@
         aria-label="Перейти в меню"
         @click="emit('navigate', 'menu')"
       >
-        <span>Экспресса</span>
-        <span class="shell-navigation__brand-coffee" aria-hidden="true"
-          >☕</span
-        >
+        <CustomerBrand />
       </ui-btn>
       <div
         class="shell-navigation__header-actions shell-navigation__header-actions--end"
@@ -58,7 +55,7 @@
         class="shell-navigation__brand shell-navigation__brand--button"
         @click="emit('navigate', 'menu')"
       >
-        Экспресса ☕
+        <CustomerBrand />
       </ui-btn>
       <nav class="shell-navigation__nav" aria-label="Основная навигация">
         <ui-btn
@@ -131,6 +128,7 @@ import { History, House, ShoppingCart, UserRound } from "lucide-vue-next";
 import UiBadge from "@/shared/ui/customer/badge/UiBadge.vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
+import CustomerBrand from "./CustomerBrand.vue";
 import type {
   AccountNavigationHandle,
   ShellNavigationEmits,
@@ -198,7 +196,7 @@ function getAccountTrigger(): HTMLElement | null {
 .shell-navigation__header-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: var(--customer-space-3);
+  gap: var(--customer-space-5);
 }
 
 .shell-navigation__header-actions--end {
@@ -216,8 +214,8 @@ function getAccountTrigger(): HTMLElement | null {
   place-items: center;
   color: var(--customer-text);
   background: var(--customer-surface-control);
-  border: 0;
-  border-radius: var(--customer-radius-round);
+  border: 1px solid var(--customer-color-white-50);
+  border-radius: var(--customer-radius-md);
   font-weight: var(--customer-font-weight-black);
 }
 
@@ -228,20 +226,14 @@ function getAccountTrigger(): HTMLElement | null {
   min-height: calc(var(--customer-space-12) * 2);
   max-width: 100%;
   min-width: 0;
-  padding: 0 var(--customer-space-5);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0;
   white-space: nowrap;
 }
 
 .shell-navigation__brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--customer-space-4);
   color: var(--customer-text);
-  font-size: var(--customer-font-size-2xl);
-  font-weight: var(--customer-font-weight-black);
-  letter-spacing: var(--customer-letter-spacing-slight);
 }
 
 @media (max-width: 359px) {
@@ -256,36 +248,21 @@ function getAccountTrigger(): HTMLElement | null {
         env(safe-area-inset-right, var(--customer-space-5))
       );
   }
-
-  .shell-navigation__brand {
-    font-size: var(--customer-font-size-body);
-  }
-
-  .shell-navigation__brand-coffee {
-    display: none;
-  }
-}
-
-.shell-navigation__brand-icon {
-  width: var(--customer-space-11);
-  height: var(--customer-space-11);
 }
 
 .shell-navigation__brand--button {
   justify-content: flex-start;
-  min-height: 0;
   padding: 0;
   text-align: left;
   background: transparent;
   border: 0;
-  font-size: var(--customer-font-size-4xl);
 }
 
 .shell-navigation__brand--mobile-button {
   justify-content: center;
-  background: var(--customer-surface-control);
+  background: transparent;
   border: 0;
-  border-radius: var(--customer-radius-pill);
+  border-radius: var(--customer-radius-md);
 }
 
 .shell-navigation__brand--mobile-button:focus-visible {
@@ -302,12 +279,11 @@ function getAccountTrigger(): HTMLElement | null {
   }
 
   .shell-navigation__header-actions {
-    gap: 0;
+    gap: var(--customer-space-3);
   }
 
   .shell-navigation__mobile-header .shell-navigation__brand {
     min-height: 44px;
-    padding-inline: var(--customer-space-3);
   }
 }
 

@@ -43,6 +43,7 @@
     </CustomerShell>
     <AccountSettingsDialog
       v-model="accountSettingsOpen"
+      :style="notificationStyle"
       :account-label="accountLabel"
       :account-id="sessionStore.currentUser?.id ?? null"
       :authenticated="accountRegistered"
@@ -58,6 +59,8 @@
     </AccountSettingsDialog>
     <AuthDialog
       :open="authDialogOpen"
+      :compact="compactAuthDialog"
+      :style="notificationStyle"
       @close="closeAuthDialog"
       @after-leave="resolveAccountSettingsTrigger()?.focus()"
     >
@@ -74,6 +77,7 @@
       :role="currentNotice.variant === 'error' ? 'alert' : 'status'"
       :teleport-target="notificationTarget"
       @close="dismissNotice"
+      @resize="notificationHeight = $event"
     />
   </VApp>
 </template>
@@ -93,6 +97,7 @@ import { VApp } from "vuetify/components";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import { useCustomerViewport } from "./useCustomerViewport";
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import UiProgress from "@/shared/ui/customer/progress/UiProgress.vue";
 import AuthDialog from "@/features/auth/AuthDialog.vue";
@@ -181,6 +186,10 @@ const backgroundRoute = computed(() => {
   return { ...resolved, name: resolved.name ?? undefined };
 });
 const authDialogOpen = computed(() => backgroundRoute.value !== null);
+const viewportHeight = useCustomerViewport();
+const compactAuthDialog = computed(
+  () => viewportHeight.value > 0 && viewportHeight.value <= 512,
+);
 const accountSettingsOpen = ref(false);
 const {
   current: currentNotice,
@@ -188,6 +197,12 @@ const {
   notify,
 } = provideCustomerNotifications(
   computed(() => authDialogOpen.value || accountSettingsOpen.value),
+);
+const notificationHeight = ref(0);
+const notificationStyle = computed(() =>
+  currentNotice.value !== null && notificationHeight.value > 0
+    ? { "--customer-notice-height": `${notificationHeight.value}px` }
+    : undefined,
 );
 const accountNotificationTarget = useTemplateRef<HTMLDivElement>(
   "accountNotificationTarget",

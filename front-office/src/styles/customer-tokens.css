@@ -71,7 +71,10 @@
   --customer-color-border-on-brand: var(--customer-color-white-15);
   --customer-color-focus: var(--customer-color-orange-500);
 
-  --customer-surface-account: var(--customer-color-blue-700);
+  --customer-surface-account: #fff9f2;
+  --customer-surface-account-preference: #e9edff;
+  --customer-text-account: #101b45;
+  --customer-border-account: #cdd5ed;
   /* Выше базового слоя Vuetify dialog (2400): ошибка аккаунта видна поверх окна. */
   --customer-layer-notification: 2500;
   --customer-surface-control: var(--customer-color-white-18);
@@ -107,6 +110,7 @@
 
   /* Типографика */
   --customer-font-family: Nunito, Inter, sans-serif;
+  --customer-font-family-heading: "Nunito Sans", Nunito, sans-serif;
   --customer-font-size-2xs: 0.6875rem;
   --customer-font-size-caption: 0.625rem;
   --customer-font-size-xs: 0.75rem;

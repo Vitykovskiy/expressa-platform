@@ -17,7 +17,7 @@
       placeholder="+7 (___) ___-__-__"
       variant="outlined"
       class="auth-form__field"
-      :disabled="isLoading"
+      :readonly="isLoading"
       :model-value="props.state.phone"
       @update:model-value="updatePhone"
     >
@@ -33,6 +33,7 @@
       :loading="isLoading"
       size="x-large"
       type="submit"
+      @pointerdown="keepPhoneFocus"
     >
       Получить код
     </ui-btn>
@@ -202,6 +203,12 @@ function formatPhone(value: string): string {
 function updateName(name: string) {
   if (!isLoading.value && !props.nameReadonly) {
     emit("updateName", name);
+  }
+}
+
+function keepPhoneFocus(event: PointerEvent): void {
+  if (document.activeElement?.id === "auth-phone") {
+    event.preventDefault();
   }
 }
 
