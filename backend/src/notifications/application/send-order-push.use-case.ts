@@ -54,7 +54,7 @@ function toNotification(order: OrderPush): {
 
     return {
       title: `Заказ ${order.number}`,
-      body: `Заказ отклонён: ${order.rejectionReason}`,
+      body: `Заказ отменён: ${order.rejectionReason}`,
       orderId: order.orderId,
     };
   }

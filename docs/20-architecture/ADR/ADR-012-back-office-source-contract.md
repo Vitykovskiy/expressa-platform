@@ -131,7 +131,7 @@ Git не восстанавливаются. Поставка — только d
 
 - `POST /api/v2/backoffice/orders/{orderId}/accept`: body: existing body; effect: CREATED→ACCEPTED, existing audit/push; source Подтвердить
 - `POST /api/v3/backoffice/orders/{orderId}/ready`: body: {}; effect: From ACCEPTED atomically record ACCEPTED→PREPARING and PREPARING→READY; from PREPARING record latter only; other/rejected state →409 ORDER_STAGE_CONFLICT. One user action, one transaction, one final ready notification.
-- `POST /api/v3/backoffice/orders/{orderId}/reject`: body: {reason:nonblank string}; effect: Only unrejected CREATED; set actual terminal rejection metadata and audit, preserve stored monetary/item snapshots; later transitions blocked. Returns200 updated full staff order; 409 on changed state. Reason exactly submitted, no client-only rejected flag.
+- `POST /api/v3/backoffice/orders/{orderId}/reject`: body: {reason:nonblank string}; effect: Any unrejected CREATED, ACCEPTED, PREPARING or READY order may be canceled. Preserve the actual stage, recorded transitions and monetary/item snapshots. Write terminal rejection metadata and audit in one transaction. Further stage commands on a canceled order, repeat cancellation and cancellation after issue return 409 ORDER_STAGE_CONFLICT. Return 200 with the full updated staff order and the exact submitted reason.
 - `POST /api/v2/backoffice/orders/{orderId}/issue`: body: existing body; effect: Existing READY→ISSUED after source payment confirmation; no online-payment model.
 
 ### settings_routes

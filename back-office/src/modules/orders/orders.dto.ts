@@ -41,7 +41,7 @@ export function parseOrder(value: unknown): OrderDto | null {
       return null;
     }
 
-    if (rejection !== null && core.stage !== "CREATED") {
+    if (rejection !== null && core.stage === "ISSUED") {
       return null;
     }
 

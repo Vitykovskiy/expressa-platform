@@ -154,7 +154,7 @@ function isOrderMetadata(value: Record<string, unknown>): boolean {
       isPickupSlot(value.pickupSlot)) &&
     (!("rejection" in value) ||
       value.rejection === null ||
-      (value.stage === "CREATED" && isRejection(value.rejection)))
+      (value.stage !== "ISSUED" && isRejection(value.rejection)))
   );
 }
 

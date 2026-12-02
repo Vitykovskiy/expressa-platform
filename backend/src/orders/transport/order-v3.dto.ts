@@ -46,6 +46,7 @@ export class OrderV3ResponseDto implements OrderV3Dto {
   @ApiProperty({
     required: false,
     nullable: true,
+    description: "Terminal cancellation metadata. Only present before ISSUED.",
     type: () => OrderRejectionResponseDto,
   })
   rejection?: OrderRejectionResponseDto | null;

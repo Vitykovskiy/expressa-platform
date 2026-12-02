@@ -482,7 +482,7 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    // Черновик отклонения и подтверждение выдачи используют прочитанный снимок до завершения диалога.
+    // Черновик отмены и подтверждение выдачи используют прочитанный снимок до завершения диалога.
     stopReads();
     dialog.value = { orderId: id, mode, reason: "", order };
   }
@@ -596,7 +596,7 @@ export const useOrdersStore = defineStore("orders", () => {
     pendingOrderId.value = null;
 
     if (result.kind !== "confirmed") {
-      // Ошибка оставляет выбранное действие и причину отклонения доступными для ручного повтора.
+      // Ошибка оставляет выбранное действие и причину отмены доступными для ручного повтора.
       const error =
         result.kind === "conflict" || result.kind === "not-found"
           ? ORDER_WRITE_ERRORS[result.kind]

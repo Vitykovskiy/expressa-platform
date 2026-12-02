@@ -28,21 +28,13 @@
     </div>
     <p class="order-card__total">{{ props.order.totalLabel }}</p>
     <div v-if="actionable" class="order-card__actions">
-      <template v-if="props.order.stage === 'created'">
-        <OperationsButton
-          class="order-card__action"
-          label="Подтвердить"
-          :disabled="unavailable"
-          @click="emit('confirm', props.order.id)"
-        />
-        <OperationsButton
-          class="order-card__action"
-          label="Отклонить"
-          kind="destructive"
-          :disabled="unavailable"
-          @click="emit('reject', props.order.id)"
-        />
-      </template>
+      <OperationsButton
+        v-if="props.order.stage === 'created'"
+        class="order-card__action"
+        label="Подтвердить"
+        :disabled="unavailable"
+        @click="emit('confirm', props.order.id)"
+      />
       <OperationsButton
         v-else-if="props.order.stage === 'confirmed'"
         class="order-card__action"
@@ -56,6 +48,13 @@
         label="Выдать заказ"
         :disabled="unavailable"
         @click="emit('issue', props.order.id)"
+      />
+      <OperationsButton
+        class="order-card__action"
+        :label="ORDER_CANCEL_ACTION_LABEL"
+        kind="destructive"
+        :disabled="unavailable"
+        @click="emit('reject', props.order.id)"
       />
     </div>
     <p v-if="props.pending" class="order-card__pending" role="status">
@@ -99,7 +98,7 @@
         v-if="props.order.details.rejectionReason"
         class="order-card__detail-copy"
       >
-        Причина отказа — {{ props.order.details.rejectionReason }}
+        Причина отмены — {{ props.order.details.rejectionReason }}
       </p>
     </section>
   </article>
@@ -109,6 +108,7 @@
 import { computed } from "vue";
 import OperationsBadge from "../../../shared/ui/operations/OperationsBadge.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
+import { ORDER_CANCEL_ACTION_LABEL } from "../orders.constants";
 import { ORDER_CLOCK_ICON, ORDER_STAGE_LABELS } from "./OrderCard.constants";
 import type { OrderCardProps, OrderCardEmits } from "./OrderCard.types";
 

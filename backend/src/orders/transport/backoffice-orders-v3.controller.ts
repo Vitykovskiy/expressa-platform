@@ -29,6 +29,7 @@ import {
   ApiResponse,
   ApiTags,
   ApiParam,
+  ApiOperation,
 } from "@nestjs/swagger";
 import { Roles } from "../../auth/transport/roles.decorator";
 import { RolesGuard } from "../../auth/transport/roles.guard";
@@ -140,6 +141,11 @@ export class BackofficeOrdersV3Controller {
   }
 
   @Post(":orderId/reject")
+  @ApiOperation({
+    summary: "Cancel an order before handover",
+    description:
+      "Cancels an order in CREATED, ACCEPTED, PREPARING or READY. The response retains the current stage and history and includes terminal rejection metadata. An issued or already canceled order returns 409 ORDER_STAGE_CONFLICT.",
+  })
   @HttpCode(HttpStatus.OK)
   @ApiParam({ name: "orderId", format: "uuid" })
   @ApiResponse({ status: 200, type: BackofficeOrderV3ResponseDto })

@@ -60,10 +60,10 @@ exactly-once и немедленный отзыв отправки не заяв
 
 Семантика привязки и удаления при logout принадлежит [ADR-009](../../../docs/20-architecture/ADR/ADR-009-explicit-logout-push-contract.md). Эта серверная граница не подтверждает доставку push в браузер; общий вход — [push-контракт](../../../docs/50-interfaces/Push-notifications.md).
 
-## Отказ от нового заказа
+## Отмена заказа сотрудником
 
-Source-команда отказа из [ADR-012](../../../docs/20-architecture/ADR/ADR-012-back-office-source-contract.md)
-после commit отправляет покупателю best-effort сообщение об отказе с сохранённой
+Команда отмены из [ADR-012](../../../docs/20-architecture/ADR/ADR-012-back-office-source-contract.md)
+после commit отправляет покупателю best-effort сообщение об отмене с сохранённой
 причиной. `REJECTED` существует только как тип push-события, не как значение
 `order_stage`. Остальные права и владение push остаются прежними.
 

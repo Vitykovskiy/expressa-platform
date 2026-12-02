@@ -1,3 +1,4 @@
+import { ORDER_CANCEL_ACTION_LABEL } from "../orders.constants";
 import type {
   OrderActionDialogCopy,
   OrderActionDialogProps,
@@ -5,9 +6,9 @@ import type {
 
 export const ORDER_DIALOG_COPY = {
   reject: {
-    title: "Отклонить заказ",
-    description: "Укажите причину отклонения заказа",
-    action: "Отклонить",
+    title: ORDER_CANCEL_ACTION_LABEL,
+    description: "Укажите причину отмены заказа",
+    action: ORDER_CANCEL_ACTION_LABEL,
   },
   issue: {
     title: "Выдать заказ",

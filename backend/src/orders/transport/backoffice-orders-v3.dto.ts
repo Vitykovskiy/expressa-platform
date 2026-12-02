@@ -44,7 +44,11 @@ export class BackofficeOrderV3ResponseDto implements BackofficeOrderV3Dto {
   stage!: string;
   @ApiProperty({ nullable: true, type: () => PickupSlotResponseDto })
   pickupSlot!: PickupSlotResponseDto | null;
-  @ApiProperty({ nullable: true, type: () => OrderRejectionResponseDto })
+  @ApiProperty({
+    nullable: true,
+    description: "Terminal cancellation metadata. Only present before ISSUED.",
+    type: () => OrderRejectionResponseDto,
+  })
   rejection!: OrderRejectionResponseDto | null;
   @ApiProperty({ type: () => BackofficeOrderV3CustomerResponseDto })
   customer!: BackofficeOrderV3CustomerResponseDto;

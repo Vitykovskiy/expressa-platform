@@ -201,7 +201,7 @@ CREATE TABLE orders (
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK ((rejected_at IS NULL) = (rejected_by IS NULL)),
   CHECK ((rejected_at IS NULL) = (rejection_reason IS NULL)),
-  CHECK (rejected_at IS NULL OR stage = 'CREATED'),
+  CHECK (rejected_at IS NULL OR stage <> 'ISSUED'),
   CHECK ((pickup_slot_start IS NULL) = (pickup_slot_end IS NULL)),
   CHECK (pickup_slot_end = pickup_slot_start + interval '10 minutes'),
   CHECK (number = to_char(order_day, 'YYYYMMDD') || '-' || lpad(daily_number::text, 3, '0')),

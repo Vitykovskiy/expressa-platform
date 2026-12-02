@@ -24,18 +24,18 @@
       </p>
       <OperationsInput
         v-else
-        label="Причина отклонения"
+        label="Причина отмены"
         hide-label
         type="reason"
         :model-value="props.reason"
-        placeholder="Причина отклонения"
+        placeholder="Причина отмены"
         :disabled="props.pending"
         @update:model-value="emit('update:reason', $event)"
       />
     </template>
     <template #actions>
       <OperationsButton
-        :label="props.actionUnavailable ? 'К заказам' : 'Отмена'"
+        :label="dismissLabel"
         :kind="props.actionUnavailable ? 'primary' : 'ghost'"
         compact
         :disabled="props.pending"
@@ -72,6 +72,14 @@ const copy = computed(() =>
   props.mode === null ? null : ORDER_DIALOG_COPY[props.mode],
 );
 
+const dismissLabel = computed(() => {
+  if (props.actionUnavailable) {
+    return "К заказам";
+  }
+
+  return props.mode === "reject" ? "Оставить заказ" : "Отмена";
+});
+
 const formState = computed(() =>
   getOperationsFormState(
     props.mode === "issue" || props.reason.length > 0,
@@ -79,7 +87,7 @@ const formState = computed(() =>
   ),
 );
 
-// Хранилище проверяет, доступно ли действие для снимка заказа, и в диалоге выдачи, и при отклонении.
+// Хранилище проверяет, доступно ли действие для снимка заказа, и в диалоге выдачи, и при отмене заказа.
 const canSubmit = computed(
   () =>
     props.mode !== null &&

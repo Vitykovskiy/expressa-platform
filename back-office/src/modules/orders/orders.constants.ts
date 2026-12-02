@@ -36,10 +36,11 @@ export const ORDER_STAGE_VIEWS: Readonly<Record<OrderStage, OrdersView>> = {
   READY: "ready",
   ISSUED: "all",
 };
-export const ORDER_ACTION_STAGES: Readonly<Record<OrderAction, OrderStage>> = {
+export const ORDER_ACTION_STAGES: Readonly<
+  Record<Exclude<OrderAction, "reject">, OrderStage>
+> = {
   accept: "ACCEPTED",
   ready: "READY",
-  reject: "CREATED",
   issue: "ISSUED",
 };
 export const ORDER_ACTION_PATHS = {
@@ -52,7 +53,7 @@ export const ORDER_ACTION_ALLOWED_STAGES: Readonly<
   Record<OrderAction, readonly OrderStage[]>
 > = {
   accept: ["CREATED"],
-  reject: ["CREATED"],
+  reject: ["CREATED", "ACCEPTED", "PREPARING", "READY"],
   ready: ["ACCEPTED", "PREPARING"],
   issue: ["READY"],
 };
@@ -71,6 +72,8 @@ export const ORDER_WRITE_ERRORS = {
   "not-found": "Заказ не найден. Обновите список заказов.",
 } as const;
 
+export const ORDER_CANCEL_ACTION_LABEL = "Отменить заказ";
+
 export const ORDER_ACTION_MESSAGES = {
   accept: {
     success: "Заказ подтверждён.",
@@ -85,8 +88,8 @@ export const ORDER_ACTION_MESSAGES = {
     error: "Не удалось выдать заказ. Попробуйте ещё раз.",
   },
   reject: {
-    success: "Заказ отклонён",
-    error: "Не удалось отклонить заказ. Попробуйте ещё раз.",
+    success: "Заказ отменён.",
+    error: "Не удалось отменить заказ. Попробуйте ещё раз.",
   },
 } as const satisfies Readonly<
   Record<OrderAction, { readonly success: string; readonly error: string }>

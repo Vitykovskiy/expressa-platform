@@ -153,7 +153,7 @@ export async function sendOrderCommand(
   if (
     updated === null ||
     updated.id !== order.id ||
-    updated.stage !== ORDER_ACTION_STAGES[action]
+    updated.customer.id !== order.customerId
   ) {
     return { kind: "failed" };
   }
@@ -162,7 +162,10 @@ export async function sendOrderCommand(
     if (updated.rejection?.reason !== reason) {
       return { kind: "failed" };
     }
-  } else if (updated.rejection !== null) {
+  } else if (
+    updated.stage !== ORDER_ACTION_STAGES[action] ||
+    updated.rejection !== null
+  ) {
     return { kind: "failed" };
   }
 

@@ -3807,6 +3807,7 @@
     },
     "/api/v3/backoffice/orders/{orderId}/reject": {
       "post": {
+        "description": "Cancels an order in CREATED, ACCEPTED, PREPARING or READY. The response retains the current stage and history and includes terminal rejection metadata. An issued or already canceled order returns 409 ORDER_STAGE_CONFLICT.",
         "operationId": "BackofficeOrdersV3Controller_reject",
         "parameters": [
           {
@@ -3906,6 +3907,7 @@
             "bearer": []
           }
         ],
+        "summary": "Cancel an order before handover",
         "tags": [
           "backoffice-orders-v3"
         ]
@@ -7301,6 +7303,7 @@
           },
           "rejection": {
             "nullable": true,
+            "description": "Terminal cancellation metadata. Only present before ISSUED.",
             "type": "object",
             "allOf": [
               {
@@ -7498,6 +7501,7 @@
           },
           "rejection": {
             "nullable": true,
+            "description": "Terminal cancellation metadata. Only present before ISSUED.",
             "type": "object",
             "allOf": [
               {
@@ -7581,6 +7585,7 @@
           },
           "rejection": {
             "nullable": true,
+            "description": "Terminal cancellation metadata. Only present before ISSUED.",
             "type": "object",
             "allOf": [
               {

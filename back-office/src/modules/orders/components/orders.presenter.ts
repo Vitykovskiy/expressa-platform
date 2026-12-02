@@ -1,4 +1,5 @@
 import { ORDER_MESSAGES, ORDER_STAGE_LABELS } from "../orders.constants";
+import { ORDER_STAGE_LABELS as ORDER_CARD_STAGE_LABELS } from "./OrderCard.constants";
 import type {
   OrderHistoryEvent,
   OrderRecord,
@@ -79,7 +80,7 @@ function toCardStatuses(order: OrderRecord): OrderCardEvent[] {
   if (order.rejection !== null) {
     statuses.push({
       key: "rejected",
-      label: statusAt("Отклонён", order.rejection.at),
+      label: statusAt(ORDER_CARD_STAGE_LABELS.rejected, order.rejection.at),
     });
   }
 

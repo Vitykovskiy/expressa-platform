@@ -49,9 +49,9 @@ Seed детерминированно создаёт каноничное мен
 [ADR-019](../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md)
 закрепляет отдельные ID клиента и сотрудника.
 
-`orders` сохраняет прежние пять `order_stage`. Отказ — отдельные согласованные
-`rejected_at`, `rejected_by`, `rejection_reason`, допустимые только при CREATED;
-причина непустая. `pickup_slot_start` и `pickup_slot_end` либо оба отсутствуют,
+`orders` сохраняет прежние пять `order_stage`. Отмена использует согласованные
+`rejected_at`, `rejected_by`, `rejection_reason`, допустимые для любой стадии
+до `ISSUED`. Причина непустая. `pickup_slot_start` и `pickup_slot_end` либо оба отсутствуют,
 либо образуют десятиминутное окно. Новый `order_day` следует дню окна по Москве,
 его значение по умолчанию — текущий московский день. Снимки позиций, суммы и история сохраняются.
 

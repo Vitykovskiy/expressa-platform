@@ -15,7 +15,7 @@ export function sourceOrderTransitions(
   }
 
   if (action === "reject") {
-    if (stage !== "CREATED") {
+    if (stage === "ISSUED") {
       throw new OrderStageConflictError();
     }
 

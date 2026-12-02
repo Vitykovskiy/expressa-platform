@@ -12,6 +12,6 @@ export const orderCreationDateFormat = {
 } satisfies Intl.DateTimeFormatOptions;
 
 export const orderStatusMessages = {
-  rejected: "Заказ отклонён",
+  rejected: "Заказ отменён",
   pickupUnassigned: "Время получения не задано",
 } as const;
