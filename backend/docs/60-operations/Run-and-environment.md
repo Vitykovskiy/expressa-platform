@@ -2,10 +2,11 @@
 title: "Запуск, безопасность и наблюдаемость"
 type: operations
 owner: backend
-last_verified: 2026-09-14
+last_verified: 2026-12-03
 sources:
   - ../../src/main.ts
   - ../../src/platform/config/environment.ts
+  - ../../src/auth/adapters/sms-pilot.sender.ts
   - ../../Dockerfile
   - ../../scripts/initialize-database.ts
 knowledge_role: operations
@@ -25,7 +26,8 @@ scope: backend
 
 Перед стартом проверяются `NODE_ENV`, `PORT`, `DATABASE_URL`, access-token
 secret, OTP pepper, VAPID subject/public/private keys и точные `CORS_ORIGINS`.
-Development OTP обязателен только в local/development. Значения и проверки
+Фиксированный OTP используется в local и development без SMSPILOT,
+а также в local с публичным ключом эмулятора. Значения и проверки
 определяет [environment](../../src/platform/config/environment.ts), безопасный
 пример — [.env.example](../../.env.example).
 
@@ -42,3 +44,18 @@ Backend доверяет forwarded адресу OTP только от private ed
 Образ собирает TypeScript, запускается непривилегированным пользователем и
 проверяет `/health/live`; SIGTERM закрывает приложение и прекращает новые
 запросы. [Dockerfile](../../Dockerfile), [shutdown](../../src/main.ts).
+
+## Локальная проверка СМС
+
+В игнорируемом `backend/.env` задайте `AUTH_SMS_PROVIDER=smspilot`,
+`SMS_PILOT_API_KEY` и один `SMS_PILOT_TEST_PHONE` в формате `+7XXXXXXXXXX`.
+Перезапустите backend. Он отправляет запросы провайдеру только на указанный
+номер, с общего имени `INFORM`.
+
+- С публичным ключом из [документации SMSPILOT](https://smspilot.ru/apikey.php)
+  запрос принимается эмулятором без доставки. При ручном входе используйте
+  `AUTH_DEVELOPMENT_OTP`.
+- С рабочим ключом и пополненным балансом на указанный номер приходит
+  случайный шестизначный код. Введите код из СМС.
+
+Для опубликованного стенда действует [настройка development](../../../docs/70-deployment/Environments.md#провайдер-смс).

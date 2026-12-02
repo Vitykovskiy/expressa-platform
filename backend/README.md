@@ -43,7 +43,8 @@ npm run start:dev
 - VAPID-ключи;
 - `CORS_ORIGINS`.
 
-Для `local` и `development` также нужен `AUTH_DEVELOPMENT_OTP`.
+Для фиксированного кода входа задайте `AUTH_DEVELOPMENT_OTP`.
+[Локальная проверка SMSPILOT](docs/60-operations/Run-and-environment.md#локальная-проверка-смс).
 
 Проверка доступности: `GET http://localhost:3000/health/live`.
 

@@ -2,6 +2,8 @@ import {
   deliveryEnvironments,
   developmentEnvironments,
   localEnvironment,
+  smsPilotEmulatorApiKey,
+  smsPilotProvider,
 } from "./environment.constants";
 import type { DeliveryEnvironment } from "./environment.types";
 
@@ -131,12 +133,27 @@ function validateEnvironmentSpecificVariables(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
 ): void {
-  if (developmentEnvironments.some((value) => value === nodeEnvironment)) {
-    const otp = requireEnvironmentVariable(environment, "AUTH_DEVELOPMENT_OTP");
+  const smsProvider = environment.AUTH_SMS_PROVIDER;
 
-    if (!/^\d{6}$/.test(otp)) {
-      throw new Error("Invalid environment variable: AUTH_DEVELOPMENT_OTP");
+  if (smsProvider === smsPilotProvider) {
+    validateSmsPilotConfiguration(environment, nodeEnvironment);
+
+    return;
+  }
+
+  if (smsProvider !== undefined && smsProvider !== "") {
+    throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
+  }
+
+  if (developmentEnvironments.some((value) => value === nodeEnvironment)) {
+    if (
+      nodeEnvironment === "development" &&
+      (environment.SMS_PILOT_API_KEY || environment.SMS_PILOT_TEST_PHONE)
+    ) {
+      throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
     }
+
+    validateOtpCode(environment, "AUTH_DEVELOPMENT_OTP");
 
     return;
   }
@@ -148,14 +165,7 @@ function validateEnvironmentSpecificVariables(
       throw new Error("Invalid environment variable: AUTH_OTP_MODE");
     }
 
-    const otp = requireEnvironmentVariable(
-      environment,
-      "STAGING_TEST_OTP_CODE",
-    );
-
-    if (!/^\d{6}$/.test(otp)) {
-      throw new Error("Invalid environment variable: STAGING_TEST_OTP_CODE");
-    }
+    validateOtpCode(environment, "STAGING_TEST_OTP_CODE");
 
     const allowlist = requireEnvironmentVariable(
       environment,
@@ -177,6 +187,59 @@ function validateEnvironmentSpecificVariables(
 
   requireEnvironmentVariable(environment, "SMS_RU_API_ID");
   requireEnvironmentVariable(environment, "SMS_RU_SENDER");
+}
+
+function validateSmsPilotConfiguration(
+  environment: NodeJS.ProcessEnv,
+  nodeEnvironment: DeliveryEnvironment,
+): void {
+  if (nodeEnvironment === "staging") {
+    throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
+  }
+
+  const key = requireEnvironmentVariable(environment, "SMS_PILOT_API_KEY");
+
+  if (
+    key.length !== 64 ||
+    /\s/.test(key) ||
+    (nodeEnvironment !== localEnvironment && key === smsPilotEmulatorApiKey)
+  ) {
+    throw new Error("Invalid environment variable: SMS_PILOT_API_KEY");
+  }
+
+  if (nodeEnvironment === "production") {
+    return;
+  }
+
+  const testPhone = requireEnvironmentVariable(
+    environment,
+    "SMS_PILOT_TEST_PHONE",
+  );
+
+  validatePhone(testPhone, "SMS_PILOT_TEST_PHONE");
+
+  if (nodeEnvironment === "development") {
+    const adminPhone = requireEnvironmentVariable(
+      environment,
+      "BOOTSTRAP_ADMIN_PHONE",
+    );
+
+    if (adminPhone === testPhone) {
+      throw new Error("Invalid environment variable: SMS_PILOT_TEST_PHONE");
+    }
+  }
+
+  if (key === smsPilotEmulatorApiKey) {
+    validateOtpCode(environment, "AUTH_DEVELOPMENT_OTP");
+  }
+}
+
+function validateOtpCode(environment: NodeJS.ProcessEnv, name: string): void {
+  const code = requireEnvironmentVariable(environment, name);
+
+  if (!/^\d{6}$/.test(code)) {
+    throw new Error(`Invalid environment variable: ${name}`);
+  }
 }
 
 function isExactOrigin(value: string): boolean {

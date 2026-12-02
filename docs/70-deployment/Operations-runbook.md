@@ -15,7 +15,8 @@ scope: system
 
 Поддерживаемый запуск — `deploy.sh --environment development deploy all` через
 development workflow. Скрипт читает VPS `runtime.env`, проверяет обязательные
-секреты и image digest, поднимает PostgreSQL, пересоздаёт development-базу,
+секреты и image digest, поднимает PostgreSQL, проверяет конфигурацию backend
+перед пересозданием development-базы,
 выполняет `db:init` и seed, затем ждёт health backend, front-office и
 back-office.
 
@@ -25,6 +26,8 @@ back-office.
 [инструкции доступа](Environments.md#доступ-к-development).
 Изменение файла без этой синхронизации и следующей development-поставки не
 меняет учётные данные работающего стенда.
+Для SMSPILOT синхронизируйте дополнительные секреты по
+[инструкции провайдера СМС](Environments.md#провайдер-смс).
 
 Пересоздание разрешено только compose-проекту `expressa-development` и его
 сервису PostgreSQL. Это намеренно удаляет данные development. Миграций,

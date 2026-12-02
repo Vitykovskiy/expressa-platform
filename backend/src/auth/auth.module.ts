@@ -9,6 +9,10 @@ import { DatabaseModule } from "../platform/database/database.module";
 import { DatabaseService } from "../platform/database/database.service";
 import { getCorsOrigins } from "../platform/config/environment";
 import {
+  smsPilotEmulatorApiKey,
+  smsPilotProvider,
+} from "../platform/config/environment.constants";
+import {
   accessTokenAudience,
   accessTokenIssuer,
   accessTokenLifetimeMs,
@@ -28,6 +32,7 @@ import { DevelopmentOtpAdapter } from "./adapters/development-otp.adapter";
 import { NodeAuthCryptoAdapter } from "./adapters/node-auth-crypto.adapter";
 import { PostgresAuthRepository } from "./adapters/postgres-auth.repository";
 import { SecureOtpCodeGenerator } from "./adapters/secure-otp-code.generator";
+import { SmsPilotSender } from "./adapters/sms-pilot.sender";
 import { SmsRuSmsSender } from "./adapters/sms-ru-sms.sender";
 import { StagingOtpAdapter } from "./adapters/staging-otp.adapter";
 import { SystemClockAdapter } from "./adapters/system-clock.adapter";
@@ -200,6 +205,13 @@ export class AuthModule {}
 
 function createOtpCodeGenerator(configuration: AuthModuleConfiguration) {
   if (
+    configuration.smsProvider === smsPilotProvider &&
+    configuration.smsPilotApiKey !== smsPilotEmulatorApiKey
+  ) {
+    return new SecureOtpCodeGenerator();
+  }
+
+  if (
     configuration.environment === "local" ||
     configuration.environment === "development"
   ) {
@@ -222,6 +234,15 @@ function createOtpCodeGenerator(configuration: AuthModuleConfiguration) {
 }
 
 function createSmsSender(configuration: AuthModuleConfiguration) {
+  if (configuration.smsProvider === smsPilotProvider) {
+    const key = requireConfigurationValue(
+      configuration.smsPilotApiKey,
+      "SMS_PILOT_API_KEY",
+    );
+
+    return new SmsPilotSender(key, getSmsPilotAllowedPhones(configuration));
+  }
+
   if (
     configuration.environment === "local" ||
     configuration.environment === "development"
@@ -247,6 +268,30 @@ function createSmsSender(configuration: AuthModuleConfiguration) {
   });
 }
 
+function getSmsPilotAllowedPhones(
+  configuration: AuthModuleConfiguration,
+): readonly string[] | undefined {
+  if (configuration.environment === "production") {
+    return undefined;
+  }
+
+  const testPhone = requireConfigurationValue(
+    configuration.smsPilotTestPhone,
+    "SMS_PILOT_TEST_PHONE",
+  );
+
+  if (configuration.environment === "development") {
+    const adminPhone = requireConfigurationValue(
+      configuration.bootstrapAdminPhone,
+      "BOOTSTRAP_ADMIN_PHONE",
+    );
+
+    return [testPhone, adminPhone];
+  }
+
+  return [testPhone];
+}
+
 function getAuthConfiguration(
   configuration: ConfigService,
 ): AuthModuleConfiguration {
@@ -263,6 +308,7 @@ function getAuthConfiguration(
     allowedOrigins: getCorsOrigins({
       CORS_ORIGINS: configuration.get<string>("CORS_ORIGINS"),
     }),
+    bootstrapAdminPhone: configuration.get<string>("BOOTSTRAP_ADMIN_PHONE"),
     developmentOtp: configuration.get<string>("AUTH_DEVELOPMENT_OTP"),
     environment,
     jwtSecret: requireConfigurationValue(
@@ -274,6 +320,9 @@ function getAuthConfiguration(
       "AUTH_OTP_PEPPER",
     ),
     otpMode: configuration.get<string>("AUTH_OTP_MODE"),
+    smsPilotApiKey: configuration.get<string>("SMS_PILOT_API_KEY"),
+    smsPilotTestPhone: configuration.get<string>("SMS_PILOT_TEST_PHONE"),
+    smsProvider: configuration.get<string>("AUTH_SMS_PROVIDER"),
     smsRuApiId: configuration.get<string>("SMS_RU_API_ID"),
     smsRuSender: configuration.get<string>("SMS_RU_SENDER"),
     stagingTestOtpCode: configuration.get<string>("STAGING_TEST_OTP_CODE"),

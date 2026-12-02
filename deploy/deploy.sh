@@ -31,6 +31,7 @@ export POSTGRES_DB="${POSTGRES_DB:-expressa}" POSTGRES_USER="${POSTGRES_USER:-ex
 export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 export BOOTSTRAP_ADMIN_PHONE="$DELIVERY_BOOTSTRAP_ADMIN_PHONE" AUTH_DEVELOPMENT_OTP="$DELIVERY_AUTH_DEVELOPMENT_OTP"
 export VAPID_SUBJECT="$DELIVERY_VAPID_SUBJECT" VAPID_PUBLIC_KEY="$DELIVERY_VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$DELIVERY_VAPID_PRIVATE_KEY"
+export AUTH_SMS_PROVIDER="${DELIVERY_AUTH_SMS_PROVIDER:-}" SMS_PILOT_API_KEY="${DELIVERY_SMS_PILOT_API_KEY:-}" SMS_PILOT_TEST_PHONE="${DELIVERY_SMS_PILOT_TEST_PHONE:-}"
 compose() { docker compose --file "$compose_file" "$@"; }
 
 validate_development_reset_context() {
@@ -59,6 +60,8 @@ for _ in {1..30}; do
 done
 [[ "$(docker inspect --format '{{.State.Health.Status}}' "$postgres_id")" == healthy ]] || fail 'postgres did not become healthy'
 compose pull
+# Validate the candidate's runtime configuration before stopping services and resetting data.
+compose run --rm --no-deps -T backend -e 'require("./dist/src/platform/config/environment.js").validateEnvironment(process.env)'
 compose stop backend front back
 reset_development_database
 compose run --rm --no-deps backend dist/scripts/initialize-database.js

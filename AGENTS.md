@@ -45,6 +45,7 @@
 - Backend: [README](backend/README.md), [AGENTS](backend/AGENTS.md), [docs](backend/docs/INDEX.md).
 - Front-office: [README](front-office/README.md), [AGENTS](front-office/AGENTS.md), [docs](front-office/docs/INDEX.md).
 - Back-office: [README](back-office/README.md), [AGENTS](back-office/AGENTS.md), [docs](back-office/docs/INDEX.md).
+- Провайдер кодов входа общий для обоих офисов. Настройки и секреты поставки описаны в [средах поставки](docs/70-deployment/Environments.md#провайдер-смс).
 
 ## Текущие исключения
 

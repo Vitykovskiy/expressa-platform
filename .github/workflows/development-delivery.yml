@@ -74,6 +74,9 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           AUTH_DEVELOPMENT_OTP: ${{ secrets.AUTH_DEVELOPMENT_OTP }}
+          AUTH_SMS_PROVIDER: ${{ secrets.AUTH_SMS_PROVIDER }}
+          SMS_PILOT_API_KEY: ${{ secrets.SMS_PILOT_API_KEY }}
+          SMS_PILOT_TEST_PHONE: ${{ secrets.SMS_PILOT_TEST_PHONE }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.EXPRESSA_BACKUP_ENCRYPTION_KEY }}
           BACKUP_INTEGRITY_KEY: ${{ secrets.EXPRESSA_BACKUP_INTEGRITY_KEY }}
         run: deploy/run-remote.sh development deploy/images.env
