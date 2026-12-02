@@ -27,6 +27,10 @@ export async function verifySession(
   if (response.kind === "http" && response.status === 401) {
     const error = parseApiHttpError(response.body);
 
+    if (error?.code === "ACCESS_DENIED") {
+      return { kind: "denied" };
+    }
+
     if (error?.code === "AUTH_CODE_INVALID") {
       return { kind: "invalid-code" };
     }

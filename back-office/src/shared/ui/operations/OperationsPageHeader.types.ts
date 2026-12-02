@@ -7,6 +7,5 @@ export interface OperationsPageHeaderHandle {
 }
 
 export interface OperationsPageAccountActions {
-  readonly logout: () => void;
-  readonly showNotifications: (() => void) | null;
+  readonly showAccount: () => void;
 }

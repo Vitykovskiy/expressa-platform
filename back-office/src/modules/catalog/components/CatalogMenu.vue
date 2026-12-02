@@ -76,7 +76,6 @@
       v-else
       :icon="CATALOG_ASSETS.empty"
       title="Меню пусто"
-      description="Добавьте первую группу для начала работы"
     />
   </section>
 </template>

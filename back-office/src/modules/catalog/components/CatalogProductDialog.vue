@@ -56,7 +56,6 @@
       <OperationsToggle
         v-if="!props.isOption"
         :label="choicesLabel"
-        :description="choicesDescription"
         :model-value="props.draft.hasSizes"
         :disabled="props.pending"
         @update:model-value="emitDraftField('hasSizes', $event)"
@@ -159,12 +158,6 @@ const hasDefaultSizeLabels = computed(
 
 const choicesLabel = computed(() =>
   hasDefaultSizeLabels.value ? "Размеры S / M / L" : "Ценовые опции",
-);
-
-const choicesDescription = computed(() =>
-  hasDefaultSizeLabels.value
-    ? "Включить разные размеры с отдельными ценами"
-    : "Включить варианты с отдельными ценами",
 );
 
 const title = computed(() => {

@@ -31,7 +31,6 @@
           v-else-if="empty"
           :icon="emptyIcon"
           title="Меню пусто"
-          description="Позиции появятся после добавления в меню"
         />
         <AvailabilityGroups
           v-else

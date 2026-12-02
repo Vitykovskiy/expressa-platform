@@ -107,7 +107,7 @@ Git не восстанавливаются. Поставка — только d
 - `POST /api/v3/backoffice/menu/products`: body: SourceProductWrite; response: 201 V3ProductResponseDto
 - `PATCH /api/v3/backoffice/menu/products/{productId}`: body: SourceProductWrite; response: 200 V3ProductResponseDto preserving hidden fields
 
-**product_write:** SourceProductWrite={categoryId:uuid,name:string,price:integer>=0|null,priceChoices:Array<{id?:uuid,portionLabel:nonblank string,price:integer>=0}>}. Exactly one-price (price nonnull,choices[]) or choices (price null,nonempty choices) branch. Array order is intended order; unchanged existing ids/availability survive; new choices receive generated IDs and availability=true. Existing priceChoices are not restricted to three or S/M/L. Source new-size preset is three ordinary labels S,M,L; never resurrect removed schema model. Existing arbitrary choice labels/row counts must be visible using the source price-row primitive and preserved, not silently converted or dropped.
+**product_write:** SourceProductWrite={categoryId:uuid,name:string,price:integer>=0|null,priceChoices:Array<{id?:uuid,portionLabel:S|M|L,price:integer>=0}>}. Exactly one-price (price nonnull,choices[]) or choices (price null,nonempty choices) branch. Array order is intended order; unchanged existing ids/availability survive; new choices receive generated IDs and availability=true. The three allowed labels S, M, L use the existing priceChoices schema. Historical order snapshots keep the original label.
 
 **creation_policy:** Category/product hidden create fields remain unchanged. Source group Save takes an explicit singleSelection flag and sets minSelect=0; true means single/max1, false means multiple/max current option count. New group is active and empty. Options are separate commands, available on create, appended by persisted order. The first current option is the sole stored default regardless of price; no administrator default control. Normalize defaults transactionally on all group/option mutations, including reorder/archive; availability never reorders. Preserve legacy required-group validation outside the explicit simple source Save policy.
 
@@ -181,6 +181,10 @@ bootstrap administrator сохраняются без дополнительны
 Нужны независимое ревью backend, осмотр последнего UI и независимая проверка
 реальной development-поставки; они не заменяют пользовательскую приёмку.
 
+## Подписи размеров
+
+По новому требованию пользователя записываемые ценовые варианты имеют подпись S, M или L. Схема одноразовой базы проверяет допустимые подписи. Seed сохраняет ID, порядок и цены, заменяет подписи вариантов на S/M/L. У товара с фиксированной ценой подпись порции остаётся отдельным полем. Исторический snapshot заказа хранит скопированную подпись.
+
 ## Одно заполненное значение размера
 
 Уточнение по прямому требованию пользователя:
@@ -195,7 +199,7 @@ bootstrap administrator сохраняются без дополнительны
 полю. Нужна хотя бы одна заполненная допустимая цена. При повторном открытии
 сохранённого подмножества S/M/L показываются все три поля в порядке S/M/L:
 сохранённые ID и цены привязаны к своим подписям, отсутствующие поля пусты.
-Произвольные прежние подписи и порядок строк сохраняются без преобразования.
+Порядок существующих опций сохраняется.
 
 Очистка цены существующей опции означает её исключение. До отправки требуется
 подтверждение конкретной версии черновика с перечислением удаляемых опций;

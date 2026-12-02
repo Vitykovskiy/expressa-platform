@@ -2,6 +2,11 @@ export const refreshCookieName = "expressa_refresh";
 export const refreshCookiePath = "/api/v2/auth";
 
 export const authErrorResponses = {
+  accessDenied: {
+    code: "ACCESS_DENIED",
+    details: null,
+    message: "Access denied",
+  },
   expiredOtp: {
     code: "AUTH_CODE_EXPIRED",
     details: null,

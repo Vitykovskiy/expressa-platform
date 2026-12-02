@@ -5,7 +5,7 @@ import type {
   StoredOtpChallenge,
 } from "./auth-repository.types";
 import type { Clock } from "./clock.types";
-import { InvalidOtpCodeError } from "../domain/auth.errors";
+import { AccessDeniedError, InvalidOtpCodeError } from "../domain/auth.errors";
 import {
   assertOtpChallengeCanBeVerified,
   assertValidOtpCode,
@@ -98,6 +98,10 @@ export class VerifyOtpUseCase {
         authentication.challenge ?? initialChallenge,
         now,
       );
+    }
+
+    if (authentication.status === "access_denied") {
+      throw new AccessDeniedError();
     }
 
     if (authentication.status === "session_conflict") {

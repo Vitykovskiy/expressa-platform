@@ -92,50 +92,21 @@ function mapProduct(
       effectiveAvailable: product.isAvailable && choice.isAvailable,
       disabledReason: product.isAvailable ? null : "product-unavailable",
     }));
-  const availableCount = children.filter(
-    (choice) => choice.effectiveAvailable,
-  ).length;
 
   return {
     id: product.id,
     type: "product",
     name: product.name,
     controlLabel: product.name,
-    description: productAvailabilityDescription(
-      product,
-      children.length,
-      availableCount,
-    ),
+    description: product.price === null ? "" : `${product.price} ₽`,
     persistedAvailable: product.isAvailable,
     effectiveAvailable:
-      product.isAvailable && (children.length === 0 || availableCount > 0),
+      product.isAvailable &&
+      (children.length === 0 ||
+        children.some((choice) => choice.effectiveAvailable)),
     disabledReason: null,
     children,
   };
-}
-
-function productAvailabilityDescription(
-  product: AvailabilityProductDto,
-  choiceCount: number,
-  availableChoiceCount: number,
-): string {
-  if (choiceCount === 0) {
-    return `${product.price} ₽`;
-  }
-
-  if (!product.isAvailable) {
-    return "Весь напиток выключен";
-  }
-
-  if (availableChoiceCount === 0) {
-    return "Нет доступных размеров";
-  }
-
-  if (availableChoiceCount === choiceCount) {
-    return "Все размеры доступны";
-  }
-
-  return `${availableChoiceCount} из ${choiceCount} размеров`;
 }
 
 export function mapIntake(dto: AvailabilityIntakeDto): AvailabilityStandalone {

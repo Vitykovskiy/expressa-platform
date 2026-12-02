@@ -1,8 +1,9 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { productSizeLabels } from "../domain/product-admin.policy.constants";
 
 export class V3PriceChoiceDto {
   @ApiProperty({ required: false, format: "uuid" }) id?: string;
-  @ApiProperty() portionLabel!: string;
+  @ApiProperty({ enum: [...productSizeLabels] }) portionLabel!: string;
   @ApiProperty({ minimum: 0, maximum: 2_147_483_647, type: "integer" })
   price!: number;
   @ApiProperty({ minimum: 0, maximum: 2_147_483_647, type: "integer" })

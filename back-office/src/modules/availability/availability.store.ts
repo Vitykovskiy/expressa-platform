@@ -214,7 +214,6 @@ export const useAvailabilityStore = defineStore("availability", () => {
     }
 
     // Ответ записи подтверждает одну строку; вся иерархия требует нового чтения.
-    notice.show("success", AVAILABILITY_MESSAGES.saved, "availability");
     pendingChange.value = { target, phase: "refreshing" };
     await load();
 

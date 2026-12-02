@@ -5,8 +5,8 @@
       v-else-if="step === 'denied'"
       class="auth-page__denied"
       heading="h1"
-      title="Нет доступа"
-      description="Попросите администратора проверить доступ для этого номера."
+      title="Нет доступа к Expressa Admin"
+      description="Обратитесь к администратору, чтобы он настроил доступ для этого номера."
       action-label="Изменить номер"
       access-denied
       @action="changeNumber"

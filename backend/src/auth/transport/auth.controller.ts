@@ -118,7 +118,11 @@ export class AuthController {
   @ApiOperation({ summary: "Подтвердить одноразовый код" })
   @ApiResponse({ status: 200, type: AccessTokenDto })
   @ApiResponse({ status: HttpStatus.BAD_REQUEST, type: ApiHttpErrorDto })
-  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, type: ApiHttpErrorDto })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    type: ApiHttpErrorDto,
+    description: "Invalid or expired OTP, or staff access denied.",
+  })
   @ApiResponse({
     status: HttpStatus.SERVICE_UNAVAILABLE,
     type: ApiHttpErrorDto,
@@ -399,6 +403,13 @@ function validationError(): never {
 }
 
 function throwSafeAuthError(error: unknown): never {
+  if (error instanceof AccessDeniedError) {
+    throw new HttpException(
+      authErrorResponses.accessDenied,
+      HttpStatus.UNAUTHORIZED,
+    );
+  }
+
   if (error instanceof InvalidPhoneError) {
     throw new HttpException(
       authErrorResponses.validation,

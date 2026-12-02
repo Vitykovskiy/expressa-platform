@@ -19,6 +19,8 @@ import type { LogoutProofSupplier } from "../session/session.types";
 export const useNotificationsStore = defineStore("notifications", () => {
   const notice = useOperationNoticeStore();
   const open = shallowRef(false);
+  const firstEntryPrompt = shallowRef(false);
+  const promptedIdentities = new Set<string>();
   const busy = shallowRef(false);
   const permissionGranted = shallowRef(false);
   const inspection = shallowRef<PushInspection | null>(null);
@@ -37,6 +39,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
     preparedPush = null;
     subscriptionProof = null;
     open.value = false;
+    firstEntryPrompt.value = false;
     busy.value = false;
     permissionGranted.value = false;
     inspection.value = null;
@@ -64,6 +67,49 @@ export const useNotificationsStore = defineStore("notifications", () => {
 
   function close() {
     open.value = false;
+  }
+
+  async function offerOnFirstEntry() {
+    const owner = activeContext;
+
+    if (owner === null || !nativePushSupported()) {
+      return;
+    }
+
+    const promptedKey = `expressa:order-notifications-offered:${owner.identityId}`;
+
+    if (promptedIdentities.has(owner.identityId) || wasPrompted(promptedKey)) {
+      return;
+    }
+
+    if (globalThis.Notification.permission === "granted") {
+      await refresh(false);
+
+      if (
+        activeContext !== owner ||
+        inspection.value === null ||
+        enabled.value
+      ) {
+        return;
+      }
+    }
+
+    if (open.value) {
+      return;
+    }
+
+    promptedIdentities.add(owner.identityId);
+    markPrompted(promptedKey);
+    firstEntryPrompt.value = true;
+  }
+
+  function dismissFirstEntryPrompt() {
+    firstEntryPrompt.value = false;
+  }
+
+  function enableFromFirstEntry() {
+    dismissFirstEntryPrompt();
+    void setEnabled(true);
   }
 
   async function prepare(requestContext: PushContext) {
@@ -147,12 +193,12 @@ export const useNotificationsStore = defineStore("notifications", () => {
     return outcome.value;
   }
 
-  async function refresh() {
+  async function refresh(interactive = true) {
     const requestContext = activeContext;
 
     if (
       requestContext === null ||
-      !open.value ||
+      (interactive && !open.value) ||
       busy.value ||
       !nativePushSupported()
     ) {
@@ -174,9 +220,13 @@ export const useNotificationsStore = defineStore("notifications", () => {
         }
       }
 
-      reportInspectionFailure(requestContext);
+      if (interactive) {
+        reportInspectionFailure(requestContext);
+      }
     } catch {
-      reportInspectionFailure(requestContext);
+      if (interactive) {
+        reportInspectionFailure(requestContext);
+      }
     } finally {
       if (activeContext === requestContext) {
         busy.value = false;
@@ -405,7 +455,10 @@ export const useNotificationsStore = defineStore("notifications", () => {
   }
 
   return {
-    open: readonly(open),
+    firstEntryPrompt: readonly(firstEntryPrompt),
+    offerOnFirstEntry,
+    dismissFirstEntryPrompt,
+    enableFromFirstEntry,
     busy: readonly(busy),
     enabled,
     sessionExpired: readonly(sessionExpired),
@@ -426,4 +479,21 @@ function sameProof(left: PushProof, right: PushProof | null) {
     left.keys.p256dh === right.keys.p256dh &&
     left.keys.auth === right.keys.auth
   );
+}
+
+function wasPrompted(key: string) {
+  try {
+    return globalThis.localStorage.getItem(key) === "1";
+  } catch {
+    // При недоступном storage действует память текущей страницы.
+    return false;
+  }
+}
+
+function markPrompted(key: string) {
+  try {
+    globalThis.localStorage.setItem(key, "1");
+  } catch {
+    // При недоступном storage действует память текущей страницы.
+  }
 }

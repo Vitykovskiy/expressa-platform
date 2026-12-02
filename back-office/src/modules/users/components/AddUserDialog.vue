@@ -25,7 +25,6 @@
         <OperationsInput
           :model-value="props.draft.name"
           label="Имя"
-          placeholder="Например: Иван Петров"
           autocomplete="name"
           autofocus
           required
@@ -68,9 +67,6 @@
           :disabled="submitting"
           @update:model-value="selectRole"
         />
-        <p class="add-user-dialog__help">
-          Администраторы имеют полный доступ ко всем функциям
-        </p>
       </div>
       <footer class="add-user-dialog__actions">
         <OperationsButton
@@ -221,12 +217,6 @@ function submit() {
   flex-direction: column;
   gap: 16px;
   padding-bottom: 24px;
-}
-.add-user-dialog__help {
-  margin: 0;
-  color: var(--color-foreground-muted);
-  font-size: 12px;
-  line-height: 16px;
 }
 .add-user-dialog__error {
   margin: 0;

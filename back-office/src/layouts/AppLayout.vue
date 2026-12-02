@@ -4,16 +4,14 @@
       :administrator="administrator"
       :section="section"
       :navigation="navigation"
-      @logout="emit('logout')"
     >
       <template #actions
         ><button
-          v-if="!administrator"
           class="quiet-action"
           type="button"
-          @click="emit('showNotifications')"
+          @click="emit('showAccount')"
         >
-          Уведомления
+          Аккаунт
         </button></template
       >
       <template #selection
@@ -51,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide } from "vue";
+import { provide } from "vue";
 import { OPERATIONS_PAGE_ACCOUNT_ACTIONS } from "../shared/ui/operations/OperationsPageHeader.constants";
 import AppNavigation from "./AppNavigation.vue";
 import type {
@@ -60,19 +58,14 @@ import type {
   AppLayoutSlots,
 } from "./AppLayout.types";
 
-const props = defineProps<AppLayoutProps>();
+defineProps<AppLayoutProps>();
 const emit = defineEmits<AppLayoutEmits>();
 
 defineSlots<AppLayoutSlots>();
 
-const account = computed(() => ({
-  logout: () => emit("logout"),
-  showNotifications: props.administrator
-    ? null
-    : () => emit("showNotifications"),
-}));
-
-provide(OPERATIONS_PAGE_ACCOUNT_ACTIONS, account);
+provide(OPERATIONS_PAGE_ACCOUNT_ACTIONS, {
+  showAccount: () => emit("showAccount"),
+});
 </script>
 
 <style scoped>

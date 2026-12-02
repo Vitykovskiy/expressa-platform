@@ -36,7 +36,6 @@
       <OperationsToggle
         v-if="!isEditing"
         label="Группа опций"
-        description="Опции, которые можно выбрать для товара"
         :model-value="props.draft.isOptionGroup"
         :disabled="kindDisabled"
         @update:model-value="emitDraftField('isOptionGroup', $event)"
@@ -44,7 +43,6 @@
       <OperationsToggle
         v-if="props.draft.isOptionGroup"
         label="Единственное значение"
-        description="Можно выбрать только одно значение группы"
         :divider="false"
         :model-value="props.draft.singleSelection"
         :disabled="props.pending"

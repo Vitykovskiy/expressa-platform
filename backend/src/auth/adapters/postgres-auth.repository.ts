@@ -289,12 +289,15 @@ export class PostgresAuthRepository implements AuthRepository {
         const sessionContext =
           context ?? (await readDefaultAccountContext(client, phoneE164));
 
-        await client.query(
-          `INSERT INTO users (phone_e164, account_context)
-         VALUES ($1, $2)
-         ON CONFLICT (phone_e164, account_context) DO NOTHING`,
-          [phoneE164, sessionContext],
-        );
+        if (sessionContext === "customer") {
+          await client.query(
+            `INSERT INTO users (phone_e164, account_context)
+           VALUES ($1, $2)
+           ON CONFLICT (phone_e164, account_context) DO NOTHING`,
+            [phoneE164, sessionContext],
+          );
+        }
+
         const userResult = await client.query<DatabaseRow>(
           `SELECT users.id, users.phone_e164, users.blocked_at
          FROM users
@@ -305,11 +308,17 @@ export class PostgresAuthRepository implements AuthRepository {
         const userRow = userResult.rows[0];
 
         if (userRow === undefined) {
+          if (sessionContext === "staff") {
+            return { status: "access_denied" };
+          }
+
           throw new Error("Missing OTP account.");
         }
 
         if (readNullableDate(userRow, "blocked_at") !== null) {
-          return { status: "unavailable", challenge: null };
+          return sessionContext === "staff"
+            ? { status: "access_denied" }
+            : { status: "unavailable", challenge: null };
         }
 
         const memberships = await client.query<DatabaseRow>(
@@ -327,6 +336,14 @@ export class PostgresAuthRepository implements AuthRepository {
           ...membership,
           context: sessionContext,
         });
+
+        if (
+          sessionContext === "staff" &&
+          user.employee?.accessEnabled !== true
+        ) {
+          return { status: "access_denied" };
+        }
+
         const sessionResult = await client.query<DatabaseRow>(
           `INSERT INTO sessions (id, user_id, refresh_token_hash, expires_at, context)
          VALUES ($1, $2, $3, $4, $5)

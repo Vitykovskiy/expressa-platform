@@ -6,11 +6,69 @@
     :notification-order="notificationOrder"
     :notification-message="notificationMessage"
     :navigation-busy="navigationBusy"
-    @logout="emit('logout')"
-    @show-notifications="notifications.show"
+    @show-account="showAccount"
     @open-notification="emit('openNotification')"
   >
-    <NotificationsDialog v-if="!administrator" />
+    <OperationsModal
+      :open="accountDialog !== null"
+      :title="
+        accountDialog === 'logout' ? 'Выйти из аккаунта?' : 'Настройки аккаунта'
+      "
+      :layout="accountDialog === 'logout' ? 'confirmation' : 'form'"
+      bottom-sheet
+      @close="closeAccount"
+    >
+      <OrderNotificationsToggle
+        v-if="accountDialog === 'settings' && !administrator"
+      />
+      <template #actions>
+        <template v-if="accountDialog === 'logout'">
+          <OperationsButton
+            label="Отмена"
+            kind="ghost"
+            compact
+            @click="showAccount"
+          />
+          <OperationsButton
+            label="Выйти"
+            kind="destructive"
+            compact
+            @click="confirmLogout"
+          />
+        </template>
+        <template v-else>
+          <OperationsButton
+            label="Выйти"
+            kind="ghost"
+            compact
+            @click="requestLogout"
+          />
+          <OperationsButton label="Готово" compact @click="closeAccount" />
+        </template>
+      </template>
+    </OperationsModal>
+    <OperationsModal
+      v-if="!administrator"
+      :open="notifications.firstEntryPrompt"
+      title="Включить уведомления о заказах?"
+      layout="confirmation"
+      bottom-sheet
+      @close="notifications.dismissFirstEntryPrompt"
+    >
+      <template #actions>
+        <OperationsButton
+          label="Позже"
+          kind="ghost"
+          compact
+          @click="notifications.dismissFirstEntryPrompt"
+        />
+        <OperationsButton
+          label="Включить"
+          compact
+          @click="notifications.enableFromFirstEntry"
+        />
+      </template>
+    </OperationsModal>
     <div ref="content" class="staff-content" tabindex="-1">
       <RouterView v-slot="{ Component }">
         <KeepAlive include="CatalogPage" :max="1">
@@ -38,12 +96,22 @@
 
 <script setup lang="ts">
 import { RouterView, useRoute, useRouter } from "vue-router";
-import NotificationsDialog from "../modules/notifications/components/NotificationsDialog.vue";
+import OrderNotificationsToggle from "../modules/notifications/components/OrderNotificationsToggle.vue";
 import { useNotificationsStore } from "../modules/notifications/notifications.store";
-import { computed, nextTick, onScopeDispose, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onScopeDispose,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import AppLayout from "../layouts/AppLayout.vue";
 import OperationsScreenState from "../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../shared/ui/operations/OperationsPageHeader.vue";
+import OperationsButton from "../shared/ui/operations/OperationsButton.vue";
+import OperationsModal from "../shared/ui/operations/OperationsModal.vue";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import { useCatalogStore } from "../modules/catalog/catalog.store";
 import { useSettingsStore } from "../modules/settings/settings.store";
@@ -59,6 +127,7 @@ const catalog = useCatalogStore();
 const settings = useSettingsStore();
 const notifications = useNotificationsStore();
 const content = useTemplateRef<globalThis.HTMLDivElement>("content");
+const accountDialog = shallowRef<"settings" | "logout" | null>(null);
 
 const administrator = computed(
   () => props.session.identity.employee.role === "administrator",
@@ -135,6 +204,29 @@ const pageEvents = computed(() =>
       },
 );
 
+function showAccount() {
+  accountDialog.value = "settings";
+
+  if (!administrator.value) {
+    notifications.show();
+  }
+}
+
+function closeAccount() {
+  accountDialog.value = null;
+  notifications.close();
+}
+
+function requestLogout() {
+  notifications.close();
+  accountDialog.value = "logout";
+}
+
+function confirmLogout() {
+  closeAccount();
+  emit("logout");
+}
+
 async function activateSection() {
   const selected = section.value;
 
@@ -177,6 +269,11 @@ async function focusSectionAfterRender(selected: typeof route.name) {
 }
 
 watch([section, () => props.session], activateSection, { immediate: true });
+onMounted(() => {
+  if (!administrator.value) {
+    void notifications.offerOnFirstEntry();
+  }
+});
 onScopeDispose(() => settings.deactivate());
 </script>
 

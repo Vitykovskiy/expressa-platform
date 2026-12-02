@@ -94,7 +94,7 @@ CREATE UNIQUE INDEX products_active_category_sort_order_unique ON products (cate
 CREATE TABLE product_price_choices (
   id uuid PRIMARY KEY,
   product_id uuid NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
-  portion_label text NOT NULL CHECK (btrim(portion_label) <> ''),
+  portion_label text NOT NULL CHECK (portion_label IN ('S', 'M', 'L')),
   price integer NOT NULL CHECK (price >= 0),
   sort_order integer NOT NULL CHECK (sort_order >= 0),
   is_available boolean NOT NULL DEFAULT true,

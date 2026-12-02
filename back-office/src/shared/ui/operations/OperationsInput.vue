@@ -33,7 +33,10 @@
         :placeholder="props.placeholder"
         :step="props.step"
         :inputmode="props.inputmode"
-        @input="emitNativeValue"
+        @input="
+          isPhoneField ? emitPhoneChange($event) : emitNativeValue($event)
+        "
+        @beforeinput="isPhoneField && handlePhoneDeletion($event)"
       />
     </span>
   </label>
@@ -41,6 +44,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { usePhoneField } from "../phone/usePhoneField";
 import { INPUT_DEFAULTS, SEARCH_ICON } from "./OperationsInput.constants";
 import type {
   OperationsInputEmits,
@@ -51,7 +55,11 @@ defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(defineProps<OperationsInputProps>(), INPUT_DEFAULTS);
 const emit = defineEmits<OperationsInputEmits>();
+const { emitPhoneChange, handlePhoneDeletion } = usePhoneField((phone) =>
+  emit("update:modelValue", phone),
+);
 
+const isPhoneField = computed(() => props.type === "tel");
 const isSearchField = computed(() => props.type === "search");
 const isSelectField = computed(() => props.type === "select");
 

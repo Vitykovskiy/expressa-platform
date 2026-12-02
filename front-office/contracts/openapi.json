@@ -106,7 +106,7 @@
             }
           },
           "401": {
-            "description": "",
+            "description": "Invalid or expired OTP, or staff access denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6037,7 +6037,12 @@
             "format": "uuid"
           },
           "portionLabel": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "S",
+              "M",
+              "L"
+            ]
           },
           "price": {
             "type": "integer",
@@ -7000,7 +7005,11 @@
           },
           "portionLabel": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "S",
+              "M",
+              "L"
+            ]
           },
           "price": {
             "type": "integer",

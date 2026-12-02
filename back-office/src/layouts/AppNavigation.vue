@@ -16,7 +16,7 @@
       >
         <a
           class="desktop-link"
-          :class="item.desktopClasses"
+          :class="item.classes"
           :href="href"
           :aria-current="item.ariaCurrent"
           @click="navigate"
@@ -28,9 +28,6 @@
       <div class="navigation-actions">
         <slot name="selection" /><slot name="actions" />
       </div>
-      <button class="logout" type="button" @click="emit('logout')">
-        <img :src="logoutIcon" alt="" /><span>Выйти</span>
-      </button>
     </nav>
     <nav class="mobile-navigation" aria-label="Разделы сотрудника">
       <RouterLink
@@ -42,7 +39,7 @@
       >
         <a
           class="mobile-link"
-          :class="item.mobileClasses"
+          :class="item.classes"
           :href="href"
           :aria-current="item.ariaCurrent"
           @click="navigate"
@@ -60,13 +57,10 @@ import { computed } from "vue";
 import { RouterLink } from "vue-router";
 import type {
   AppNavigationProps,
-  AppNavigationEmits,
   AppNavigationSlots,
 } from "./AppNavigation.types";
-import logoutIcon from "./assets/logout.svg";
 
 const props = defineProps<AppNavigationProps>();
-const emit = defineEmits<AppNavigationEmits>();
 
 defineSlots<AppNavigationSlots>();
 
@@ -79,8 +73,7 @@ const items = computed(() => {
       label: item.label,
       href: item.to,
       ariaCurrent: selected ? ("page" as const) : undefined,
-      desktopClasses: { selected },
-      mobileClasses: { selected, "users-link": item.section === "users" },
+      classes: { selected },
       desktopIcon: selected ? item.activeIcon : item.icon,
       mobileIcon: selected ? item.activeMobileIcon : item.mobileIcon,
     };
@@ -143,19 +136,6 @@ const items = computed(() => {
 .navigation-actions {
   margin-top: auto;
 }
-.logout {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
-  border: 0;
-  background: transparent;
-  color: var(--color-foreground-muted);
-  font-size: 13px;
-  line-height: 19.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
 .mobile-navigation {
   display: none;
 }
@@ -206,15 +186,12 @@ const items = computed(() => {
     content: "";
   }
   .administrator .mobile-label {
+    width: 100%;
     height: 24px;
     font-size: 10px;
     line-height: 12px;
     text-align: center;
     overflow-wrap: anywhere;
-  }
-  .administrator .users-link .mobile-label {
-    height: auto;
-    font-size: 9px;
   }
 }
 @media (max-width: 359px) {

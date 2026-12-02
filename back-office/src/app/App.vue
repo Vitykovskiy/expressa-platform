@@ -17,27 +17,35 @@
         :session-pending="restoring || session.state.kind === 'pending'"
       />
     </KeepAlive>
-    <Teleport to="body">
-      <div v-if="notice.current" :key="notice.current.id" class="app-toast">
-        <SourceToast
-          :type="notice.current.type"
-          :message="notice.current.message"
-          @dismiss="notice.clear"
-        >
-          <template v-if="noticeReturn" #action>
-            <RouterLink class="app-toast__return" :to="noticeReturn.href">
-              {{ noticeReturn.label }}
-            </RouterLink>
-          </template>
-        </SourceToast>
-      </div>
-    </Teleport>
+    <VSnackbar
+      class="app-toast"
+      location="top"
+      variant="text"
+      :model-value="notice.current !== null"
+      :timeout="-1"
+      :z-index="2500"
+      @update:model-value="updateNoticeVisibility"
+    >
+      <SourceToast
+        v-if="displayedNotice"
+        :type="displayedNotice.type"
+        :message="displayedNotice.message"
+        @dismiss="notice.clear()"
+      >
+        <template v-if="noticeReturn" #action>
+          <RouterLink class="app-toast__return" :to="noticeReturn.href">
+            {{ noticeReturn.label }}
+          </RouterLink>
+        </template>
+      </SourceToast>
+    </VSnackbar>
   </VApp>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, shallowRef, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { VSnackbar } from "vuetify/components/VSnackbar";
 import {
   currentIntentWorker,
   parseNativeOrderIntent,
@@ -46,6 +54,7 @@ import {
 } from "../modules/notifications/native-intent";
 import type { NativeOrderIntent } from "../modules/notifications/native-intent.types";
 import type { NativeIntentBinding } from "./App.types";
+import type { OperationNotice } from "../shared/ui/SourceToast/SourceToast.types";
 import type { LogoutProofSupplier } from "../modules/session/session.types";
 import { useSessionStore } from "../modules/session/session.store";
 import { STAFF_SESSION_EXPIRED_MESSAGE } from "../shared/ui/SourceToast/SourceToast.constants";
@@ -134,6 +143,17 @@ const noticeReturn = computed(() => {
 
   return { href, label };
 });
+
+// Сохраняет текст на время анимации закрытия.
+const displayedNotice = computed<OperationNotice | undefined>(
+  (previous) => notice.current ?? previous,
+);
+
+function updateNoticeVisibility(visible: boolean) {
+  if (!visible) {
+    notice.clear();
+  }
+}
 
 async function bindNativeIntent() {
   const epoch = ++bindingEpoch;
@@ -329,9 +349,7 @@ async function logout() {
     return;
   }
 
-  if (ended && session.state.kind === "anonymous") {
-    notice.show("success", APP_MESSAGES.loggedOut, "auth");
-  } else if (!ended && session.state.kind === "uncertain") {
+  if (!ended && session.state.kind === "uncertain") {
     notice.show("error", APP_MESSAGES.logoutUnconfirmed, "auth");
   }
 }
@@ -397,15 +415,6 @@ watch(
   },
   { flush: "sync" },
 );
-watch(
-  noticeReturn,
-  (destination) => {
-    if (destination !== null) {
-      notice.keepVisible();
-    }
-  },
-  { flush: "sync" },
-);
 const removeNavigationError = router.onError(() =>
   notice.show("error", APP_MESSAGES.navigationFailure, "navigation"),
 );
@@ -461,14 +470,15 @@ onScopeDispose(() => {
 </script>
 
 <style scoped>
-.app-toast {
-  position: fixed;
-  z-index: 2500;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  pointer-events: none;
+:global(.app-toast.v-snackbar) {
+  margin-block-start: 24px;
+}
+:global(.app-toast .v-snackbar__wrapper) {
+  min-width: 0;
+  overflow: visible;
+}
+:global(.app-toast .v-snackbar__content) {
+  padding: 0;
 }
 .app-toast__return {
   display: inline-flex;
@@ -484,8 +494,8 @@ onScopeDispose(() => {
   outline-offset: 3px;
 }
 @media (max-width: 767px) {
-  .app-toast {
-    top: 16px;
+  :global(.app-toast.v-snackbar) {
+    margin-block-start: 16px;
   }
 }
 </style>

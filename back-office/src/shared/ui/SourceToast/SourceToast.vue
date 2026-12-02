@@ -1,19 +1,21 @@
 <template>
   <div class="source-toast" :class="`source-toast--${props.type}`">
-    <div class="source-toast__status" role="status" aria-live="polite">
+    <div class="source-toast__status">
       <div class="source-toast__icon-box">
         <span class="source-toast__icon" aria-hidden="true" />
       </div>
       <p class="source-toast__message">{{ props.message }}</p>
-    </div>
-    <div v-if="$slots.action" class="source-toast__actions">
-      <slot name="action" />
+
       <OperationsButton
         label="Закрыть"
         kind="ghost"
+        class="source-toast__close"
         compact
         @click="emit('dismiss')"
       />
+    </div>
+    <div v-if="$slots.action" class="source-toast__actions">
+      <slot name="action" />
     </div>
   </div>
 </template>
@@ -68,6 +70,9 @@ const icon = computed(() => `url("${TOAST_ICONS[props.type]}")`);
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.source-toast__close {
+  flex-shrink: 0;
 }
 .source-toast__actions {
   display: flex;

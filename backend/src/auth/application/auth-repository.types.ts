@@ -34,6 +34,7 @@ export type OtpAuthentication =
   | { status: "authenticated"; user: AuthUser; session: AuthSession }
   | { status: "invalid"; challenge: StoredOtpChallenge }
   | { status: "unavailable"; challenge: StoredOtpChallenge | null }
+  | { status: "access_denied" }
   | { status: "session_conflict" };
 
 export type SessionWithUser = {

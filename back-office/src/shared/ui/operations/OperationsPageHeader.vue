@@ -7,21 +7,13 @@
       v-if="account || $slots.actions"
       class="operations-page-header__actions"
     >
-      <template v-if="account">
-        <OperationsButton
-          v-if="account.showNotifications"
-          class="operations-page-header__account"
-          label="Уведомления"
-          kind="ghost"
-          @click="account.showNotifications?.()"
-        />
-        <OperationsButton
-          class="operations-page-header__account"
-          label="Выйти"
-          kind="ghost"
-          @click="account.logout"
-        />
-      </template>
+      <OperationsButton
+        v-if="account"
+        class="operations-page-header__account"
+        label="Аккаунт"
+        kind="ghost"
+        @click="account.showAccount"
+      />
       <slot name="actions" />
     </div>
   </header>

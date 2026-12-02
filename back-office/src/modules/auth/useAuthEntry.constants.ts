@@ -2,8 +2,6 @@ export const OTP_PATTERN = /^\d{6}$/;
 export const COOLDOWN_SECOND_MS = 1000;
 
 export const AUTH_MESSAGES = {
-  codeSent: "Код отправлен.",
-  signedIn: "Вы вошли в приложение.",
   sendUnavailable: "Не удалось отправить код. Попробуйте ещё раз.",
   sendUncertain: "Ответ не получен. Попробуйте запросить код ещё раз.",
   cooldown: "Код пока нельзя запросить повторно. Попробуйте немного позже.",

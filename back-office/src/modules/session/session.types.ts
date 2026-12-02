@@ -57,7 +57,7 @@ export type SessionOutcome =
 
 export type TokenOutcome =
   | { readonly kind: "token"; readonly token: AccessTokenDto }
-  | Exclude<SessionOutcome, { readonly kind: "staff" | "denied" }>;
+  | Exclude<SessionOutcome, { readonly kind: "staff" }>;
 
 export type IdentityOutcome =
   | { readonly kind: "identity"; readonly identity: SessionIdentity }

@@ -1,4 +1,7 @@
-import { maximumProductSortOrder } from "./product-admin.policy.constants";
+import {
+  maximumProductSortOrder,
+  productSizeLabels,
+} from "./product-admin.policy.constants";
 import type {
   ProductAdminErrorCode,
   V3ProductDetails,
@@ -57,12 +60,15 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
   const orders = new Set<number>();
 
   value.priceChoices.forEach((choice, index) => {
-    const label = normalizeLabel(choice.portionLabel);
+    const label = choice.portionLabel;
 
-    if (label === "" || labels.has(label.toLocaleLowerCase("ru-RU"))) {
+    if (
+      !productSizeLabels.some((size) => size === label) ||
+      labels.has(label)
+    ) {
       invalidV3(
         `priceChoices.${index}.portionLabel`,
-        "Must be distinct and non-empty",
+        "Must be a distinct size: S, M or L",
       );
     }
 
@@ -77,7 +83,7 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
       );
     }
 
-    labels.add(label.toLocaleLowerCase("ru-RU"));
+    labels.add(label);
     orders.add(choice.sortOrder);
   });
 }

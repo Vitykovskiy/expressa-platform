@@ -20,10 +20,6 @@ export interface AppNavigationItem extends AppNavigationIcon {
   readonly to: RouteLocationRaw;
 }
 
-export interface AppNavigationEmits {
-  logout: [];
-}
-
 export interface AppNavigationSlots {
   selection?(): unknown;
   actions?(): unknown;

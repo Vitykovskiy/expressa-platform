@@ -11,8 +11,7 @@ export interface AppLayoutProps {
 }
 
 export interface AppLayoutEmits {
-  logout: [];
-  showNotifications: [];
+  showAccount: [];
   openNotification: [];
 }
 

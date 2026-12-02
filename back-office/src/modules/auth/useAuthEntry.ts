@@ -9,7 +9,7 @@ import {
   OTP_PATTERN,
 } from "./useAuthEntry.constants";
 import type { AuthStep } from "./useAuthEntry.types";
-import { displayPhone, normalizePhone } from "./phone";
+import { displayPhone, normalizePhone } from "../../shared/ui/phone/phone";
 
 export function useAuthEntry() {
   const session = useSessionStore();
@@ -121,7 +121,6 @@ export function useAuthEntry() {
         confirmationBlocked.value = false;
         step.value = "otp";
         imposeCooldown(outcome.retryAfterSeconds);
-        notice.show("success", AUTH_MESSAGES.codeSent, "auth");
 
         return;
       case "rate-limited":
@@ -178,7 +177,6 @@ export function useAuthEntry() {
     switch (outcome.kind) {
       case "staff":
         confirmationBlocked.value = true;
-        notice.show("success", AUTH_MESSAGES.signedIn, "auth");
 
         return;
       case "denied":
