@@ -75,7 +75,7 @@ sources:
 | Доступность        | `modules/availability/availability.store.ts`   | Подтверждённые группы, фильтр, scroll, одна команда, stale после revision каталога.                                                                   |
 | Пользователи       | `modules/users/users.store.ts`                 | Чтение сотрудников и клиентов, фильтры, черновик, добавление и изменение роли и рабочего доступа сотрудников.                                         |
 | Настройки          | `modules/settings/settings.store.ts`           | Подтверждённые часы и вместимость, черновик, проверка и сохранение. Подтверждённый PUT задаёт новую основу формы.                                     |
-| Уведомления        | `modules/notifications/notifications.store.ts` | Только Barista: предложение при первом входе, состояние подписки и proof при выходе. `OrderNotificationsToggle` отображает переключатель.             |
+| Уведомления        | `modules/notifications/notifications.store.ts` | Для обеих рабочих ролей: предложение при первом входе, состояние подписки и proof при выходе. `OrderNotificationsToggle` отображает переключатель.             |
 | HTTP               | `shared/api/request.ts`                        | Fetch с credentials и явным bearer, metadata ответа; нет автоматического refresh, мутации или навигации. Предметные API разбирают DTO и исход.        |
 | Общие примитивы    | `shared/ui/operations`, `SourceToast`          | Состояние экрана и скелетон, нативные поля и формы, заголовок диалога. Бизнес-состояние остаётся у раздела.                                           |
 

@@ -452,10 +452,6 @@ function captureLogoutProofSupplier(): LogoutProofSupplier | undefined {
     return undefined;
   }
 
-  if (current.session.identity.employee.role !== "barista") {
-    return undefined;
-  }
-
   return domains.notifications.logoutProofSupplier({
     identityId: current.session.identity.id,
     accessToken: current.session.accessToken,

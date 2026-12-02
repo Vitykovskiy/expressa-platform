@@ -3962,7 +3962,7 @@
     },
     "/api/v2/push/subscriptions/inspect": {
       "post": {
-        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Проверка точных endpoint и ключей не раскрывает владельца чужой привязки.",
+        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Проверка точных endpoint и ключей не раскрывает владельца чужой привязки.",
         "operationId": "PushSubscriptionsController_inspect",
         "parameters": [],
         "requestBody": {
@@ -4030,7 +4030,7 @@
     },
     "/api/v2/push/subscriptions/association": {
       "put": {
-        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Barista не переносит чужую привязку; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, актуальное employee-участие, блокировка и действующая сессия проверяются атомарно с решением и записью; блокировка или отзыв, завершённые первыми, запрещают повторное создание связи.",
+        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Сотрудник управляет только своей привязкой; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, актуальное employee-участие, блокировка и действующая сессия проверяются атомарно с решением и записью; блокировка или отзыв, завершённые первыми, запрещают повторное создание связи.",
         "operationId": "PushSubscriptionsController_associate",
         "parameters": [],
         "requestBody": {
@@ -4106,7 +4106,7 @@
         ]
       },
       "delete": {
-        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Удаляется только собственная привязка с точными endpoint, ключами и expectedVersion; отсутствие привязки возвращает 204.",
+        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Удаляется только собственная привязка с точными endpoint, ключами и expectedVersion; отсутствие привязки возвращает 204.",
         "operationId": "PushSubscriptionsController_deleteAssociation",
         "parameters": [],
         "requestBody": {

@@ -1,3 +1,4 @@
+import { hasCustomerOrStaffAccess } from "../../auth/domain/staff-access";
 import type { AuthContext } from "../../auth/domain/auth.types";
 import type {
   PushAssociationActor,
@@ -33,7 +34,7 @@ export class ManagePushSubscriptionUseCase {
       userId,
       subscription.endpoint,
       actor,
-      async (repository) => {
+      async (repository, context) => {
         if (!isValidPushSubscriptionProof(subscription)) {
           return { association: "none", version: null };
         }
@@ -49,7 +50,7 @@ export class ManagePushSubscriptionUseCase {
 
         return {
           association:
-            stored.userId === userId && stored.context === actor?.context
+            stored.userId === userId && stored.context === context
               ? "current"
               : "other",
           version: stored.associationVersion,
@@ -65,59 +66,18 @@ export class ManagePushSubscriptionUseCase {
     expectedVersion: string | null,
     actor?: PushAssociationActor,
   ): Promise<{ association: "current"; version: string }> {
-    if (actor?.context !== "customer") {
-      throw actor === undefined
-        ? new PushAssociationUnauthorizedError()
-        : new PushAssociationAccessDeniedError();
-    }
-
     return this.withAuthorization(
       userId,
       subscription.endpoint,
       actor,
-      (repository) =>
+      (repository, context) =>
         this.associateSubscription(
           repository,
           userId,
           subscription,
           action,
           expectedVersion,
-          actor.context,
-          true,
-        ),
-    );
-  }
-
-  async associateForBarista(
-    userId: string,
-    subscription: PushSubscriptionCommand,
-    action: "enable" | "transfer",
-    expectedVersion: string | null,
-    actor?: PushAssociationActor,
-  ): Promise<{ association: "current"; version: string }> {
-    if (
-      actor?.context !== "staff" ||
-      actor.employee?.role !== "barista" ||
-      !actor.employee.accessEnabled
-    ) {
-      throw actor === undefined
-        ? new PushAssociationUnauthorizedError()
-        : new PushAssociationAccessDeniedError();
-    }
-
-    return this.withAuthorization(
-      userId,
-      subscription.endpoint,
-      actor,
-      (repository) =>
-        this.associateSubscription(
-          repository,
-          userId,
-          subscription,
-          action,
-          expectedVersion,
-          actor.context,
-          false,
+          context,
         ),
     );
   }
@@ -129,7 +89,6 @@ export class ManagePushSubscriptionUseCase {
     action: "enable" | "transfer",
     expectedVersion: string | null,
     context: AuthContext,
-    allowForeignTransfer: boolean,
   ): Promise<{ association: "current"; version: string }> {
     if (!isValidPushSubscriptionProof(subscription)) {
       throw new PushAssociationConflictError();
@@ -184,7 +143,7 @@ export class ManagePushSubscriptionUseCase {
       return { association: "current", version: stored.associationVersion };
     }
 
-    if (!allowForeignTransfer || stored.context !== "customer") {
+    if (context !== "customer") {
       throw new PushAssociationConflictError();
     }
 
@@ -211,7 +170,7 @@ export class ManagePushSubscriptionUseCase {
       userId,
       subscription.endpoint,
       actor,
-      async (repository) => {
+      async (repository, context) => {
         if (!isValidPushSubscriptionProof(subscription)) {
           throw new PushAssociationConflictError();
         }
@@ -224,7 +183,7 @@ export class ManagePushSubscriptionUseCase {
 
         if (
           stored.userId !== userId ||
-          stored.context !== actor?.context ||
+          stored.context !== context ||
           stored.associationVersion !== expectedVersion ||
           !hasPushSubscriptionProof(stored, subscription)
         ) {
@@ -242,29 +201,38 @@ export class ManagePushSubscriptionUseCase {
     userId: string,
     endpoint: string,
     actor: PushAssociationActor | undefined,
-    operation: (repository: PushAssociationTransaction) => Promise<Result>,
+    operation: (
+      repository: PushAssociationTransaction,
+      context: AuthContext,
+    ) => Promise<Result>,
   ): Promise<Result> {
-    if (
-      actor === undefined ||
-      actor.userId !== userId ||
-      actor.sessionId.trim() === ""
-    ) {
-      throw new PushAssociationUnauthorizedError();
-    }
-
-    if (
-      actor.context !== "customer" &&
-      (actor.context !== "staff" ||
-        actor.employee?.role !== "barista" ||
-        !actor.employee.accessEnabled)
-    ) {
-      throw new PushAssociationAccessDeniedError();
-    }
+    const authorized = requirePushAssociationActor(actor, userId);
 
     if (this.repository.run === undefined) {
       throw new Error("Push association transaction is unavailable");
     }
 
-    return this.repository.run(actor, endpoint, operation);
+    return this.repository.run(authorized, endpoint, (repository) =>
+      operation(repository, authorized.context),
+    );
   }
+}
+
+export function requirePushAssociationActor(
+  actor: PushAssociationActor | undefined,
+  userId: string,
+): PushAssociationActor {
+  if (
+    actor === undefined ||
+    actor.userId !== userId ||
+    actor.sessionId.trim() === ""
+  ) {
+    throw new PushAssociationUnauthorizedError();
+  }
+
+  if (!hasCustomerOrStaffAccess(actor)) {
+    throw new PushAssociationAccessDeniedError();
+  }
+
+  return actor;
 }

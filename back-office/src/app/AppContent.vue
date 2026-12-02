@@ -37,9 +37,7 @@
           </button>
         </div>
       </template>
-      <OrderNotificationsToggle
-        v-if="accountDialog === 'settings' && !administrator"
-      />
+      <OrderNotificationsToggle v-if="accountDialog === 'settings'" />
       <template #actions>
         <template v-if="accountDialog === 'logout'">
           <OperationsButton
@@ -65,7 +63,6 @@
       </template>
     </OperationsModal>
     <OperationsModal
-      v-if="!administrator"
       :open="notifications.firstEntryPrompt"
       title="Включить уведомления о заказах?"
       layout="confirmation"
@@ -239,9 +236,7 @@ function showAccount(event: MouseEvent) {
 
   accountDialog.value = "settings";
 
-  if (!administrator.value) {
-    notifications.show();
-  }
+  notifications.show();
 }
 
 function closeAccount() {
@@ -280,9 +275,7 @@ function activateSectionOwners() {
     void catalog.activate(context.value);
   }
 
-  if (!administrator.value) {
-    notifications.activate(context.value);
-  }
+  notifications.activate(context.value);
 
   if (showSettings.value) {
     void settings.activate(context.value);
@@ -306,9 +299,7 @@ async function focusSectionAfterRender(selected: typeof route.name) {
 
 watch([section, () => props.session], activateSection, { immediate: true });
 onMounted(() => {
-  if (!administrator.value) {
-    void notifications.offerOnFirstEntry();
-  }
+  void notifications.offerOnFirstEntry();
 });
 onScopeDispose(() => settings.deactivate());
 </script>

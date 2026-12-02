@@ -72,13 +72,13 @@ export class PushSubscriptionsController {
   }
 
   @Post("subscriptions/inspect")
-  @Roles("CustomerOrBarista")
+  @Roles("CustomerOrStaff")
   @Header("Cache-Control", "no-store")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Проверить связь текущей push-подписки",
     description:
-      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Проверка точных endpoint и ключей не раскрывает владельца чужой привязки.",
+      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Проверка точных endpoint и ключей не раскрывает владельца чужой привязки.",
   })
   @ApiBody({ type: PushSubscriptionDto })
   @ApiResponse({ status: HttpStatus.OK, type: PushSubscriptionInspectionDto })
@@ -101,12 +101,12 @@ export class PushSubscriptionsController {
   }
 
   @Put("subscriptions/association")
-  @Roles("CustomerOrBarista")
+  @Roles("CustomerOrStaff")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Включить или перенести связь push-подписки",
     description:
-      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Barista не переносит чужую привязку; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, актуальное employee-участие, блокировка и действующая сессия проверяются атомарно с решением и записью; блокировка или отзыв, завершённые первыми, запрещают повторное создание связи.",
+      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Сотрудник управляет только своей привязкой; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, актуальное employee-участие, блокировка и действующая сессия проверяются атомарно с решением и записью; блокировка или отзыв, завершённые первыми, запрещают повторное создание связи.",
   })
   @ApiBody({ type: PushAssociationRequestDto })
   @ApiResponse({ status: HttpStatus.OK, type: PushAssociationResponseDto })
@@ -119,16 +119,6 @@ export class PushSubscriptionsController {
     const request = parseAssociationRequest(body);
 
     try {
-      if (auth.context === "staff") {
-        return await this.subscriptions.associateForBarista(
-          auth.userId,
-          toCommand(auth.userId, request.subscription),
-          request.action,
-          request.expectedVersion,
-          auth,
-        );
-      }
-
       return await this.subscriptions.associate(
         auth.userId,
         toCommand(auth.userId, request.subscription),
@@ -142,12 +132,12 @@ export class PushSubscriptionsController {
   }
 
   @Delete("subscriptions/association")
-  @Roles("CustomerOrBarista")
+  @Roles("CustomerOrStaff")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Отключить свою versioned push-связь",
     description:
-      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту включённого barista. Удаляется только собственная привязка с точными endpoint, ключами и expectedVersion; отсутствие привязки возвращает 204.",
+      "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Удаляется только собственная привязка с точными endpoint, ключами и expectedVersion; отсутствие привязки возвращает 204.",
   })
   @ApiBody({ type: PushAssociationDeleteRequestDto })
   @ApiResponse({ status: HttpStatus.NO_CONTENT })

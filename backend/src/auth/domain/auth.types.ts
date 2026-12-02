@@ -20,3 +20,5 @@ export type AuthIdentity = {
   customer: CustomerMembership | null;
   employee: EmployeeMembership | null;
 };
+
+export type MembershipContext = Pick<AuthIdentity, "context" | "employee">;

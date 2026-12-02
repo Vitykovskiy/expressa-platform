@@ -175,7 +175,7 @@ account block; timestamps — account timestamps.
 Существующие push inspect/association/delete сохраняют paths/body/success DTO
 и error envelope v2. Действующий незаблокированный customer-context session
 допустим при `customer=null`; отсутствие регистрации само по себе не даёт 403.
-Staff-context требует включённого barista. Session/proof/CAS/ownership ошибки,
+Staff-контекст требует включённого рабочего доступа баристы или администратора. Session/proof/CAS/ownership ошибки,
 включая cross-context `PUSH_ASSOCIATION_CONFLICT`, не ослабляются.
 [Полный контекстный контракт](../30-domain/Identity-and-access.md#push-и-logout)
 не позволяет выводить регистрацию из push-success; нового invitation UI нет.
