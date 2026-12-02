@@ -1,6 +1,7 @@
 <template>
   <VSnackbar
     class="app-toast"
+    style="z-index: var(--staff-notification-layer)"
     :style="viewportStyle"
     :attach="props.dialog ?? false"
     location="top"
@@ -121,6 +122,8 @@ onBeforeUnmount(() => {
   contain: none;
 }
 :global(.app-toast.v-snackbar) {
+  /* Общий для Expressa уровень уведомлений выше меню и диалогов Vuetify. */
+  --staff-notification-layer: 2500;
   --notice-top-gap: 24px;
   position: fixed;
   top: calc(
