@@ -65,7 +65,7 @@ sources:
 | ------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Запуск             | `app/bootstrap.ts`, `main.ts`                  | Pinia, Vuetify, настоящий App.                                                                                                                        |
 | Вход, сеанс и URL  | `app/App.vue`, `app/router.ts`                 | Restore/expiry/logout, ключ `ID:employee.role:token`, Vue Router, native intent/proof и фоновые сообщения.                                            |
-| Рабочий экран      | `app/AppContent.vue`                           | Композиция пяти страниц, роль и отказ, `NotificationsDialog`, активация catalog/settings/notifications, KeepAlive, title/content focus.               |
+| Рабочий экран      | `app/AppContent.vue`                           | Композиция пяти страниц, роль и отказ, диалоги аккаунта и первого входа, активация catalog/settings/notifications, KeepAlive, title/content focus.    |
 | Адаптивный layout  | `layouts/AppLayout.vue`                        | Каркас workspace, AppNavigation, действия учётной записи и выбор уведомления; readonly props, события и один default slot.                            |
 | Сброс идентичности | `app/useApplicationDomains.ts`                 | Смена ID, роли или token и потеря staff-сеанса очищают все защищённые владельцы. Ключ AppContent уничтожает сохранённые страницы.                     |
 | Вход               | `modules/auth/useAuthEntry.ts`                 | Телефон, OTP, cooldown, подтверждённый отказ, явный logout для смены номера.                                                                          |
@@ -75,7 +75,7 @@ sources:
 | Доступность        | `modules/availability/availability.store.ts`   | Подтверждённые группы, фильтр, scroll, одна команда, stale после revision каталога.                                                                   |
 | Пользователи       | `modules/users/users.store.ts`                 | Чтение сотрудников и клиентов, фильтры, черновик, добавление и изменение роли и рабочего доступа сотрудников.                                         |
 | Настройки          | `modules/settings/settings.store.ts`           | Подтверждённые часы и вместимость, черновик, проверка и сохранение. Подтверждённый PUT задаёт новую основу формы.                                     |
-| Уведомления        | `modules/notifications/notifications.store.ts` | Только Barista: проверка подписки, один переключатель, подтверждённая связь устройства и proof при выходе.                                            |
+| Уведомления        | `modules/notifications/notifications.store.ts` | Только Barista: предложение при первом входе, состояние подписки и proof при выходе. `OrderNotificationsToggle` отображает переключатель.             |
 | HTTP               | `shared/api/request.ts`                        | Fetch с credentials и явным bearer, metadata ответа; нет автоматического refresh, мутации или навигации. Предметные API разбирают DTO и исход.        |
 | Общие примитивы    | `shared/ui/operations`, `SourceToast`          | Состояние экрана и скелетон, нативные поля и формы, заголовок диалога. Бизнес-состояние остаётся у раздела.                                           |
 
@@ -83,8 +83,9 @@ Page/Route находятся в `modules` своей области; `app/AppCo
 рабочие страницы и их lifecycle. `layouts` владеет общим каркасом и
 role-specific ссылками. Layout не импортирует app, modules, store, HTTP или
 native protocol; он передаёт исходное событие клика AppContent. AppContent
-помещает в default slot сначала `NotificationsDialog`, затем существующий
-`.staff-content`; ref, стили и фокус остаются у AppContent.
+помещает в default slot диалоги аккаунта и первого входа, затем
+`.staff-content`; ref, стили и фокус принадлежат AppContent. Диалог настроек
+аккаунта показывает бариста `OrderNotificationsToggle`.
 Размещение определяет [ADR-015](../../../docs/20-architecture/ADR/ADR-015-back-office-domain-structure.md),
 с сохранением props/events/slot и поведения ADR-014. Точные зависимости и
 session-исключения — в [карте кода](../80-conventions/code-layout.md).
@@ -176,7 +177,9 @@ Restore использует серверную cookie. Только подтв�
 
 Общий канал уведомлений хранит источник операции и сбрасывает уведомление
 при старте повтора только для этого источника. Оболочка выводит
-результат в `SourceToast` внутри Vuetify Snackbar. Закрытие доступно всегда.
+результат в `SourceToast` внутри Vuetify Snackbar. При открытом диалоге
+Snackbar находится внутри его области фокуса. Обычный успех исчезает
+через четыре секунды, предупреждение и ошибка ждут закрытия.
 При ответе после ухода добавляется ссылка в исходный раздел по [UI-контракту](../../../docs/50-interfaces/Back-office-UI.md#навигация-сотрудника).
 Ошибки явного включения и выключения push публикует тот же канал. Диалог
 показывает один `OperationsToggle`. Store готовит и проверяет подписку,

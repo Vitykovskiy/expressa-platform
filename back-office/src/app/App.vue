@@ -18,11 +18,17 @@
       />
     </KeepAlive>
     <VSnackbar
+      :key="displayedNotice?.id ?? 0"
       class="app-toast"
+      :class="{
+        'app-toast--dialog': notice.activeDialog !== null,
+        'app-toast--routine': routineNotice,
+      }"
+      :attach="notice.activeDialog ?? false"
       location="top"
       variant="text"
       :model-value="notice.current !== null"
-      :timeout="-1"
+      :timeout="routineNotice ? ROUTINE_NOTICE_TIMEOUT_MS : -1"
       :z-index="2500"
       @update:model-value="updateNoticeVisibility"
     >
@@ -30,7 +36,7 @@
         v-if="displayedNotice"
         :type="displayedNotice.type"
         :message="displayedNotice.message"
-        @dismiss="notice.clear()"
+        @dismiss="dismissNotice"
       >
         <template v-if="noticeReturn" #action>
           <RouterLink class="app-toast__return" :to="noticeReturn.href">
@@ -57,7 +63,10 @@ import type { NativeIntentBinding } from "./App.types";
 import type { OperationNotice } from "../shared/ui/SourceToast/SourceToast.types";
 import type { LogoutProofSupplier } from "../modules/session/session.types";
 import { useSessionStore } from "../modules/session/session.store";
-import { STAFF_SESSION_EXPIRED_MESSAGE } from "../shared/ui/SourceToast/SourceToast.constants";
+import {
+  ROUTINE_NOTICE_TIMEOUT_MS,
+  STAFF_SESSION_EXPIRED_MESSAGE,
+} from "../shared/ui/SourceToast/SourceToast.constants";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import AuthPage from "../modules/auth/AuthPage.vue";
 import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
@@ -149,9 +158,27 @@ const displayedNotice = computed<OperationNotice | undefined>(
   (previous) => notice.current ?? previous,
 );
 
+const routineNotice = computed(
+  () =>
+    displayedNotice.value?.type === "success" &&
+    noticeReturn.value === null &&
+    notice.activeDialog === null,
+);
+
+function dismissNotice() {
+  const dialog = notice.activeDialog;
+  const focused = globalThis.document.activeElement;
+
+  notice.clear();
+
+  if (dialog?.contains(focused) && focused?.closest(".app-toast")) {
+    dialog.focus({ preventScroll: true });
+  }
+}
+
 function updateNoticeVisibility(visible: boolean) {
   if (!visible) {
-    notice.clear();
+    dismissNotice();
   }
 }
 
@@ -480,6 +507,17 @@ onScopeDispose(() => {
 :global(.app-toast .v-snackbar__content) {
   padding: 0;
 }
+:global(.app-toast--dialog.v-snackbar) {
+  position: static;
+  margin: 16px 0 0;
+}
+:global(.app-toast--dialog .v-snackbar__wrapper) {
+  position: relative;
+  max-width: 100%;
+}
+:global(.app-toast--dialog .source-toast) {
+  width: min(100%, 356px);
+}
 .app-toast__return {
   display: inline-flex;
   align-items: center;
@@ -496,6 +534,9 @@ onScopeDispose(() => {
 @media (max-width: 767px) {
   :global(.app-toast.v-snackbar) {
     margin-block-start: 16px;
+  }
+  :global(.app-toast--routine.v-snackbar) {
+    margin-block-start: 60px;
   }
 }
 </style>

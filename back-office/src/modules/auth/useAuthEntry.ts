@@ -9,7 +9,11 @@ import {
   OTP_PATTERN,
 } from "./useAuthEntry.constants";
 import type { AuthStep } from "./useAuthEntry.types";
-import { displayPhone, normalizePhone } from "../../shared/ui/phone/phone";
+import {
+  canMaskPhoneInput,
+  displayPhone,
+  normalizePhone,
+} from "../../shared/ui/phone/phone";
 
 export function useAuthEntry() {
   const session = useSessionStore();
@@ -52,7 +56,7 @@ export function useAuthEntry() {
 
   function setPhone(value: string) {
     phone.value = value;
-    phoneInvalid.value = false;
+    phoneInvalid.value = !canMaskPhoneInput(value);
   }
 
   function setCode(value: string) {

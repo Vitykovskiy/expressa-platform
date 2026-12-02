@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { onScopeDispose, readonly, shallowRef } from "vue";
+import { computed, onScopeDispose, readonly, shallowRef } from "vue";
 import type {
   OperationNotice,
   OperationNoticeScope,
@@ -8,7 +8,17 @@ import type {
 
 export const useOperationNoticeStore = defineStore("operation-notice", () => {
   const current = shallowRef<OperationNotice | null>(null);
+  const dialogHosts = shallowRef<readonly globalThis.HTMLElement[]>([]);
+  const activeDialog = computed(() => dialogHosts.value.at(-1) ?? null);
   let nextId = 0;
+
+  function registerDialog(host: globalThis.HTMLElement) {
+    dialogHosts.value = [...dialogHosts.value, host];
+
+    return () => {
+      dialogHosts.value = dialogHosts.value.filter((dialog) => dialog !== host);
+    };
+  }
 
   function clear(scope?: OperationNoticeScope) {
     if (scope !== undefined && current.value?.scope !== scope) {
@@ -28,5 +38,11 @@ export const useOperationNoticeStore = defineStore("operation-notice", () => {
 
   onScopeDispose(clear);
 
-  return { current: readonly(current), show, clear };
+  return {
+    current: readonly(current),
+    activeDialog,
+    registerDialog,
+    show,
+    clear,
+  };
 });

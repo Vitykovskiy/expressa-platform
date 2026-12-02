@@ -13,9 +13,11 @@
     @update:model-value="requestClose"
   >
     <form
+      ref="form"
       class="user-access-dialog"
       :class="dialogClass"
       :aria-busy="submitting"
+      tabindex="-1"
       @submit.prevent="submit"
     >
       <header class="user-access-dialog__header">
@@ -92,8 +94,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, shallowRef, useId } from "vue";
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  shallowRef,
+  useId,
+  useTemplateRef,
+} from "vue";
 import { VDialog } from "vuetify/components/VDialog";
+import { useDialogNoticeHost } from "../../../shared/ui/SourceToast/useDialogNoticeHost";
 import {
   MOBILE_SHEET_QUERY,
   MODAL_SHEET_STYLE,
@@ -112,6 +122,10 @@ import type {
 
 const props = defineProps<UserAccessDialogProps>();
 const emit = defineEmits<UserAccessDialogEmits>();
+
+const form = useTemplateRef<globalThis.HTMLFormElement>("form");
+
+useDialogNoticeHost(form, () => true);
 
 const titleId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };

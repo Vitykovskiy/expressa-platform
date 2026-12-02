@@ -1,5 +1,5 @@
 import { nextTick } from "vue";
-import { maskPhoneInput } from "./phone";
+import { canMaskPhoneInput, maskPhoneInput } from "./phone";
 
 export function usePhoneField(updateValue: (phone: string) => void) {
   async function emitPhoneChange(event: globalThis.Event) {
@@ -40,6 +40,8 @@ export function usePhoneField(updateValue: (phone: string) => void) {
 
     if (
       (!backward && !forward) ||
+      !input.value.startsWith("+7") ||
+      !canMaskPhoneInput(input.value) ||
       caret === null ||
       caret !== input.selectionEnd
     ) {

@@ -52,24 +52,44 @@ export function displayPhone(value: string): string {
   }, "+7");
 }
 
+// Неподдерживаемый номер остаётся во вводе для исправления, а не теряет цифры.
+function readPhonePrefixLength(value: string, digits: string): number | null {
+  const input = value.trim();
+
+  if (!PHONE_CHARACTERS.test(input)) {
+    return null;
+  }
+
+  if (input.startsWith("+")) {
+    if (input === "+") {
+      return 0;
+    }
+
+    return digits.startsWith("7") && digits.length <= 11 ? 1 : null;
+  }
+
+  if (/^[78]/.test(digits) && (digits.length === 1 || digits.length === 11)) {
+    return 1;
+  }
+
+  return digits.length <= 10 ? 0 : null;
+}
+
+export function canMaskPhoneInput(value: string): boolean {
+  return readPhonePrefixLength(value, value.replace(/\D/g, "")) !== null;
+}
+
 export function maskPhoneInput(value: string, caret: number) {
-  let digits = value.replace(/\D/g, "");
+  const digits = value.replace(/\D/g, "");
+  const prefixLength = readPhonePrefixLength(value, digits);
 
-  if (digits === "") {
-    return { phone: "", caret: 0 };
+  if (prefixLength === null || digits === "") {
+    return { phone: value, caret };
   }
 
-  const hasCountryPrefix = value.trim().startsWith("+7");
-  const hasDialingPrefix =
-    /^[78]/.test(digits) && (digits.length === 1 || digits.length > 10);
-
-  if (hasCountryPrefix || hasDialingPrefix) {
-    digits = digits.slice(1);
-  }
-
-  const phone = displayPhone(`+7${digits.slice(0, 10)}`);
+  const phone = displayPhone(`+7${digits.slice(prefixLength)}`);
   const digitsBeforeCaret = value.slice(0, caret).replace(/\D/g, "").length;
-  const addedPrefixDigits = hasCountryPrefix || hasDialingPrefix ? 0 : 1;
+  const addedPrefixDigits = prefixLength === 0 ? 1 : 0;
   const targetDigits = Math.max(1, digitsBeforeCaret + addedPrefixDigits);
   let position = 0;
   let digitCount = 0;

@@ -18,6 +18,7 @@
       class="add-user-dialog"
       :class="dialogClass"
       :aria-busy="submitting"
+      tabindex="-1"
       @submit.prevent="submit"
     >
       <h2 :id="titleId" class="add-user-dialog__title">Новый пользователь</h2>
@@ -97,6 +98,7 @@ import {
   useTemplateRef,
 } from "vue";
 import { VDialog } from "vuetify/components/VDialog";
+import { useDialogNoticeHost } from "../../../shared/ui/SourceToast/useDialogNoticeHost";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import {
@@ -114,6 +116,9 @@ const props = defineProps<AddUserDialogProps>();
 const emit = defineEmits<AddUserDialogEmits>();
 
 const form = useTemplateRef<globalThis.HTMLFormElement>("form");
+
+useDialogNoticeHost(form, () => true);
+
 const titleId = useId();
 const nameErrorId = useId();
 const phoneErrorId = useId();

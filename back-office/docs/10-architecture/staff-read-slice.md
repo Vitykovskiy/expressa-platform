@@ -202,8 +202,10 @@ development-deploy остаются открытыми. Секреты, endpoint
 
 Эти наблюдения относятся к прежнему интеграционному состоянию. Предыдущий перенос
 notifications store в `features/notifications/model` и dialog в
-`features/notifications/ui` был этапом прежней структуры. Сейчас оба владельца
-находятся в `modules/notifications`, dialog — в `components`. Сценарии
+`features/notifications/ui` был этапом прежней структуры. Сейчас подпиской
+владеет `modules/notifications/notifications.store.ts`. `app/AppContent.vue`
+компонует диалоги аккаунта и первого входа. В настройках аккаунта переключатель
+показывает `modules/notifications/components/OrderNotificationsToggle.vue`. Сценарии
 текущей установленной сборки с реальной доставкой и системным кликом описаны
 в [наблюдениях Android](pwa-installation.md#проверка-установленной-сборки).
 

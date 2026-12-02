@@ -11,7 +11,13 @@
     :content-props="contentProps"
     @update:model-value="requestClose"
   >
-    <section v-bind="$attrs" class="operations-modal" :class="modalClass">
+    <section
+      ref="noticeHost"
+      v-bind="$attrs"
+      class="operations-modal"
+      :class="modalClass"
+      tabindex="-1"
+    >
       <header class="operations-modal__header">
         <slot name="header" :title-id="titleId">
           <h2 :id="titleId" class="operations-modal__title">
@@ -31,8 +37,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, shallowRef, useId } from "vue";
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  shallowRef,
+  useId,
+  useTemplateRef,
+} from "vue";
 import { VDialog } from "vuetify/components/VDialog";
+import { useDialogNoticeHost } from "../SourceToast/useDialogNoticeHost";
 import {
   MODAL_CONTENT_STYLE,
   MODAL_MAX_WIDTH,
@@ -51,6 +65,10 @@ defineOptions({ inheritAttrs: false });
 const props = withDefaults(defineProps<OperationsModalProps>(), MODAL_DEFAULTS);
 const emit = defineEmits<OperationsModalEmits>();
 const slots = defineSlots<OperationsModalSlots>();
+
+const noticeHost = useTemplateRef<globalThis.HTMLElement>("noticeHost");
+
+useDialogNoticeHost(noticeHost, () => props.open);
 
 const titleId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };
