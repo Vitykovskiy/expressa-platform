@@ -1,5 +1,6 @@
 <template>
   <AppLayout
+    ref="layout"
     :administrator="administrator"
     :section="section"
     :navigation="navigation"
@@ -136,6 +137,7 @@ import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import { useCatalogStore } from "../modules/catalog/catalog.store";
 import { useSettingsStore } from "../modules/settings/settings.store";
 import type { AppSection } from "../shared/navigation.types";
+import type { AppLayoutHandle } from "../layouts/AppLayout.types";
 import type { AppContentProps, AppContentEmits } from "./AppContent.types";
 
 const props = defineProps<AppContentProps>();
@@ -146,6 +148,7 @@ const router = useRouter();
 const catalog = useCatalogStore();
 const settings = useSettingsStore();
 const notifications = useNotificationsStore();
+const layout = useTemplateRef<AppLayoutHandle>("layout");
 const content = useTemplateRef<globalThis.HTMLDivElement>("content");
 const accountDialog = shallowRef<"settings" | "logout" | null>(null);
 let accountTrigger: globalThis.HTMLButtonElement | null = null;
@@ -251,7 +254,7 @@ function closeAccount() {
   accountTrigger = null;
   accountDialog.value = null;
   notifications.close();
-  void nextTick(() => trigger?.focus({ preventScroll: true }));
+  void nextTick(() => layout.value?.focusAccountTrigger(trigger));
 }
 
 function requestLogout() {

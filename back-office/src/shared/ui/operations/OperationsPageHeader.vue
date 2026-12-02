@@ -9,7 +9,7 @@
     >
       <OperationsButton
         v-if="account"
-        class="operations-page-header__account"
+        class="operations-page-header__account account-trigger"
         label="Аккаунт"
         kind="ghost"
         @click="account.showAccount"
