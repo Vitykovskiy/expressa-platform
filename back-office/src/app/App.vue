@@ -69,6 +69,7 @@ import {
 } from "../shared/ui/SourceToast/SourceToast.constants";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import AuthPage from "../modules/auth/AuthPage.vue";
+import { AUTH_MESSAGES } from "../modules/auth/useAuthEntry.constants";
 import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
@@ -407,7 +408,9 @@ async function restoreSession() {
 
   restoring.value = false;
 
-  if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
+  if (outcome.kind === "denied") {
+    notice.show("error", AUTH_MESSAGES.accessDenied, "auth");
+  } else if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
     notice.show("error", APP_MESSAGES.restoreFailure, "auth");
   }
 }

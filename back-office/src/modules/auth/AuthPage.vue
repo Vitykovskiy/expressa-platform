@@ -1,16 +1,6 @@
 <template>
   <main ref="entry" class="auth-page" tabindex="-1">
     <AuthPending v-if="showPending" />
-    <OperationsScreenState
-      v-else-if="step === 'denied'"
-      class="auth-page__denied"
-      heading="h1"
-      title="Нет доступа к Expressa Admin"
-      description="Обратитесь к администратору, чтобы он настроил доступ для этого номера."
-      action-label="Изменить номер"
-      access-denied
-      @action="changeNumber"
-    />
     <AuthCard
       v-else
       :step="step"
@@ -40,7 +30,6 @@ import {
 } from "vue";
 import AuthCard from "./components/AuthCard.vue";
 import AuthPending from "./components/AuthPending.vue";
-import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import { useAuthEntry } from "./useAuthEntry";
 import type { AuthPageElement, AuthPageProps } from "./AuthPage.types";
 
@@ -111,8 +100,5 @@ watch([showPending, step], focusActiveEntry, {
   min-height: 100dvh;
   padding: 24px;
   background: var(--color-background);
-}
-.auth-page__denied {
-  max-width: 440px;
 }
 </style>

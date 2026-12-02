@@ -184,8 +184,8 @@ export function useAuthEntry() {
 
         return;
       case "denied":
-        code.value = "";
-        step.value = "denied";
+        resetEntry();
+        reportError(AUTH_MESSAGES.accessDenied);
 
         return;
       case "invalid-code":
@@ -261,9 +261,6 @@ export function useAuthEntry() {
     (current) => {
       if (current === "staff") {
         hadStaffSession = true;
-      } else if (current === "denied") {
-        step.value = "denied";
-        code.value = "";
       } else if (
         hadStaffSession &&
         (current === "anonymous" || current === "uncertain")
