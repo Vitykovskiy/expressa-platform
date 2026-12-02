@@ -121,7 +121,7 @@ Git не восстанавливаются. Поставка — только d
 
 ## Заказы и настройки
 
-**storage:** Keep order_stage existing five values. Add orders.rejected_at nullable timestamptz,rejected_by nullable uuid FK users,rejection_reason nullable text, pickup_slot_start nullable timestamptz,pickup_slot_end nullable timestamptz with paired/null constraints and exactly ten minutes when present. New singleton service_operating_settings(id=1,opens_at time,closes_at time,slot_capacity positive integer,updated_at,updated_by FK users), open<close. Existing service_settings accepts_new_orders remains unchanged. Name source is users.name nullable; no name fabrication.
+**storage:** Keep order_stage existing five values. Add orders.rejected_at nullable timestamptz,rejected_by nullable uuid FK users,rejection_reason nullable text, pickup_slot_start nullable timestamptz,pickup_slot_end nullable timestamptz with paired/null constraints and exactly ten minutes when present. New singleton service_operating_settings(id=1,weekly_hours jsonb,slot_capacity positive integer,updated_at,updated_by FK users). The seven daily intervals run from Monday through Sunday, each with opensAt < closesAt. Existing service_settings accepts_new_orders remains unchanged. Name source is users.name nullable; no name fabrication.
 
 **reads:** Add customer.name:string|null, pickupSlot:{startsAt:ISO,endsAt:ISO}|null, rejection:{reason:string,at:ISO,actorId:uuid}|null to staff v3 order response. Add pickupSlot/rejection to customer v3 reads as optional additive fields for old consumers. Current id,number,createdAt,total,stage,snapshot/events retain their meanings. Existing populated orders without a slot explicitly render 'Время не задано'; no createdAt substitution.
 
@@ -136,12 +136,12 @@ Git не восстанавливаются. Поставка — только d
 
 ### settings_routes
 
-- `GET /api/v3/backoffice/settings`: response: 200 {opensAt:'HH:mm',closesAt:'HH:mm',slotCapacity:integer,slotMinutes:10,timeZone:'Europe/Moscow',updatedAt:ISO|null}
-- `PUT /api/v3/backoffice/settings`: body: {opensAt:'HH:mm',closesAt:'HH:mm',slotCapacity:integer}; response: 200 same confirmed DTO; 400 invalid time/capacity/open>=close
+- `GET /api/v3/backoffice/settings`: response: 200 {weeklyHours:[{opensAt:'HH:mm',closesAt:'HH:mm'} × 7, Monday first],slotCapacity:integer,slotMinutes:10,timeZone:'Europe/Moscow',updatedAt:ISO|null}
+- `PUT /api/v3/backoffice/settings`: body: {weeklyHours,slotCapacity:integer}; response: 200 same confirmed DTO; 400 invalid weekday count/time/capacity/open>=close
 
 **allocation_policy:** New orders and repeats receive the earliest open ten-minute pickup window on the current Moscow business day. The first candidate starts at the later of opening and the next ten-minute boundary at or after the database clock. Windows end by closing time. Capacity counts unrejected CREATED/ACCEPTED/PREPARING/READY orders assigned to that window. The singleton settings row lock serializes allocation within the order transaction. A valid idempotency replay returns the original window. No same-day capacity returns `409 ORDER_CAPACITY_UNAVAILABLE`. Issued and rejected orders release capacity. Closing intake prevents new orders.
 
-**defaults:** The seed initializes opening hours 09:00–20:00 Moscow time and capacity 5. [ADR-018](ADR-018-customer-pickup-selection.md) defines the service day, customer selection and the automatic omission/repeat path. APIs store and serialize pickup instants in canonical UTC. Staff and customer interfaces render the intervals in Moscow time.
+**defaults:** The seed initializes each weekday to 09:00–20:00 Moscow time and capacity 5. [ADR-018](ADR-018-customer-pickup-selection.md) defines the service day, customer selection and the automatic omission/repeat path. APIs store and serialize pickup instants in canonical UTC. Staff and customer interfaces render the intervals in Moscow time.
 
 **settings_effect:** Changed working hours/capacity affects future allocation only, never reassigns stored orders or erases audit. Reducing capacity below already booked active count stops new allocation for that slot but preserves existing commitments. Domain audit records settings change.
 

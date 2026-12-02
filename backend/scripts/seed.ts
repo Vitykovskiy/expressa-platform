@@ -216,8 +216,12 @@ async function main(): Promise<void> {
         }
       });
     await pool.query(operatingSettingsInsertSql, [
-      operatingSettingsSeed.opensAt,
-      operatingSettingsSeed.closesAt,
+      JSON.stringify(
+        Array.from({ length: 7 }, () => ({
+          opensAt: operatingSettingsSeed.opensAt,
+          closesAt: operatingSettingsSeed.closesAt,
+        })),
+      ),
       operatingSettingsSeed.slotCapacity,
     ]);
     const phone = process.env.BOOTSTRAP_ADMIN_PHONE;

@@ -24,19 +24,22 @@ export async function readPickupCandidates(
        SELECT now, (now AT TIME ZONE $1)::date AS service_day FROM clock
      ), business_hours AS (
        SELECT now, service_day,
-              (service_day + $2::time) AT TIME ZONE $1 AS opens_at,
-              (service_day + $3::time) AT TIME ZONE $1 AS closes_at
+              $2::jsonb -> (extract(isodow FROM service_day)::integer - 1) AS day_hours
        FROM business_day
+     ), bounds AS (
+       SELECT now, service_day,
+              (service_day + (day_hours->>'opensAt')::time) AT TIME ZONE $1 AS opens_at,
+              (service_day + (day_hours->>'closesAt')::time) AT TIME ZONE $1 AS closes_at
+       FROM business_hours
      )
      SELECT to_char(service_day, 'YYYY-MM-DD') AS service_day, closes_at,
             GREATEST(opens_at,
-              to_timestamp(ceil(extract(epoch FROM now) / $4::integer) * $4::integer)
+              to_timestamp(ceil(extract(epoch FROM now) / $3::integer) * $3::integer)
             ) AS earliest
-     FROM business_hours`,
+     FROM bounds`,
     [
       operating.timeZone,
-      operating.opensAt,
-      operating.closesAt,
+      JSON.stringify(operating.weeklyHours),
       pickupSlotMilliseconds / 1000,
     ],
   );

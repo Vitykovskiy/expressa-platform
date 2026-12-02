@@ -1,8 +1,12 @@
 import type { serviceTimeZone } from "../../shared/service-time.constants";
 
-export interface SettingsInput {
+export interface DailyHours {
   readonly opensAt: string;
   readonly closesAt: string;
+}
+
+export interface SettingsInput {
+  readonly weeklyHours: readonly DailyHours[];
   readonly slotCapacity: number;
 }
 
@@ -13,8 +17,7 @@ export interface OperatingSettings extends SettingsInput {
 }
 
 export interface SettingsDraft {
-  readonly opensAt: string;
-  readonly closesAt: string;
+  readonly weeklyHours: readonly DailyHours[];
   readonly slotCapacity: string;
 }
 
@@ -34,7 +37,11 @@ export type SettingsSaveOutcome =
   | { readonly kind: "session-expired" };
 
 export interface SettingsFieldErrors {
-  readonly hours: string;
+  readonly hours: readonly {
+    readonly opensAt: boolean;
+    readonly closesAt: boolean;
+    readonly message: string;
+  }[];
   readonly capacity: string;
 }
 

@@ -4,7 +4,11 @@ import { getOperationsFormState } from "../../shared/ui/operations/operations-fo
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readSettings, saveSettings } from "./settings.api";
 import { SETTINGS_MESSAGES } from "./settings.constants";
-import { rebaseSettingsDraft, settingsToDraft } from "./settings.mapper";
+import {
+  rebaseSettingsDraft,
+  settingsToDraft,
+  sameSettings,
+} from "./settings.mapper";
 import { validateSettingsDraft } from "./settings.validation";
 import type {
   SettingsContext,
@@ -35,11 +39,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
       return false;
     }
 
-    return (
-      draft.value.opensAt !== baseline.opensAt ||
-      draft.value.closesAt !== baseline.closesAt ||
-      draft.value.slotCapacity !== baseline.slotCapacity
-    );
+    return !sameSettings(draft.value, baseline);
   });
 
   const formState = computed(() =>

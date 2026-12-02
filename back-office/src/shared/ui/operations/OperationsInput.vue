@@ -33,10 +33,8 @@
         :placeholder="props.placeholder"
         :step="props.step"
         :inputmode="props.inputmode"
-        @input="
-          isPhoneField ? emitPhoneChange($event) : emitNativeValue($event)
-        "
-        @beforeinput="isPhoneField && handlePhoneDeletion($event)"
+        @input="onInput"
+        @beforeinput="onBeforeInput"
       />
     </span>
   </label>
@@ -44,6 +42,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { maskMinuteTime, selectTimeSeparator } from "./minute-time-input";
 import { usePhoneField } from "../phone/usePhoneField";
 import { INPUT_DEFAULTS, SEARCH_ICON } from "./OperationsInput.constants";
 import type {
@@ -63,9 +62,9 @@ const isPhoneField = computed(() => props.type === "tel");
 const isSearchField = computed(() => props.type === "search");
 const isSelectField = computed(() => props.type === "select");
 
-// reason задаёт оформление причины, а браузер получает обычное текстовое поле.
+// Маска времени управляет текстовым полем с цифровой клавиатурой.
 const inputType = computed(() =>
-  props.type === "reason" ? "text" : props.type,
+  props.type === "reason" || props.type === "time" ? "text" : props.type,
 );
 
 // Обе нативные ветки получают один контракт; явные props важнее $attrs.
@@ -82,11 +81,40 @@ const nativeFieldAttributes = computed(() => ({
 const fieldClasses = computed(() => ({
   "operations-field--disabled": props.disabled,
   "operations-field--search": isSearchField.value,
+  "operations-field--time": props.type === "time",
   "operations-field--reason": props.type === "reason",
 }));
 const labelClasses = computed(() => ({
   "operations-field__label--hidden": props.hideLabel,
 }));
+
+function onInput(event: globalThis.Event) {
+  if (isPhoneField.value) {
+    void emitPhoneChange(event);
+
+    return;
+  }
+
+  if (props.type === "time") {
+    const time = maskMinuteTime(event);
+
+    if (time !== null) {
+      emit("update:modelValue", time);
+    }
+
+    return;
+  }
+
+  emitNativeValue(event);
+}
+
+function onBeforeInput(event: globalThis.InputEvent) {
+  if (isPhoneField.value) {
+    void handlePhoneDeletion(event);
+  } else if (props.type === "time") {
+    selectTimeSeparator(event);
+  }
+}
 
 function emitNativeValue(event: globalThis.Event) {
   const target = event.target;
@@ -152,10 +180,13 @@ function emitNativeValue(event: globalThis.Event) {
   appearance: auto;
 }
 
-.operations-field__input[type="time"] {
-  box-sizing: border-box;
-  height: 42px;
+@media (max-width: 767px) {
+  /* При фокусе на времени iOS сохраняет масштаб недельной таблицы. */
+  .operations-field--time .operations-field__input {
+    font-size: 16px;
+  }
 }
+
 .operations-field__input:focus {
   border-color: var(--color-primary);
 }

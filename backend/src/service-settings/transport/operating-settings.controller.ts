@@ -19,7 +19,10 @@ import { clockPort } from "../../auth/application/clock.constants";
 import type { Clock } from "../../auth/application/clock.types";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { ManageOperatingSettingsUseCase } from "../application/manage-operating-settings.use-case";
-import { InvalidOperatingSettingsError } from "../domain/operating-settings";
+import {
+  InvalidOperatingSettingsError,
+  isWeeklyHours,
+} from "../domain/operating-settings";
 import type {
   OperatingSettingsInput,
   OperatingSettings,
@@ -92,22 +95,19 @@ function parseInput(value: unknown): OperatingSettingsInput {
     typeof value !== "object" ||
     value === null ||
     Array.isArray(value) ||
-    !("opensAt" in value) ||
-    typeof value.opensAt !== "string" ||
-    !("closesAt" in value) ||
-    typeof value.closesAt !== "string" ||
+    !("weeklyHours" in value) ||
+    !isWeeklyHours(value.weeklyHours) ||
     !("slotCapacity" in value) ||
     typeof value.slotCapacity !== "number" ||
     Object.keys(value).some(
-      (key) => !["opensAt", "closesAt", "slotCapacity"].includes(key),
+      (key) => !["weeklyHours", "slotCapacity"].includes(key),
     )
   ) {
     invalid("Параметры настроек недопустимы.");
   }
 
   return {
-    opensAt: value.opensAt,
-    closesAt: value.closesAt,
+    weeklyHours: value.weeklyHours,
     slotCapacity: value.slotCapacity,
   };
 }

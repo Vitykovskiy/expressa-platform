@@ -167,14 +167,26 @@ CREATE TABLE service_settings (
 );
 INSERT INTO service_settings (key, value) VALUES ('accepts_new_orders', true);
 
+-- Семь интервалов в порядке ISO: понедельник — воскресенье.
+CREATE FUNCTION valid_weekly_hours(hours jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT AS $$
+  SELECT CASE WHEN jsonb_typeof(hours) = 'array' THEN
+    jsonb_array_length(hours) = 7 AND NOT EXISTS (
+      SELECT FROM jsonb_array_elements(hours) AS days(day)
+      WHERE (jsonb_typeof(day) = 'object'
+        AND (day->>'opensAt') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        AND (day->>'closesAt') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        AND day->>'opensAt' < day->>'closesAt') IS NOT TRUE
+    )
+  ELSE false END;
+$$;
+
 CREATE TABLE service_operating_settings (
   id smallint PRIMARY KEY CHECK (id = 1),
-  opens_at time NOT NULL,
-  closes_at time NOT NULL,
+  weekly_hours jsonb NOT NULL CHECK (valid_weekly_hours(weekly_hours)),
   slot_capacity integer NOT NULL CHECK (slot_capacity > 0),
   updated_at timestamptz,
   updated_by uuid REFERENCES users (id) ON DELETE RESTRICT,
-  CHECK (opens_at < closes_at),
   CHECK ((updated_at IS NULL) = (updated_by IS NULL))
 );
 

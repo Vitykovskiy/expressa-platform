@@ -1,25 +1,8 @@
-import type { OperatingSettingsDto } from "./settings.dto.types";
-import type {
-  OperatingSettings,
-  SettingsDraft,
-  SettingsInput,
-} from "./settings.types";
-
-export function mapSettings(dto: OperatingSettingsDto): OperatingSettings {
-  return {
-    opensAt: dto.opensAt,
-    closesAt: dto.closesAt,
-    slotCapacity: dto.slotCapacity,
-    slotMinutes: dto.slotMinutes,
-    timeZone: dto.timeZone,
-    updatedAt: dto.updatedAt,
-  };
-}
+import type { SettingsDraft, SettingsInput } from "./settings.types";
 
 export function settingsToDraft(settings: SettingsInput): SettingsDraft {
   return {
-    opensAt: settings.opensAt,
-    closesAt: settings.closesAt,
+    weeklyHours: settings.weeklyHours,
     slotCapacity: String(settings.slotCapacity),
   };
 }
@@ -30,9 +13,22 @@ export function rebaseSettingsDraft(
   fresh: SettingsDraft,
 ): SettingsDraft {
   return {
-    opensAt: draft.opensAt === baseline.opensAt ? fresh.opensAt : draft.opensAt,
-    closesAt:
-      draft.closesAt === baseline.closesAt ? fresh.closesAt : draft.closesAt,
+    weeklyHours: draft.weeklyHours.map((day, index) => {
+      const original = baseline.weeklyHours[index];
+      const server = fresh.weeklyHours[index];
+
+      if (!original || !server) {
+        throw new Error("Incomplete weekly schedule");
+      }
+
+      // Каждая из двух ячеек может независимо меняться у сотрудника и на сервере.
+      return {
+        opensAt:
+          day.opensAt === original.opensAt ? server.opensAt : day.opensAt,
+        closesAt:
+          day.closesAt === original.closesAt ? server.closesAt : day.closesAt,
+      };
+    }),
     slotCapacity:
       draft.slotCapacity === baseline.slotCapacity
         ? fresh.slotCapacity
@@ -41,12 +37,16 @@ export function rebaseSettingsDraft(
 }
 
 export function sameSettings(
-  left: SettingsInput,
-  right: SettingsInput,
+  left: SettingsInput | SettingsDraft,
+  right: SettingsInput | SettingsDraft,
 ): boolean {
   return (
-    left.opensAt === right.opensAt &&
-    left.closesAt === right.closesAt &&
-    left.slotCapacity === right.slotCapacity
+    left.slotCapacity === right.slotCapacity &&
+    left.weeklyHours.length === right.weeklyHours.length &&
+    left.weeklyHours.every((day, index) => {
+      const other = right.weeklyHours[index];
+
+      return day.opensAt === other?.opensAt && day.closesAt === other.closesAt;
+    })
   );
 }

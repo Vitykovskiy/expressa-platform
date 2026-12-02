@@ -35,8 +35,13 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
       const before = readOperatingSettings(old.rows);
 
       if (
-        before.opensAt === command.settings.opensAt &&
-        before.closesAt === command.settings.closesAt &&
+        before.weeklyHours.every((day, index) => {
+          const next = command.settings.weeklyHours[index];
+
+          return (
+            day.opensAt === next?.opensAt && day.closesAt === next.closesAt
+          );
+        }) &&
         before.slotCapacity === command.settings.slotCapacity
       ) {
         await client.query("COMMIT");
@@ -45,10 +50,9 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
       }
 
       const updated = await client.query<OperatingSettingsDatabaseRow>(
-        `UPDATE service_operating_settings SET opens_at = $1::time, closes_at = $2::time, slot_capacity = $3, updated_at = $4, updated_by = $5 WHERE id = 1 RETURNING ${operatingSettingsProjection}`,
+        `UPDATE service_operating_settings SET weekly_hours = $1::jsonb, slot_capacity = $2, updated_at = $3, updated_by = $4 WHERE id = 1 RETURNING ${operatingSettingsProjection}`,
         [
-          command.settings.opensAt,
-          command.settings.closesAt,
+          JSON.stringify(command.settings.weeklyHours),
           command.settings.slotCapacity,
           command.occurredAt,
           command.actorId,

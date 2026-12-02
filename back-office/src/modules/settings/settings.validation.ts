@@ -3,23 +3,52 @@ import {
   SETTINGS_CAPACITY_PATTERN,
   SETTINGS_MESSAGES,
   SETTINGS_TIME_PATTERN,
+  SETTINGS_WEEKDAYS,
 } from "./settings.constants";
-import type { SettingsDraft, SettingsInput } from "./settings.types";
+import type { DailyHours, SettingsDraft } from "./settings.types";
 
-export function isSettingsInputValid(value: SettingsInput): boolean {
-  return hasValidHours(value) && hasValidCapacity(value.slotCapacity);
+function validateHours(day: DailyHours) {
+  const opensAt = !SETTINGS_TIME_PATTERN.test(day.opensAt);
+  const closesAt = !SETTINGS_TIME_PATTERN.test(day.closesAt);
+
+  if (opensAt || closesAt) {
+    return { opensAt, closesAt, message: SETTINGS_MESSAGES.invalidTime };
+  }
+
+  if (day.opensAt >= day.closesAt) {
+    return {
+      opensAt: false,
+      closesAt: true,
+      message: SETTINGS_MESSAGES.invalidHours,
+    };
+  }
+
+  return { opensAt: false, closesAt: false, message: "" };
 }
 
-function hasValidHours(value: SettingsInput): boolean {
-  // После проверки HH:mm строковый порядок совпадает с порядком часов.
+export function isWeeklyHours(hours: unknown): hours is readonly DailyHours[] {
   return (
-    SETTINGS_TIME_PATTERN.test(value.opensAt) &&
-    SETTINGS_TIME_PATTERN.test(value.closesAt) &&
-    value.opensAt < value.closesAt
+    Array.isArray(hours) &&
+    hours.length === SETTINGS_WEEKDAYS.length &&
+    hours.every((day: unknown) => {
+      if (
+        typeof day !== "object" ||
+        day === null ||
+        !("opensAt" in day) ||
+        typeof day.opensAt !== "string" ||
+        !("closesAt" in day) ||
+        typeof day.closesAt !== "string"
+      ) {
+        return false;
+      }
+
+      return !validateHours({ opensAt: day.opensAt, closesAt: day.closesAt })
+        .message;
+    })
   );
 }
 
-function hasValidCapacity(capacity: number): boolean {
+export function hasValidCapacity(capacity: number): boolean {
   return (
     Number.isInteger(capacity) &&
     capacity >= 1 &&
@@ -28,21 +57,22 @@ function hasValidCapacity(capacity: number): boolean {
 }
 
 export function validateSettingsDraft(draft: SettingsDraft) {
-  const input = {
-    opensAt: draft.opensAt,
-    closesAt: draft.closesAt,
-    slotCapacity: Number(draft.slotCapacity),
-  };
-
-  const hoursValid = hasValidHours(input);
+  const slotCapacity = Number(draft.slotCapacity);
+  const hours = draft.weeklyHours.map(validateHours);
+  const hoursValid =
+    hours.length === SETTINGS_WEEKDAYS.length &&
+    hours.every((day) => !day.message);
   const capacityValid =
     SETTINGS_CAPACITY_PATTERN.test(draft.slotCapacity) &&
-    hasValidCapacity(input.slotCapacity);
+    hasValidCapacity(slotCapacity);
 
   return {
-    input: hoursValid && capacityValid ? input : null,
+    input:
+      hoursValid && capacityValid
+        ? { weeklyHours: draft.weeklyHours, slotCapacity }
+        : null,
     errors: {
-      hours: hoursValid ? "" : SETTINGS_MESSAGES.invalidHours,
+      hours,
       capacity: capacityValid ? "" : SETTINGS_MESSAGES.invalidCapacity,
     },
   };

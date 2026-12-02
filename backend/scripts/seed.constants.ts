@@ -14,8 +14,8 @@ export const operatingSettingsSeed = {
 } as const;
 
 export const operatingSettingsInsertSql = `
-  INSERT INTO service_operating_settings (id, opens_at, closes_at, slot_capacity)
-  VALUES (1, $1::time, $2::time, $3)
+  INSERT INTO service_operating_settings (id, weekly_hours, slot_capacity)
+  VALUES (1, $1::jsonb, $2)
   ON CONFLICT (id) DO NOTHING
 `;
 

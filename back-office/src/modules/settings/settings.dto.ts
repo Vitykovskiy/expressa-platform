@@ -1,6 +1,6 @@
 import { serviceTimeZone } from "../../shared/service-time.constants";
 import { SETTINGS_TIMESTAMP_PATTERN } from "./settings.constants";
-import { isSettingsInputValid } from "./settings.validation";
+import { hasValidCapacity, isWeeklyHours } from "./settings.validation";
 import type { OperatingSettingsDto } from "./settings.dto.types";
 
 export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
@@ -9,12 +9,11 @@ export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
   }
 
   if (
-    !("opensAt" in value) ||
-    typeof value.opensAt !== "string" ||
-    !("closesAt" in value) ||
-    typeof value.closesAt !== "string" ||
+    !("weeklyHours" in value) ||
+    !isWeeklyHours(value.weeklyHours) ||
     !("slotCapacity" in value) ||
-    typeof value.slotCapacity !== "number"
+    typeof value.slotCapacity !== "number" ||
+    !hasValidCapacity(value.slotCapacity)
   ) {
     return null;
   }
@@ -33,17 +32,12 @@ export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
   }
 
   const dto: OperatingSettingsDto = {
-    opensAt: value.opensAt,
-    closesAt: value.closesAt,
+    weeklyHours: value.weeklyHours,
     slotCapacity: value.slotCapacity,
     slotMinutes: value.slotMinutes,
     timeZone: value.timeZone,
     updatedAt: value.updatedAt,
   };
-
-  if (!isSettingsInputValid(dto)) {
-    return null;
-  }
 
   return dto;
 }
