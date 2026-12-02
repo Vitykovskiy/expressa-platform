@@ -25,7 +25,6 @@ export function useAuthEntry() {
   const phoneInvalid = shallowRef(false);
   const pending = shallowRef(false);
   const coolingDown = shallowRef(false);
-  const confirmationBlocked = shallowRef(false);
   let cooldownDeadlineMs = 0;
   let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   let activeOtpRequest: AbortController | null = null;
@@ -52,7 +51,8 @@ export function useAuthEntry() {
   const canConfirm = computed(
     () =>
       !pending.value &&
-      !confirmationBlocked.value &&
+      (step.value === "otp" || step.value === "invalid-code") &&
+      session.state.kind !== "staff" &&
       OTP_PATTERN.test(code.value),
   );
 
@@ -141,7 +141,6 @@ export function useAuthEntry() {
       case "sent":
         requestedPhone.value = targetPhone;
         code.value = "";
-        confirmationBlocked.value = false;
         step.value = "otp";
         imposeCooldown(outcome.retryAfterSeconds);
 
@@ -199,8 +198,6 @@ export function useAuthEntry() {
 
     switch (outcome.kind) {
       case "staff":
-        confirmationBlocked.value = true;
-
         return;
       case "denied":
         resetEntry();
@@ -221,8 +218,7 @@ export function useAuthEntry() {
 
         return;
       case "uncertain":
-        confirmationBlocked.value = true;
-        reportError(AUTH_MESSAGES.verifyUncertain);
+        step.value = "uncertain";
 
         return;
       case "anonymous":
@@ -244,7 +240,6 @@ export function useAuthEntry() {
     code.value = "";
     requestedPhone.value = "";
     phoneInvalid.value = false;
-    confirmationBlocked.value = false;
   }
 
   async function changeNumber() {

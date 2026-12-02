@@ -1,1 +1,2 @@
-export type AuthStep = "phone" | "otp" | "invalid-code" | "expired";
+export type AuthStep =
+  "phone" | "otp" | "invalid-code" | "expired" | "uncertain";

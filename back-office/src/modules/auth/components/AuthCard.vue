@@ -41,7 +41,7 @@
       </template>
       <template v-else>
         <p class="sent-copy">Номер: {{ phone }}</p>
-        <div v-if="!isExpired" class="otp-field">
+        <div v-if="!isExpired && !isVerificationUncertain" class="otp-field">
           <label class="field-label" for="auth-code">Код из сообщения</label>
           <input
             id="auth-code"
@@ -59,7 +59,7 @@
           />
         </div>
         <p
-          v-if="showCodeError"
+          v-if="codeErrorMessage"
           id="code-error"
           class="inline-error code-error"
           role="alert"
@@ -67,6 +67,7 @@
           <img :src="errorIcon" alt="" /><span>{{ codeErrorMessage }}</span>
         </p>
         <button
+          v-if="!isVerificationUncertain"
           class="auth-button primary"
           type="submit"
           :disabled="codeActionDisabled"
@@ -74,11 +75,13 @@
           {{ codeActionLabel }}
         </button>
         <button
-          class="auth-button ghost change-number"
+          class="auth-button"
+          :class="isVerificationUncertain ? 'primary' : 'ghost change-number'"
           type="button"
           @click="emit('changeNumberRequested')"
         >
-          <img :src="arrowIcon" alt="" />Изменить номер
+          <img v-if="!isVerificationUncertain" :src="arrowIcon" alt="" />
+          {{ isVerificationUncertain ? "Начать заново" : "Изменить номер" }}
         </button>
       </template>
     </form>
@@ -88,6 +91,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import { usePhoneField } from "../../../shared/ui/phone/usePhoneField";
+import { AUTH_MESSAGES } from "../useAuthEntry.constants";
 import arrowIcon from "./assets/arrow-left.svg";
 import errorIcon from "./assets/error.svg";
 import phoneIcon from "./assets/phone.svg";
@@ -103,16 +107,24 @@ const codeInput = useTemplateRef<globalThis.HTMLInputElement>("codeInput");
 const isPhone = computed(() => props.step === "phone");
 const isExpired = computed(() => props.step === "expired");
 const isInvalidCode = computed(() => props.step === "invalid-code");
+const isVerificationUncertain = computed(() => props.step === "uncertain");
 
-const showCodeError = computed(() => isExpired.value || isInvalidCode.value);
 const phoneErrorMessage = computed(() =>
   props.phoneInvalid ? "Введите корректный номер телефона" : props.phoneError,
 );
-const codeErrorMessage = computed(() =>
-  isExpired.value
-    ? "Срок действия кода истёк."
-    : "Неверный код. Проверьте цифры в сообщении.",
-);
+const codeErrorMessage = computed(() => {
+  switch (props.step) {
+    case "expired":
+      return "Срок действия кода истёк.";
+    case "invalid-code":
+      return "Неверный код. Проверьте цифры в сообщении.";
+    case "uncertain":
+      return AUTH_MESSAGES.verifyUncertain;
+    case "phone":
+    case "otp":
+      return "";
+  }
+});
 
 const codeActionLabel = computed(() =>
   isExpired.value ? "Получить новый код" : "Подтвердить",
@@ -313,7 +325,7 @@ onMounted(async () => {
   margin-top: 8px;
 }
 .code-error {
-  height: 38px;
+  min-height: 38px;
 }
 .otp-field + .code-error {
   padding-top: 8px;
