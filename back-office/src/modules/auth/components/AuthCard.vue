@@ -17,7 +17,7 @@
             placeholder="+7 900 000-00-00"
             :value="phone"
             :aria-invalid="phoneInvalid"
-            :aria-describedby="phoneInvalid ? 'phone-error' : 'phone-help'"
+            :aria-describedby="phoneErrorMessage ? 'phone-error' : 'phone-help'"
             @input="emitPhoneChange"
             @beforeinput="handlePhoneDeletion"
             @keydown.enter.prevent="submitEntry"
@@ -25,14 +25,12 @@
           <img class="phone-icon" :src="phoneIcon" alt="" />
         </div>
         <p
-          v-if="phoneInvalid"
+          v-if="phoneErrorMessage"
           id="phone-error"
           class="inline-error phone-error"
           role="alert"
         >
-          <img :src="errorIcon" alt="" /><span
-            >Введите корректный номер телефона</span
-          >
+          <img :src="errorIcon" alt="" /><span>{{ phoneErrorMessage }}</span>
         </p>
         <button class="auth-button primary" type="submit" :disabled="!canSend">
           Отправить код
@@ -107,6 +105,9 @@ const isExpired = computed(() => props.step === "expired");
 const isInvalidCode = computed(() => props.step === "invalid-code");
 
 const showCodeError = computed(() => isExpired.value || isInvalidCode.value);
+const phoneErrorMessage = computed(() =>
+  props.phoneInvalid ? "Введите корректный номер телефона" : props.phoneError,
+);
 const codeErrorMessage = computed(() =>
   isExpired.value
     ? "Срок действия кода истёк."
@@ -307,6 +308,9 @@ onMounted(async () => {
 .inline-error img {
   flex-shrink: 0;
   margin-top: 2px;
+}
+.phone-error {
+  margin-top: 8px;
 }
 .code-error {
   height: 38px;

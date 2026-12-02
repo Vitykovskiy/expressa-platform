@@ -37,11 +37,17 @@ export function useAuthEntry() {
   const shownPhone = computed(() =>
     requestedPhone.value ? displayPhone(requestedPhone.value) : phone.value,
   );
+  const phoneError = computed(() => {
+    const current = notice.current;
+
+    return current?.scope === "auth-phone" ? current.message : "";
+  });
   const canSend = computed(
     () =>
       !pending.value &&
-      !coolingDown.value &&
-      (step.value === "expired" || normalizedPhone.value !== null),
+      (step.value === "expired"
+        ? !coolingDown.value
+        : normalizedPhone.value !== null),
   );
   const canConfirm = computed(
     () =>
@@ -54,7 +60,19 @@ export function useAuthEntry() {
     notice.show("error", message, "auth");
   }
 
+  function reportSendError(message: string) {
+    notice.show(
+      "error",
+      message,
+      step.value === "phone" ? "auth-phone" : "auth",
+    );
+  }
+
   function setPhone(value: string) {
+    if (value !== phone.value) {
+      notice.clear("auth-phone");
+    }
+
     phone.value = value;
     phoneInvalid.value = !canMaskPhoneInput(value);
   }
@@ -98,13 +116,14 @@ export function useAuthEntry() {
       return;
     }
 
-    if (pending.value || coolingDown.value) {
+    if (!canSend.value) {
       return;
     }
 
     const controller = new AbortController();
 
     notice.clear("auth");
+    notice.clear("auth-phone");
     activeOtpRequest = controller;
     pending.value = true;
 
@@ -128,11 +147,11 @@ export function useAuthEntry() {
 
         return;
       case "rate-limited":
-        if (outcome.retryAfterSeconds !== null) {
+        if (step.value === "expired" && outcome.retryAfterSeconds !== null) {
           imposeCooldown(outcome.retryAfterSeconds);
         }
 
-        reportError(AUTH_MESSAGES.cooldown);
+        reportSendError(AUTH_MESSAGES.cooldown);
 
         return;
       case "invalid-phone":
@@ -141,11 +160,11 @@ export function useAuthEntry() {
 
         return;
       case "unavailable":
-        reportError(AUTH_MESSAGES.sendUnavailable);
+        reportSendError(AUTH_MESSAGES.sendUnavailable);
 
         return;
       case "uncertain":
-        reportError(AUTH_MESSAGES.sendUncertain);
+        reportSendError(AUTH_MESSAGES.sendUncertain);
 
         return;
       case "cancelled":
@@ -185,7 +204,7 @@ export function useAuthEntry() {
         return;
       case "denied":
         resetEntry();
-        reportError(AUTH_MESSAGES.accessDenied);
+        notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
 
         return;
       case "invalid-code":
@@ -286,6 +305,7 @@ export function useAuthEntry() {
     shownPhone,
     code: readonly(code),
     phoneInvalid: readonly(phoneInvalid),
+    phoneError,
     pending: readonly(pending),
     canSend,
     canConfirm,

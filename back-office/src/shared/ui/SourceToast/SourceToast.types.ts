@@ -10,7 +10,7 @@ export interface SourceToastEmits {
 }
 
 export type OperationNoticeScope =
-  AppSection | "auth" | "navigation" | "notifications";
+  AppSection | "auth" | "auth-phone" | "navigation" | "notifications";
 
 export interface OperationNotice extends SourceToastProps {
   readonly id: number;

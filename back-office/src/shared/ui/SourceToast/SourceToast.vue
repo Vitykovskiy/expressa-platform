@@ -6,13 +6,14 @@
       </div>
       <p class="source-toast__message">{{ props.message }}</p>
 
-      <OperationsButton
-        label="Закрыть"
-        kind="ghost"
+      <button
+        type="button"
+        aria-label="Закрыть"
         class="source-toast__close"
-        compact
         @click="emit('dismiss')"
-      />
+      >
+        <span aria-hidden="true">×</span>
+      </button>
     </div>
     <div v-if="$slots.action" class="source-toast__actions">
       <slot name="action" />
@@ -22,7 +23,6 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import OperationsButton from "../operations/OperationsButton.vue";
 import { TOAST_ICONS } from "./SourceToast.constants";
 import type { SourceToastEmits, SourceToastProps } from "./SourceToast.types";
 import "../operations/operations.tokens.css";
@@ -73,6 +73,19 @@ const icon = computed(() => `url("${TOAST_ICONS[props.type]}")`);
 }
 .source-toast__close {
   flex-shrink: 0;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-foreground-muted);
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.source-toast__close:focus-visible {
+  outline: 2px solid var(--color-primary);
 }
 .source-toast__actions {
   display: flex;

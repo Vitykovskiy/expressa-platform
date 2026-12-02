@@ -27,8 +27,8 @@
       :attach="notice.activeDialog ?? false"
       location="top"
       variant="text"
-      :model-value="notice.current !== null"
-      :timeout="routineNotice ? ROUTINE_NOTICE_TIMEOUT_MS : -1"
+      :model-value="currentToast !== null"
+      :timeout="noticeTimeout"
       :z-index="2500"
       @update:model-value="updateNoticeVisibility"
     >
@@ -64,6 +64,7 @@ import type { OperationNotice } from "../shared/ui/SourceToast/SourceToast.types
 import type { LogoutProofSupplier } from "../modules/session/session.types";
 import { useSessionStore } from "../modules/session/session.store";
 import {
+  NOTICE_TIMEOUT_MS,
   ROUTINE_NOTICE_TIMEOUT_MS,
   STAFF_SESSION_EXPIRED_MESSAGE,
 } from "../shared/ui/SourceToast/SourceToast.constants";
@@ -129,9 +130,15 @@ const navigationBusy = computed(
     domains.availability.pendingChange !== null,
 );
 
+const currentToast = computed(() => {
+  const current = notice.current;
+
+  return current?.scope === "auth-phone" ? null : current;
+});
+
 const noticeReturn = computed(() => {
   const source = APP_NAVIGATION.find(
-    ({ section }) => section === notice.current?.scope,
+    ({ section }) => section === currentToast.value?.scope,
   );
 
   if (
@@ -156,7 +163,7 @@ const noticeReturn = computed(() => {
 
 // Сохраняет текст на время анимации закрытия.
 const displayedNotice = computed<OperationNotice | undefined>(
-  (previous) => notice.current ?? previous,
+  (previous) => currentToast.value ?? previous,
 );
 
 const routineNotice = computed(
@@ -166,7 +173,19 @@ const routineNotice = computed(
     notice.activeDialog === null,
 );
 
+const noticeTimeout = computed(() => {
+  if (noticeReturn.value !== null) {
+    return -1;
+  }
+
+  return routineNotice.value ? ROUTINE_NOTICE_TIMEOUT_MS : NOTICE_TIMEOUT_MS;
+});
+
 function dismissNotice() {
+  if (currentToast.value === null) {
+    return;
+  }
+
   const dialog = notice.activeDialog;
   const focused = globalThis.document.activeElement;
 
@@ -409,7 +428,7 @@ async function restoreSession() {
   restoring.value = false;
 
   if (outcome.kind === "denied") {
-    notice.show("error", AUTH_MESSAGES.accessDenied, "auth");
+    notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
   } else if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
     notice.show("error", APP_MESSAGES.restoreFailure, "auth");
   }

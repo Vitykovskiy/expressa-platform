@@ -7,6 +7,7 @@
       :phone="visiblePhone"
       :code="code"
       :phone-invalid="phoneInvalid"
+      :phone-error="phoneError"
       :can-send="canSend"
       :can-confirm="canConfirm"
       @phone-changed="setPhone"
@@ -43,6 +44,7 @@ const {
   shownPhone,
   code,
   phoneInvalid,
+  phoneError,
   pending,
   canSend,
   canConfirm,
@@ -64,6 +66,12 @@ async function focusActiveEntry() {
 
   // За время обновления DOM KeepAlive мог скрыть вход; фокус остаётся в рабочем разделе.
   if (!isPageActive || entry.value === null) {
+    return;
+  }
+
+  if (step.value === "phone" && phoneError.value !== "") {
+    entry.value.focus({ preventScroll: true });
+
     return;
   }
 
