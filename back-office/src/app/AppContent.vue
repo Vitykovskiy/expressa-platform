@@ -11,13 +11,35 @@
   >
     <OperationsModal
       :open="accountDialog !== null"
-      :title="
-        accountDialog === 'logout' ? 'Выйти из аккаунта?' : 'Настройки аккаунта'
-      "
+      :title="accountDialogTitle"
       :layout="accountDialog === 'logout' ? 'confirmation' : 'form'"
       bottom-sheet
       @close="closeAccount"
     >
+      <template v-if="accountDialog === 'settings'" #header="{ titleId }">
+        <div class="account-settings__header">
+          <h2 :id="titleId">{{ accountDialogTitle }}</h2>
+          <button
+            type="button"
+            class="account-settings__close"
+            aria-label="Закрыть настройки аккаунта"
+            @click="closeAccount"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </template>
       <OrderNotificationsToggle
         v-if="accountDialog === 'settings' && !administrator"
       />
@@ -36,15 +58,13 @@
             @click="confirmLogout"
           />
         </template>
-        <template v-else>
-          <OperationsButton
-            label="Выйти"
-            kind="ghost"
-            compact
-            @click="requestLogout"
-          />
-          <OperationsButton label="Готово" compact @click="closeAccount" />
-        </template>
+        <OperationsButton
+          v-else
+          class="account-settings__logout"
+          label="Выйти из аккаунта"
+          kind="secondary"
+          @click="requestLogout"
+        />
       </template>
     </OperationsModal>
     <OperationsModal
@@ -128,7 +148,13 @@ const settings = useSettingsStore();
 const notifications = useNotificationsStore();
 const content = useTemplateRef<globalThis.HTMLDivElement>("content");
 const accountDialog = shallowRef<"settings" | "logout" | null>(null);
+let accountTrigger: globalThis.HTMLButtonElement | null = null;
 
+const accountDialogTitle = computed(() =>
+  accountDialog.value === "logout"
+    ? "Выйти из аккаунта?"
+    : "Настройки аккаунта",
+);
 const administrator = computed(
   () => props.session.identity.employee.role === "administrator",
 );
@@ -204,7 +230,14 @@ const pageEvents = computed(() =>
       },
 );
 
-function showAccount() {
+function showAccount(event: MouseEvent) {
+  if (
+    accountDialog.value === null &&
+    event.currentTarget instanceof globalThis.HTMLButtonElement
+  ) {
+    accountTrigger = event.currentTarget;
+  }
+
   accountDialog.value = "settings";
 
   if (!administrator.value) {
@@ -213,8 +246,12 @@ function showAccount() {
 }
 
 function closeAccount() {
+  const trigger = accountTrigger;
+
+  accountTrigger = null;
   accountDialog.value = null;
   notifications.close();
+  void nextTick(() => trigger?.focus({ preventScroll: true }));
 }
 
 function requestLogout() {
@@ -278,6 +315,40 @@ onScopeDispose(() => settings.deactivate());
 </script>
 
 <style scoped>
+.account-settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.account-settings__header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.account-settings__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-foreground-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.account-settings__close:hover {
+  background: var(--color-background);
+}
+.account-settings__close:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+.account-settings__logout {
+  width: 100%;
+}
 .staff-content {
   flex: 1;
   min-width: 0;

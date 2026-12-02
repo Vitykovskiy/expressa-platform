@@ -11,7 +11,7 @@ export interface AppLayoutProps {
 }
 
 export interface AppLayoutEmits {
-  showAccount: [];
+  showAccount: [event: MouseEvent];
   openNotification: [];
 }
 

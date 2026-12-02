@@ -9,7 +9,7 @@
         ><button
           class="quiet-action"
           type="button"
-          @click="emit('showAccount')"
+          @click="emit('showAccount', $event)"
         >
           Аккаунт
         </button></template
@@ -64,7 +64,7 @@ const emit = defineEmits<AppLayoutEmits>();
 defineSlots<AppLayoutSlots>();
 
 provide(OPERATIONS_PAGE_ACCOUNT_ACTIONS, {
-  showAccount: () => emit("showAccount"),
+  showAccount: (event) => emit("showAccount", event),
 });
 </script>
 
