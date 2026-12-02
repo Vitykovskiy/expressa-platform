@@ -5,7 +5,7 @@ import {
 } from "../../shared/api/http-error";
 import { SETTINGS_ENDPOINT } from "./settings.constants";
 import { parseSettingsDto } from "./settings.dto";
-import { sameSettings } from "./settings.mapper";
+import { mapSettings, sameSettings } from "./settings.mapper";
 import type {
   SettingsInput,
   SettingsReadOutcome,
@@ -40,7 +40,7 @@ export async function readSettings(
     return { kind: "failed" };
   }
 
-  return { kind: "loaded", settings: dto };
+  return { kind: "loaded", settings: mapSettings(dto) };
 }
 
 export async function saveSettings(
@@ -81,5 +81,5 @@ export async function saveSettings(
     return { kind: "failed" };
   }
 
-  return { kind: "confirmed", settings: dto };
+  return { kind: "confirmed", settings: mapSettings(dto) };
 }

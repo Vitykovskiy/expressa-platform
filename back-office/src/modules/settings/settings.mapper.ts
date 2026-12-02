@@ -1,4 +1,22 @@
-import type { SettingsDraft, SettingsInput } from "./settings.types";
+import type { OperatingSettingsDto } from "./settings.dto.types";
+import type {
+  OperatingSettings,
+  SettingsDraft,
+  SettingsInput,
+} from "./settings.types";
+
+export function mapSettings(dto: OperatingSettingsDto): OperatingSettings {
+  return {
+    weeklyHours: dto.weeklyHours.map(({ opensAt, closesAt }) => ({
+      opensAt,
+      closesAt,
+    })),
+    slotCapacity: dto.slotCapacity,
+    slotMinutes: dto.slotMinutes,
+    timeZone: dto.timeZone,
+    updatedAt: dto.updatedAt,
+  };
+}
 
 export function settingsToDraft(settings: SettingsInput): SettingsDraft {
   return {

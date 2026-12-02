@@ -174,6 +174,7 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
     jsonb_array_length(hours) = 7 AND NOT EXISTS (
       SELECT FROM jsonb_array_elements(hours) AS days(day)
       WHERE (jsonb_typeof(day) = 'object'
+        AND day = jsonb_build_object('opensAt', day->'opensAt', 'closesAt', day->'closesAt')
         AND (day->>'opensAt') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
         AND (day->>'closesAt') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
         AND day->>'opensAt' < day->>'closesAt') IS NOT TRUE
