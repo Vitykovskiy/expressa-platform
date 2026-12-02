@@ -21,6 +21,5 @@ export interface AppNavigationItem extends AppNavigationIcon {
 }
 
 export interface AppNavigationSlots {
-  selection?(): unknown;
   actions?(): unknown;
 }

@@ -26,7 +26,7 @@
         </a>
       </RouterLink>
       <div class="navigation-actions">
-        <slot name="selection" /><slot name="actions" />
+        <slot name="actions" />
       </div>
     </nav>
     <nav class="mobile-navigation" aria-label="Разделы сотрудника">

@@ -4,10 +4,6 @@
       v-if="staffSession !== null"
       :key="sessionKey"
       :session="staffSession"
-      :notification-order="notificationOrder"
-      :notification-message="notificationMessage"
-      :navigation-busy="navigationBusy"
-      @open-notification="openNotification"
       @logout="logout"
       @session-expired="expireStaffSession"
     />
@@ -17,41 +13,40 @@
         :session-pending="restoring || session.state.kind === 'pending'"
       />
     </KeepAlive>
-    <VSnackbar
-      :key="displayedNotice?.id ?? 0"
-      class="app-toast"
-      :class="{
-        'app-toast--dialog': notice.activeDialog !== null,
-        'app-toast--routine': routineNotice,
-      }"
-      :attach="notice.activeDialog ?? false"
-      location="top"
-      variant="text"
-      :model-value="currentToast !== null"
+    <SourceToast
+      v-if="displayedNotice"
+      :key="displayedNotice.id"
+      :notice="displayedNotice"
+      :visible="foregroundNotice !== null"
+      :dialog="notice.activeDialog"
       :timeout="noticeTimeout"
-      :z-index="2500"
-      @update:model-value="updateNoticeVisibility"
+      @dismiss="dismissNotice"
     >
-      <SourceToast
-        v-if="displayedNotice"
-        :type="displayedNotice.type"
-        :message="displayedNotice.message"
-        @dismiss="dismissNotice"
-      >
-        <template v-if="noticeReturn" #action>
-          <RouterLink class="app-toast__return" :to="noticeReturn.href">
-            {{ noticeReturn.label }}
-          </RouterLink>
-        </template>
-      </SourceToast>
-    </VSnackbar>
+      <template v-if="noticeReturn || selectionVisible" #action="{ noticeId }">
+        <RouterLink
+          v-if="noticeReturn"
+          class="app-toast__action"
+          :to="noticeReturn.href"
+        >
+          {{ noticeReturn.label }}
+        </RouterLink>
+        <button
+          v-else
+          type="button"
+          class="app-toast__action"
+          :disabled="navigationBusy"
+          @click="openNotification(noticeId)"
+        >
+          Открыть выбранный заказ
+        </button>
+      </template>
+    </SourceToast>
   </VApp>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, shallowRef, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { VSnackbar } from "vuetify/components/VSnackbar";
 import {
   currentIntentWorker,
   parseNativeOrderIntent,
@@ -60,7 +55,6 @@ import {
 } from "../modules/notifications/native-intent";
 import type { NativeOrderIntent } from "../modules/notifications/native-intent.types";
 import type { NativeIntentBinding } from "./App.types";
-import type { OperationNotice } from "../shared/ui/SourceToast/SourceToast.types";
 import type { LogoutProofSupplier } from "../modules/session/session.types";
 import { useSessionStore } from "../modules/session/session.store";
 import {
@@ -97,6 +91,7 @@ const notificationIntent = shallowRef<NativeOrderIntent | null>(null);
 const notificationMessage = shallowRef("");
 const domains = useApplicationDomains(expireStaffSession, online);
 let intentBinding: NativeIntentBinding | null = null;
+let selectedIntentConsumption: Promise<boolean> | null = null;
 let bindingEpoch = 0;
 let receptionEpoch = 0;
 let disposed = false;
@@ -116,12 +111,9 @@ const sessionKey = computed(() => {
   return `${current.identity.id}:${current.identity.employee.role}:${current.accessToken}`;
 });
 
-const notificationOrder = computed(
-  () => notificationIntent.value?.orderId ?? null,
-);
-
 const navigationBusy = computed(
   () =>
+    notice.activeDialog !== null ||
     domains.orders.pendingOrderId !== null ||
     domains.orders.dialog !== null ||
     domains.catalog.saving ||
@@ -161,46 +153,90 @@ const noticeReturn = computed(() => {
   return { href, label };
 });
 
-// Сохраняет текст на время анимации закрытия.
-const displayedNotice = computed<OperationNotice | undefined>(
-  (previous) => currentToast.value ?? previous,
+const foregroundNotice = computed(() => {
+  if (currentToast.value !== null) {
+    return currentToast.value;
+  }
+
+  const intent = notificationIntent.value;
+
+  if (intent === null || intent.expiresAt <= Date.now()) {
+    return null;
+  }
+
+  return {
+    id: intent.id,
+    type: "info" as const,
+    message: notificationMessage.value,
+  };
+});
+
+const selectionVisible = computed(
+  () => typeof foregroundNotice.value?.id === "string",
 );
 
-const routineNotice = computed(
-  () =>
-    displayedNotice.value?.type === "success" &&
-    noticeReturn.value === null &&
-    notice.activeDialog === null,
+// Текст сохраняется до завершения анимации закрытия.
+const displayedNotice = computed<typeof foregroundNotice.value>(
+  (previous) => foregroundNotice.value ?? previous ?? null,
 );
 
 const noticeTimeout = computed(() => {
-  if (noticeReturn.value !== null) {
+  if (selectionVisible.value || noticeReturn.value !== null) {
     return -1;
   }
 
-  return routineNotice.value ? ROUTINE_NOTICE_TIMEOUT_MS : NOTICE_TIMEOUT_MS;
+  return currentToast.value?.type === "success"
+    ? ROUTINE_NOTICE_TIMEOUT_MS
+    : NOTICE_TIMEOUT_MS;
 });
 
-function dismissNotice() {
-  if (currentToast.value === null) {
+function dismissNotice(id: number | string) {
+  if (foregroundNotice.value?.id !== id) {
     return;
   }
 
-  const dialog = notice.activeDialog;
-  const focused = globalThis.document.activeElement;
+  if (currentToast.value !== null) {
+    notice.clear();
 
-  notice.clear();
+    return;
+  }
 
-  if (dialog?.contains(focused) && focused?.closest(".app-toast")) {
-    dialog.focus({ preventScroll: true });
+  const intent = notificationIntent.value;
+  const binding = intentBinding;
+
+  if (intent && binding && intent.id === id) {
+    notificationIntent.value = null;
+    void requestNativeIntent(
+      binding.worker,
+      "consume",
+      binding.lifetime,
+      intent,
+    );
   }
 }
 
-function updateNoticeVisibility(visible: boolean) {
-  if (!visible) {
-    dismissNotice();
-  }
-}
+watch(
+  notificationIntent,
+  (intent, _previous, onCleanup) => {
+    selectedIntentConsumption = null;
+
+    if (intent === null) {
+      return;
+    }
+
+    const timer = globalThis.setTimeout(
+      () => {
+        if (notificationIntent.value === intent) {
+          notificationIntent.value = null;
+        }
+      },
+      Math.max(0, intent.expiresAt - Date.now()),
+    );
+
+    onCleanup(() => globalThis.clearTimeout(timer));
+  },
+  { flush: "sync" },
+);
 
 async function bindNativeIntent() {
   const epoch = ++bindingEpoch;
@@ -334,43 +370,51 @@ async function inspectNotificationIntent(
 }
 
 function isCurrentIntentBinding(binding: NativeIntentBinding): boolean {
-  return intentBinding === binding && binding.ownerKey === sessionKey.value;
+  return (
+    intentBinding === binding &&
+    binding.ownerKey === sessionKey.value &&
+    globalThis.navigator.serviceWorker.controller === binding.worker
+  );
 }
 
-async function openNotification() {
+async function openNotification(noticeId: string | number) {
   const intent = notificationIntent.value;
   const binding = intentBinding;
 
-  if (intent === null || binding === null) {
+  if (intent === null || intent.id !== noticeId || binding === null) {
     return;
   }
 
-  if (navigationBusy.value || binding.ownerKey !== sessionKey.value) {
+  if (navigationBusy.value || !isCurrentIntentBinding(binding)) {
     return;
   }
 
-  const accepted = await requestNativeIntent(
+  // Если за время consume откроют диалог, подтверждение останется у этого
+  // выбора. Переход возможен только при следующем явном нажатии.
+  selectedIntentConsumption ??= requestNativeIntent(
     binding.worker,
     "consume",
     binding.lifetime,
     intent,
   );
+  const accepted = await selectedIntentConsumption;
 
-  if (
-    intentBinding !== binding ||
-    notificationIntent.value !== intent ||
-    binding.ownerKey !== sessionKey.value
-  ) {
+  if (notificationIntent.value !== intent || !isCurrentIntentBinding(binding)) {
     return;
   }
 
-  notificationIntent.value = null;
-
-  if (!accepted || navigationBusy.value) {
+  if (!accepted || intent.expiresAt <= Date.now()) {
+    notificationIntent.value = null;
     notice.show("warning", APP_MESSAGES.notificationExpired, "notifications");
 
     return;
   }
+
+  if (navigationBusy.value) {
+    return;
+  }
+
+  notificationIntent.value = null;
 
   try {
     await router.push({
@@ -519,46 +563,26 @@ onScopeDispose(() => {
 </script>
 
 <style scoped>
-:global(.app-toast.v-snackbar) {
-  margin-block-start: 24px;
-}
-:global(.app-toast .v-snackbar__wrapper) {
-  min-width: 0;
-  overflow: visible;
-}
-:global(.app-toast .v-snackbar__content) {
-  padding: 0;
-}
-:global(.app-toast--dialog.v-snackbar) {
-  position: static;
-  margin: 16px 0 0;
-}
-:global(.app-toast--dialog .v-snackbar__wrapper) {
-  position: relative;
-  max-width: 100%;
-}
-:global(.app-toast--dialog .source-toast) {
-  width: min(100%, 356px);
-}
-.app-toast__return {
+.app-toast__action {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--color-primary);
   font-size: 13px;
   font-weight: 500;
   line-height: 19.5px;
+  text-decoration: underline;
+  cursor: pointer;
 }
-.app-toast__return:focus-visible {
+.app-toast__action:disabled {
+  color: var(--color-foreground-muted);
+  cursor: default;
+}
+.app-toast__action:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;
-}
-@media (max-width: 767px) {
-  :global(.app-toast.v-snackbar) {
-    margin-block-start: 16px;
-  }
-  :global(.app-toast--routine.v-snackbar) {
-    margin-block-start: 60px;
-  }
 }
 </style>

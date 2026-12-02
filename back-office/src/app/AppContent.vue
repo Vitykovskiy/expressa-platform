@@ -4,11 +4,7 @@
     :administrator="administrator"
     :section="section"
     :navigation="navigation"
-    :notification-order="notificationOrder"
-    :notification-message="notificationMessage"
-    :navigation-busy="navigationBusy"
     @show-account="showAccount"
-    @open-notification="emit('openNotification')"
   >
     <OperationsModal
       :open="accountDialog !== null"

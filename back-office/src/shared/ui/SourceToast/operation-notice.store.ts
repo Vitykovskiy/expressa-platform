@@ -3,7 +3,7 @@ import { computed, onScopeDispose, readonly, shallowRef } from "vue";
 import type {
   OperationNotice,
   OperationNoticeScope,
-  SourceToastProps,
+  ToastContent,
 } from "./SourceToast.types";
 
 export const useOperationNoticeStore = defineStore("operation-notice", () => {
@@ -29,7 +29,7 @@ export const useOperationNoticeStore = defineStore("operation-notice", () => {
   }
 
   function show(
-    type: SourceToastProps["type"],
+    type: ToastContent["type"],
     message: string,
     scope: OperationNoticeScope,
   ) {

@@ -9,14 +9,10 @@ export interface AppLayoutProps {
   readonly administrator: boolean;
   readonly section: AppSection | null;
   readonly navigation: readonly AppNavigationItem[];
-  readonly notificationOrder: string | null;
-  readonly notificationMessage: string;
-  readonly navigationBusy: boolean;
 }
 
 export interface AppLayoutEmits {
   showAccount: [event: MouseEvent];
-  openNotification: [];
 }
 
 export interface AppLayoutSlots {

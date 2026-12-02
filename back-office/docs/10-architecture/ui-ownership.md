@@ -66,7 +66,7 @@ sources:
 | Запуск             | `app/bootstrap.ts`, `main.ts`                  | Pinia, Vuetify, настоящий App.                                                                                                                        |
 | Вход, сеанс и URL  | `app/App.vue`, `app/router.ts`                 | Restore/expiry/logout, ключ `ID:employee.role:token`, Vue Router, native intent/proof и фоновые сообщения.                                            |
 | Рабочий экран      | `app/AppContent.vue`                           | Композиция пяти страниц, роль и отказ, диалоги аккаунта и первого входа, активация catalog/settings/notifications, KeepAlive, title/content focus.    |
-| Адаптивный layout  | `layouts/AppLayout.vue`                        | Каркас workspace, AppNavigation, действия учётной записи и выбор уведомления; readonly props, события и один default slot.                            |
+| Адаптивный layout  | `layouts/AppLayout.vue`                        | Каркас workspace, AppNavigation и действия учётной записи; readonly props, события и один default slot.                                               |
 | Сброс идентичности | `app/useApplicationDomains.ts`                 | Смена ID, роли или token и потеря staff-сеанса очищают все защищённые владельцы. Ключ AppContent уничтожает сохранённые страницы.                     |
 | Вход               | `modules/auth/useAuthEntry.ts`                 | Телефон, OTP, cooldown, подтверждённый отказ, явный logout для смены номера.                                                                          |
 | Сеанс              | `modules/session/session.store.ts`             | Staff-context сеанс в памяти, проверка полного `/me` и активного employee, restore/expiry/logout.                                                     |
@@ -180,10 +180,11 @@ Restore использует серверную cookie. Только подтв�
 видимой подписи UTC.
 
 Общий канал уведомлений хранит источник операции и сбрасывает уведомление
-при старте повтора только для этого источника. Оболочка выводит
-результат в `SourceToast` внутри Vuetify Snackbar. При открытом диалоге
-Snackbar находится внутри его области фокуса. Обычный успех исчезает
-через четыре секунды, предупреждение и ошибка ждут закрытия.
+при старте повтора только для этого источника. Оболочка выбирает один результат или предложение открыть
+заказ. `SourceToast` выводит выбранное сообщение в Snackbar у верхнего
+края видимой области. В открытом диалоге этот же слой находится внутри его
+области фокуса, над прокручиваемым содержимым. Срок видимости сообщения
+зависит от его назначения по UI-контракту.
 При ответе после ухода добавляется ссылка в исходный раздел по [UI-контракту](../../../docs/50-interfaces/Back-office-UI.md#навигация-сотрудника).
 Ошибки явного включения и выключения push публикует тот же канал. Диалог
 показывает один `OperationsToggle`. Store готовит и проверяет подписку,
