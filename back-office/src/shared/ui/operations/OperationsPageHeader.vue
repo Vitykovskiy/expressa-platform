@@ -29,7 +29,7 @@ import type {
 } from "./OperationsPageHeader.types";
 
 const props = defineProps<OperationsPageHeaderProps>();
-const account = inject(OPERATIONS_PAGE_ACCOUNT_ACTIONS);
+const account = inject(OPERATIONS_PAGE_ACCOUNT_ACTIONS, undefined);
 const heading = useTemplateRef<globalThis.HTMLHeadingElement>("heading");
 
 function focusHeading() {

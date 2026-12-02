@@ -49,8 +49,7 @@
       <OperationsSkeleton
         v-if="props.loading && props.readFailure !== 'offline'"
         :label="loadingMessage"
-        variant="rows"
-        :count="4"
+        v-bind="SKELETON_SHAPES.rows"
       />
       <OperationsScreenState
         v-else-if="props.readFailure"
@@ -110,6 +109,7 @@ import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsTabs from "../../../shared/ui/operations/OperationsTabs.vue";
 import OperationsScreenState from "../../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../../shared/ui/operations/OperationsSkeleton.constants";
 import OperationsPageHeader from "../../../shared/ui/operations/OperationsPageHeader.vue";
 import { USER_ASSETS, USERS_FILTERS, USERS_TABS } from "./Users.constants";
 import UserRow from "./UserRow.vue";

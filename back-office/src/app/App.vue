@@ -1,16 +1,21 @@
 <template>
   <VApp>
     <AppContent
-      v-if="staffSession !== null"
+      v-if="staffSession !== null && !isLogin"
       :key="sessionKey"
       :session="staffSession"
       @logout="logout"
       @session-expired="expireStaffSession"
     />
+    <SessionRouteState
+      v-if="showRouteState"
+      :failed="restorePhase === 'failed'"
+      @retry="restoreSession"
+    />
     <KeepAlive :max="1">
       <AuthPage
-        v-if="staffSession === null"
-        :session-pending="restoring || session.state.kind === 'pending'"
+        v-if="!showRouteState && (isLogin || loggingOut)"
+        :session-pending="authPending"
       />
     </KeepAlive>
     <SourceToast
@@ -69,6 +74,8 @@ import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
 import AppContent from "./AppContent.vue";
+import SessionRouteState from "./SessionRouteState.vue";
+import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
 import { useApplicationDomains } from "./useApplicationDomains";
 
@@ -86,7 +93,9 @@ const navigationQuery = computed(() => {
 
   return query;
 });
-const restoring = shallowRef(true);
+const restorePhase = shallowRef<"checking" | "settled" | "failed">("checking");
+const loggingOut = shallowRef(false);
+const isLogin = computed(() => route.name === "login");
 const notificationIntent = shallowRef<NativeOrderIntent | null>(null);
 const notificationMessage = shallowRef("");
 const domains = useApplicationDomains(expireStaffSession, online);
@@ -99,6 +108,34 @@ let disposed = false;
 const staffSession = computed(() =>
   session.state.kind === "staff" ? session.state.session : null,
 );
+
+const authPending = computed(
+  () =>
+    restorePhase.value === "checking" ||
+    session.state.kind === "pending" ||
+    staffSession.value !== null,
+);
+const showRouteState = computed(
+  () =>
+    restorePhase.value === "failed" ||
+    (!isLogin.value && staffSession.value === null && !loggingOut.value),
+);
+
+// Замена записи сохраняет Back и точный внутренний адрес, включая фильтр, заказ и hash.
+watch([() => route.fullPath, () => session.state.kind, restorePhase], () => {
+  if (restorePhase.value !== "settled") {
+    return;
+  }
+
+  if (staffSession.value !== null && isLogin.value) {
+    void router.replace(resolveLoginReturn(router, route.query.returnTo));
+  } else if (staffSession.value === null && !isLogin.value) {
+    void router.replace({
+      name: "login",
+      query: loggingOut.value ? {} : { returnTo: route.fullPath },
+    });
+  }
+});
 
 const sessionKey = computed(() => {
   const current = staffSession.value;
@@ -434,7 +471,11 @@ function expireStaffSession() {
 async function logout() {
   // Переход session в pending очищает domains; proof фиксируется до logout.
   const supplier = captureLogoutProofSupplier();
+
+  loggingOut.value = true;
   const ended = await session.logout(supplier);
+
+  loggingOut.value = false;
 
   if (disposed) {
     return;
@@ -459,18 +500,27 @@ function captureLogoutProofSupplier(): LogoutProofSupplier | undefined {
 }
 
 async function restoreSession() {
+  if (session.state.kind === "pending") {
+    return;
+  }
+
+  restorePhase.value = "checking";
   const outcome = await session.restore();
 
   if (disposed) {
     return;
   }
 
-  restoring.value = false;
+  if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
+    restorePhase.value = "failed";
+
+    return;
+  }
+
+  restorePhase.value = "settled";
 
   if (outcome.kind === "denied") {
     notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
-  } else if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
-    notice.show("error", APP_MESSAGES.restoreFailure, "auth");
   }
 }
 
@@ -507,8 +557,14 @@ watch(
 const removeNavigationError = router.onError(() =>
   notice.show("error", APP_MESSAGES.navigationFailure, "navigation"),
 );
-const removeNavigationComplete = router.afterEach((_to, _from, failure) => {
-  if (!failure) {
+const removeNavigationComplete = router.afterEach((to, _from, failure) => {
+  // Сообщение об истечении или отказе сеанса относится к открывающейся форме входа.
+  const keepLoginMessage =
+    to.name === "login" &&
+    (notice.current?.scope === "auth" ||
+      notice.current?.scope === "auth-phone");
+
+  if (!failure && !keepLoginMessage) {
     notice.clear();
   }
 });

@@ -10,8 +10,7 @@
       <OperationsSkeleton
         v-if="loading && readFailure !== 'offline'"
         label="Загрузка настроек"
-        variant="fields"
-        :count="3"
+        v-bind="SKELETON_SHAPES.fields"
       />
       <OperationsScreenState
         v-else-if="readFailure"
@@ -42,6 +41,7 @@ import SettingsForm from "./components/SettingsForm.vue";
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 
 const settings = useSettingsStore();

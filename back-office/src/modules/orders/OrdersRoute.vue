@@ -25,8 +25,7 @@
       <OperationsSkeleton
         v-if="orders.detailLoading && orders.selectedOrder === null"
         label="Загрузка заказа"
-        variant="cards"
-        :count="1"
+        v-bind="SKELETON_SHAPES.card"
       />
       <OperationsScreenState
         v-else-if="orders.detailMessage === ORDER_MESSAGES.notFound"
@@ -77,6 +76,7 @@ import { toOrderCard } from "./components/orders.presenter";
 import OrderActionDialog from "./components/OrderActionDialog.vue";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import OrdersPage from "./OrdersPage.vue";
 import {

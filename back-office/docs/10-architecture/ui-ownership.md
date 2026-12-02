@@ -75,7 +75,7 @@ sources:
 | Доступность        | `modules/availability/availability.store.ts`   | Подтверждённые группы, фильтр, scroll, одна команда, stale после revision каталога.                                                                   |
 | Пользователи       | `modules/users/users.store.ts`                 | Чтение сотрудников и клиентов, фильтры, черновик, добавление и изменение роли и рабочего доступа сотрудников.                                         |
 | Настройки          | `modules/settings/settings.store.ts`           | Подтверждённые часы и вместимость, черновик, проверка и сохранение. Подтверждённый PUT задаёт новую основу формы.                                     |
-| Уведомления        | `modules/notifications/notifications.store.ts` | Для обеих рабочих ролей: предложение при первом входе, состояние подписки и proof при выходе. `OrderNotificationsToggle` отображает переключатель.             |
+| Уведомления        | `modules/notifications/notifications.store.ts` | Для обеих рабочих ролей: предложение при первом входе, состояние подписки и proof при выходе. `OrderNotificationsToggle` отображает переключатель.    |
 | HTTP               | `shared/api/request.ts`                        | Fetch с credentials и явным bearer, metadata ответа; нет автоматического refresh, мутации или навигации. Предметные API разбирают DTO и исход.        |
 | Общие примитивы    | `shared/ui/operations`, `SourceToast`          | Состояние экрана и скелетон, нативные поля и формы, заголовок диалога. Бизнес-состояние остаётся у раздела.                                           |
 
@@ -95,10 +95,14 @@ Back остаётся переходом router, а явное закрытие 
 
 ## Навигация и идентичность
 
-Пять именованных маршрутов /orders, /availability, /catalog, /users,
+Пять именованных рабочих маршрутов /orders, /availability, /catalog, /users,
 /settings выбирают компоненты в router.ts. `/` переводит на orders с query/hash
 без section; неизвестный application path — на чистый orders. section больше
-не выбирает страницу. Metadata записей владеет заголовком и доступом.
+не выбирает страницу. Метаданные записи задают заголовок, доступ и форму
+скелетона. `SessionRouteState` читает их до подтверждения сеанса.
+Проверенные разделы используют те же формы `OperationsSkeleton` при первой
+загрузке данных. `App` отправляет гостя на `/login` и проверяет адрес возврата
+через `login-navigation.ts` перед восстановлением рабочего маршрута.
 AppContent выводит matched Component через RouterView после проверки роли;
 бариста по административному пути видит отказ без mount/read, URL сохраняется.
 App остаётся persistent владельцем сеанса/native. RouterLink/push используют

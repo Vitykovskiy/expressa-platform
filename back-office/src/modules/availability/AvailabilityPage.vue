@@ -16,8 +16,7 @@
         <OperationsSkeleton
           v-if="showSkeleton"
           label="Загрузка доступности"
-          variant="rows"
-          :count="4"
+          v-bind="SKELETON_SHAPES.rows"
         />
         <OperationsScreenState
           v-else-if="readFailure"
@@ -57,6 +56,7 @@ import OperationsScreenState from "../../shared/ui/operations/OperationsScreenSt
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
 import type { OperationsPageHeaderHandle } from "../../shared/ui/operations/OperationsPageHeader.types";
 import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import { useAvailabilityStore } from "./availability.store";
 import AvailabilityFilters from "./components/AvailabilityFilters.vue";

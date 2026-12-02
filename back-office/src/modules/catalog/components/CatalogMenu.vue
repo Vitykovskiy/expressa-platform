@@ -25,8 +25,7 @@
       v-if="props.loading && props.readFailure !== 'offline'"
       class="catalog-menu__skeleton"
       label="Загрузка меню"
-      variant="rows"
-      :count="4"
+      v-bind="SKELETON_SHAPES.rows"
     />
     <OperationsScreenState
       v-else-if="props.readFailure"
@@ -85,6 +84,7 @@ import { computed } from "vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsScreenState from "../../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../../shared/ui/operations/OperationsSkeleton.constants";
 import OperationsPageHeader from "../../../shared/ui/operations/OperationsPageHeader.vue";
 import CatalogGroup from "./CatalogGroup.vue";
 import { CATALOG_ASSETS } from "./CatalogMenu.constants";

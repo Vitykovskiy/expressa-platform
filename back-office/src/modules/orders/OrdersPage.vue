@@ -39,9 +39,12 @@
         />
         <OperationsSkeleton
           v-else-if="showQueueSkeleton"
-          label="Загрузка заказов"
-          variant="cards"
-          :count="2"
+          :label="
+            props.selectedOrderId ? 'Загрузка заказа' : 'Загрузка заказов'
+          "
+          v-bind="
+            props.selectedOrderId ? SKELETON_SHAPES.card : SKELETON_SHAPES.cards
+          "
         />
         <OperationsScreenState
           v-else-if="props.readFailure"
@@ -96,6 +99,7 @@ import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeade
 import type { OperationsPageHeaderHandle } from "../../shared/ui/operations/OperationsPageHeader.types";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import OrdersQueue from "./components/OrdersQueue.vue";
 import OrderCard from "./components/OrderCard.vue";
 import {
