@@ -104,6 +104,7 @@ const editLabel = computed(() => `Редактировать: ${props.group.name
   line-height: 20px;
 }
 .catalog-group__count {
+  overflow-wrap: anywhere;
   color: var(--color-foreground-muted);
   font-size: 12px;
   font-weight: 400;

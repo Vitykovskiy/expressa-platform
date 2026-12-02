@@ -164,6 +164,7 @@ function requestClose(open: boolean) {
 }
 .operations-modal__description {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--color-foreground-muted);
   font-size: 14px;
   font-weight: 400;
