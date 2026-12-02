@@ -100,13 +100,15 @@
             required
             @update:model-value="updateChoice(choice.key, 'price', $event)"
           />
-          <OperationsButton
-            label="Убрать"
-            kind="ghost"
-            compact
+          <button
+            class="catalog-product-form__remove-size"
+            type="button"
+            :aria-label="`Удалить размер ${choice.label || index + 1}`"
             :disabled="props.pending"
             @click="removeChoice(choice.key)"
-          />
+          >
+            <img :src="CATALOG_DELETE_ICON" alt="" />
+          </button>
         </div>
         <p
           v-if="sizeError"
@@ -179,6 +181,7 @@ import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
+import { CATALOG_DELETE_ICON } from "./CatalogEditor.constants";
 import type {
   CatalogProductDialogEmits,
   CatalogProductDialogProps,
@@ -378,6 +381,25 @@ function requestClose() {
 }
 .catalog-product-form__add-size {
   align-self: flex-start;
+}
+.catalog-product-form__remove-size {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.catalog-product-form__remove-size:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.catalog-product-form__remove-size:focus-visible {
+  outline: 2px solid var(--color-primary);
+  border-radius: var(--radius-control);
 }
 /* Типографика исходной ошибки локальна; цвет принадлежит теме. */
 .catalog-product-form__error {
