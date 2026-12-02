@@ -9,6 +9,7 @@ import type {
 } from "./catalog.types";
 import {
   createChoiceDrafts,
+  normalizeCatalogChoiceLabel,
   parseCatalogMoney,
   readPricedChoices,
 } from "./catalog-pricing";
@@ -667,9 +668,16 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
 
   return (
     draft.choices.length !== initialDraft.choices.length ||
-    draft.choices.some(
-      (choice, index) =>
-        choice.price.trim() !== initialDraft.choices[index]?.price.trim(),
-    )
+    draft.choices.some((choice, index) => {
+      const initialChoice = initialDraft.choices[index];
+
+      return (
+        initialChoice === undefined ||
+        choice.key !== initialChoice.key ||
+        normalizeCatalogChoiceLabel(choice.label) !==
+          normalizeCatalogChoiceLabel(initialChoice.label) ||
+        choice.price.trim() !== initialChoice.price.trim()
+      );
+    })
   );
 }

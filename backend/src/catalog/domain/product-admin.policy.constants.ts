@@ -9,4 +9,4 @@ export const productAdminErrorCodes = [
 
 export const maximumProductSortOrder = 2_147_483_647;
 
-export const productSizeLabels = ["S", "M", "L"] as const;
+export const maximumPriceChoiceLabelLength = 120;

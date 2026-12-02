@@ -1,6 +1,6 @@
 import {
+  maximumPriceChoiceLabelLength,
   maximumProductSortOrder,
-  productSizeLabels,
 } from "./product-admin.policy.constants";
 import type {
   ProductAdminErrorCode,
@@ -60,16 +60,24 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
   const orders = new Set<number>();
 
   value.priceChoices.forEach((choice, index) => {
-    const label = choice.portionLabel;
+    const label = normalizeLabel(choice.portionLabel);
+    const labelPath = `priceChoices.${index}.portionLabel`;
 
     if (
-      !productSizeLabels.some((size) => size === label) ||
-      labels.has(label)
+      label === "" ||
+      Array.from(label).length > maximumPriceChoiceLabelLength ||
+      label.includes("\0")
     ) {
       invalidV3(
-        `priceChoices.${index}.portionLabel`,
-        "Must be a distinct size: S, M or L",
+        labelPath,
+        `Must be text between 1 and ${maximumPriceChoiceLabelLength} characters`,
       );
+    }
+
+    const labelKey = label.toLowerCase();
+
+    if (labels.has(labelKey)) {
+      invalidV3(labelPath, "Must be distinct within the product");
     }
 
     if (!isPrice(choice.price)) {
@@ -83,7 +91,7 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
       );
     }
 
-    labels.add(label);
+    labels.add(labelKey);
     orders.add(choice.sortOrder);
   });
 }

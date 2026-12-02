@@ -6040,11 +6040,9 @@
           },
           "portionLabel": {
             "type": "string",
-            "enum": [
-              "S",
-              "M",
-              "L"
-            ]
+            "minLength": 1,
+            "maxLength": 120,
+            "example": "220 мл"
           },
           "price": {
             "type": "integer",
@@ -7007,11 +7005,9 @@
           },
           "portionLabel": {
             "type": "string",
-            "enum": [
-              "S",
-              "M",
-              "L"
-            ]
+            "minLength": 1,
+            "maxLength": 120,
+            "example": "220 мл"
           },
           "price": {
             "type": "integer",

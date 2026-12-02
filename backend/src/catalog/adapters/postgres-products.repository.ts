@@ -4,6 +4,10 @@ import type {
   V3ProductAuditEvent,
   V3ProductsRepository,
 } from "../application/products.repository.types";
+import {
+  normalizeLabel,
+  ProductAdminError,
+} from "../domain/product-admin.policy";
 import type {
   V3AdminProduct,
   V3ProductDetails,
@@ -17,11 +21,33 @@ export class PostgresProductsRepository implements V3ProductsUnitOfWork {
     command: (repository: V3ProductsRepository) => Promise<Result>,
     audit: (repository: V3ProductsRepository, result: Result) => Promise<void>,
   ): Promise<Result> {
-    return this.runner.run(
-      (client) => command(new PostgresV3ProductsTransactionRepository(client)),
-      (client, result) =>
-        audit(new PostgresV3ProductsTransactionRepository(client), result),
-    );
+    try {
+      return await this.runner.run(
+        (client) =>
+          command(new PostgresV3ProductsTransactionRepository(client)),
+        (client, result) =>
+          audit(new PostgresV3ProductsTransactionRepository(client), result),
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "23505" &&
+        "constraint" in error &&
+        error.constraint === "product_price_choices_current_label_unique"
+      ) {
+        // PostgreSQL case mapping can differ from the domain's Unicode mapping.
+        throw new ProductAdminError("PRODUCT_INVALID", [
+          {
+            path: "priceChoices",
+            reason: "Size labels must be distinct within the product",
+          },
+        ]);
+      }
+
+      throw error;
+    }
   }
 }
 
@@ -197,7 +223,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
           "UPDATE product_price_choices SET portion_label=$2,price=$3,sort_order=$4,is_available=$5,archived_at=NULL WHERE id=$1 AND product_id=$6 RETURNING id",
           [
             choice.id,
-            normalizePortionLabel(choice.portionLabel),
+            normalizeLabel(choice.portionLabel),
             choice.price,
             choice.sortOrder,
             choice.isAvailable,
@@ -214,7 +240,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
         "INSERT INTO product_price_choices (id,product_id,portion_label,price,sort_order,is_available) VALUES (gen_random_uuid(),$1,$2,$3,$4,$5)",
         [
           productId,
-          normalizePortionLabel(choice.portionLabel),
+          normalizeLabel(choice.portionLabel),
           choice.price,
           choice.sortOrder,
           choice.isAvailable,
@@ -241,7 +267,7 @@ function requiredV3Product(value: V3AdminProduct | null): V3AdminProduct {
 }
 
 function normalizePortionLabel(value: string | null): string | null {
-  return value === null ? null : value.trim().replace(/\s+/g, " ");
+  return value === null ? null : normalizeLabel(value);
 }
 
 function readString(row: DatabaseRow, key: string): string {

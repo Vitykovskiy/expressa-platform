@@ -363,6 +363,7 @@ function createInitialConfiguration(product = props.product) {
   transition: var(--customer-transition-transform);
 }
 .product-detail__choice--size {
+  overflow-wrap: anywhere;
   min-width: var(--customer-size-control-xl);
   padding: var(--customer-space-8) var(--customer-space-9);
 }

@@ -1,6 +1,8 @@
-import { MAX_CATALOG_MONEY } from "./catalog.constants";
+import {
+  MAX_CATALOG_CHOICE_LABEL_LENGTH,
+  MAX_CATALOG_MONEY,
+} from "./catalog.constants";
 import type { CatalogChoice } from "./catalog.types";
-import { CATALOG_SIZES } from "./components/CatalogEditor.constants";
 import type { CatalogChoiceDraft } from "./components/CatalogEditor.types";
 import type { CatalogPricedChoice } from "./catalog-pricing.types";
 
@@ -16,68 +18,84 @@ export function parseCatalogMoney(value: string): number | null {
     : null;
 }
 
-/** Пустая строка исключает опцию; неверная непустая цена отклоняет весь набор. */
+/** Неполная или недопустимая строка блокирует сохранение всего набора. */
 export function readPricedChoices(
   drafts: readonly CatalogChoiceDraft[],
 ): readonly CatalogPricedChoice[] | null {
+  if (drafts.length === 0 || findDuplicateChoiceLabels(drafts).size > 0) {
+    return null;
+  }
+
   const choices: CatalogPricedChoice[] = [];
 
   for (const draft of drafts) {
-    const text = draft.price.trim();
+    const label = normalizeCatalogChoiceLabel(draft.label);
+    const amount = parseCatalogMoney(draft.price.trim());
 
-    if (text === "") {
-      continue;
-    }
-
-    const amount = parseCatalogMoney(text);
-
-    if (amount === null) {
+    if (label === "" || isChoiceLabelTooLong(label) || amount === null) {
       return null;
     }
 
-    choices.push({ id: draft.id, label: draft.label, amount });
+    choices.push({ id: draft.id, label, amount });
   }
 
-  return choices.length === 0 ? null : choices;
+  return choices;
+}
+
+export function normalizeCatalogChoiceLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ");
+}
+
+export function isChoiceLabelTooLong(label: string): boolean {
+  return Array.from(label).length > MAX_CATALOG_CHOICE_LABEL_LENGTH;
+}
+
+export function findDuplicateChoiceLabels(
+  drafts: readonly CatalogChoiceDraft[],
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+
+  for (const draft of drafts) {
+    const label = normalizeCatalogChoiceLabel(draft.label).toLowerCase();
+
+    if (label === "") {
+      continue;
+    }
+
+    if (seen.has(label)) {
+      duplicates.add(label);
+    }
+
+    seen.add(label);
+  }
+
+  return duplicates;
 }
 
 export function createChoiceDrafts(
   choices: readonly CatalogChoice[],
 ): readonly CatalogChoiceDraft[] {
-  const ordered = [...choices].sort(
-    (left, right) => left.sortOrder - right.sortOrder,
-  );
+  if (choices.length === 0) {
+    return [createEmptyChoiceDraft()];
+  }
 
-  if (!canUseDefaultSizeRows(ordered)) {
-    return ordered.map((choice) => ({
+  // Порядок сохранённых опций не зависит от текста их подписи.
+  return [...choices]
+    .sort((left, right) => left.sortOrder - right.sortOrder)
+    .map((choice) => ({
       key: choice.id,
       id: choice.id,
       label: choice.portionLabel,
       price: String(choice.price),
     }));
-  }
-
-  return CATALOG_SIZES.map((label) => {
-    const saved = ordered.find((choice) => choice.portionLabel === label);
-
-    return {
-      key: saved?.id ?? label,
-      id: saved?.id ?? null,
-      label,
-      price: saved === undefined ? "" : String(saved.price),
-    };
-  });
 }
 
-/** Произвольные и повторяющиеся подписи нельзя сворачивать в строки S/M/L. */
-function canUseDefaultSizeRows(choices: readonly CatalogChoice[]): boolean {
-  const presetLabels = new Set<string>(CATALOG_SIZES);
-
-  if (!choices.every((choice) => presetLabels.has(choice.portionLabel))) {
-    return false;
-  }
-
-  const savedLabels = new Set(choices.map((choice) => choice.portionLabel));
-
-  return savedLabels.size === choices.length;
+export function createEmptyChoiceDraft(): CatalogChoiceDraft {
+  return {
+    key: globalThis.crypto.randomUUID(),
+    id: null,
+    label: "",
+    price: "",
+  };
 }

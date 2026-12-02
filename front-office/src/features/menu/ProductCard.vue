@@ -145,6 +145,7 @@ const descriptionId = computed(() =>
   pointer-events: none;
 }
 .product-card__price {
+  overflow-wrap: anywhere;
   padding: var(--customer-space-3) var(--customer-space-7);
   color: var(--customer-background);
   background: var(--customer-color-info-surface);

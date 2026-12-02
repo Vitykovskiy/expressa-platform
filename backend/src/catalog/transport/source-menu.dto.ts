@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { productSizeLabels } from "../domain/product-admin.policy.constants";
+import { maximumPriceChoiceLabelLength } from "../domain/product-admin.policy.constants";
 import { AdminV3CategoryDto } from "./admin-catalog-v3.dto";
 
 export class SourceNameDto {
@@ -39,7 +39,13 @@ export class SourceGroupDto extends SourceNameDto {
 }
 export class SourcePriceChoiceDto {
   @ApiProperty({ type: String, format: "uuid", required: false }) id?: string;
-  @ApiProperty({ enum: [...productSizeLabels] }) portionLabel!: string;
+  @ApiProperty({
+    type: String,
+    minLength: 1,
+    maxLength: maximumPriceChoiceLabelLength,
+    example: "220 мл",
+  })
+  portionLabel!: string;
   @ApiProperty({ type: "integer", minimum: 0, maximum: 2_147_483_647 })
   price!: number;
 }
