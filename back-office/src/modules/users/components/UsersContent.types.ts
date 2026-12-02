@@ -1,3 +1,4 @@
+import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
 import type { UsersTab } from "../users.types";
 import type {
   EmployeePresentation,
@@ -12,7 +13,8 @@ export interface UsersContentProps {
   readonly query: string;
   readonly filter: UsersFilter;
   readonly loading: boolean;
-  readonly error: string | null;
+  readonly readFailure: OperationsReadFailure | null;
+  readonly dialogSuspended: boolean;
 }
 
 export interface UsersContentEmits {

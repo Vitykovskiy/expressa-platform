@@ -1,4 +1,5 @@
 import { onScopeDispose, watch } from "vue";
+import type { Ref } from "vue";
 import { useNotificationsStore } from "../modules/notifications/notifications.store";
 import { useSessionStore } from "../modules/session/session.store";
 import { useAvailabilityStore } from "../modules/availability/availability.store";
@@ -7,8 +8,10 @@ import { useCatalogStore } from "../modules/catalog/catalog.store";
 import { useSettingsStore } from "../modules/settings/settings.store";
 import { useUsersStore } from "../modules/users/users.store";
 
-// Очищает данные разделов при смене сеанса и помечает доступность устаревшей после изменения каталога.
-export function useApplicationDomains(onExpired: () => void) {
+export function useApplicationDomains(
+  onExpired: () => void,
+  online: Readonly<Ref<boolean>>,
+) {
   const session = useSessionStore();
   const availability = useAvailabilityStore();
   const orders = useOrdersStore();
@@ -66,6 +69,19 @@ export function useApplicationDomains(onExpired: () => void) {
     () => catalog.revision,
     () => availability.invalidate(),
   );
+
+  watch(
+    online,
+    (available) => {
+      if (!available) {
+        // Снимки хранилищ переживают уход из раздела и его наблюдателя чтения.
+        availability.invalidate();
+        orders.invalidateDetail();
+      }
+    },
+    { flush: "sync" },
+  );
+
   onScopeDispose(clearProtectedDomains);
 
   return { availability, orders, catalog, settings, users, notifications };

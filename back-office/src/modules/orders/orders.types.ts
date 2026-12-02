@@ -28,6 +28,7 @@ export interface OrderSnapshotItem {
 export interface OrderHistoryEvent {
   readonly actorId: string;
   readonly actorLabel: string;
+  readonly actorName?: string | null;
   readonly occurredAt: string;
   readonly from: OrderStage;
   readonly to: OrderStage;
@@ -100,22 +101,14 @@ export type OrdersReadOutcome =
 export type OrderCommandOutcome =
   | { readonly kind: "confirmed"; readonly order: OrderDto }
   | {
-      readonly kind:
-        "conflict" | "not-found" | "rejected" | "unknown" | "session-expired";
+      readonly kind: "conflict" | "not-found" | "failed" | "session-expired";
     };
-
-export interface OrderCommand {
-  readonly order: OrderRecord;
-  readonly action: OrderAction;
-  readonly reason: string;
-  readonly phase: "sending" | "unknown" | "checking" | "reconciled";
-}
 
 export interface OrderDialog {
   readonly orderId: string;
   readonly mode: "reject" | "issue";
   readonly reason: string;
-  readonly error: string | null;
+  readonly order: OrderRecord | null;
 }
 
 export interface OrderNavigationRequest {

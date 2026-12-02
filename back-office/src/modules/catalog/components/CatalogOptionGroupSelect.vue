@@ -10,12 +10,21 @@
     :menu-icon="CATALOG_GROUP_MENU_ICON"
     multiple
     chips
+    closable-chips
     hide-details
     variant="outlined"
     density="compact"
     placeholder="Не выбрано"
     @update:model-value="emitSelection"
   >
+    <template #chip="{ item, props: chipProps }">
+      <VChip
+        v-bind="chipProps"
+        :close-icon="CATALOG_GROUP_CLOSE_ICON"
+        :close-label="`Снять выбор: ${item.title}`"
+        :disabled="item.props.disabled"
+      />
+    </template>
     <template #item="{ props: itemProps }">
       <VListItem v-bind="{ ...itemProps, role: 'option', tag: 'div' }">
         <template #prepend="{ isSelected }">
@@ -40,8 +49,10 @@
 
 <script setup lang="ts">
 import { VSelect } from "vuetify/components/VSelect";
+import { VChip } from "vuetify/components/VChip";
 import { VListItem } from "vuetify/components/VList";
 import {
+  CATALOG_GROUP_CLOSE_ICON,
   CATALOG_GROUP_MENU_ICON,
   CATALOG_GROUP_CHECK_ICONS,
 } from "./CatalogOptionGroupSelect.constants";

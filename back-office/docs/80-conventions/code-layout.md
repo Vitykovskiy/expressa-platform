@@ -82,7 +82,7 @@ App владеет afterEach/onError и native/background-переходами; 
 | `modules/availability`  | AvailabilityPage, store/API/DTO/mapper; фильтры, группы и строки в components.                                                       |
 | `modules/catalog`       | CatalogPage, store/API/DTO/mapper, catalog-editor и catalog-pricing; меню, диалоги и CatalogOptionGroupSelect в components.          |
 | `modules/users`         | UsersRoute, UsersPage, store/API/DTO; users.mapper преобразует DTO, users.presenter готовит UI/query; строки и диалоги в components. |
-| `modules/settings`      | SettingsRoute, SettingsPage, store/API/DTO/validation; форма, поля и recovery в components.                                          |
+| `modules/settings`      | SettingsRoute, store/API/DTO/validation; форма и поля в components.                                                                  |
 | `modules/notifications` | Store/API, native-push и native-intent; NotificationsDialog в components.                                                            |
 
 Users domain-контракты сохраняют `users.types.ts` и `users.constants.ts`.

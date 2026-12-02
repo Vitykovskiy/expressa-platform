@@ -24,6 +24,22 @@ export function settingsToDraft(settings: SettingsInput): SettingsDraft {
   };
 }
 
+export function rebaseSettingsDraft(
+  draft: SettingsDraft,
+  baseline: SettingsDraft,
+  fresh: SettingsDraft,
+): SettingsDraft {
+  return {
+    opensAt: draft.opensAt === baseline.opensAt ? fresh.opensAt : draft.opensAt,
+    closesAt:
+      draft.closesAt === baseline.closesAt ? fresh.closesAt : draft.closesAt,
+    slotCapacity:
+      draft.slotCapacity === baseline.slotCapacity
+        ? fresh.slotCapacity
+        : draft.slotCapacity,
+  };
+}
+
 export function sameSettings(
   left: SettingsInput,
   right: SettingsInput,

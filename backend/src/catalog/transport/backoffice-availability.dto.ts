@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import type {
   AvailabilityUpdateDto,
   ServiceIntakeDto,
@@ -21,6 +21,8 @@ export class ServiceIntakeResponseDto implements ServiceIntakeDto {
     example: "+79991234567",
   })
   updatedByLabel!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, minLength: 1 })
+  updatedByName?: string | null;
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   updatedAt!: Date | null;
 }

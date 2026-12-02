@@ -17,10 +17,11 @@ export interface OperationsInputProps {
   readonly hideLabel?: boolean;
   readonly options?: readonly OperationsInputOption[];
   readonly required?: boolean;
+  readonly invalid?: boolean;
   readonly step?: string | number;
   readonly autocomplete?: string;
   readonly autofocus?: boolean;
-  readonly "aria-describedby"?: string;
+  readonly describedBy?: string | undefined;
   readonly inputmode?: InputHTMLAttributes["inputmode"];
 }
 

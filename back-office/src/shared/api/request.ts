@@ -21,6 +21,44 @@ export async function requestApi(
     headers.set("Content-Type", "application/json");
   }
 
+  if (options.method === "GET") {
+    return fetchWhileOnline(url, headers, options);
+  }
+
+  return fetchApi(url, headers, options, options.signal);
+}
+
+async function fetchWhileOnline(
+  url: URL,
+  headers: Headers,
+  options: ApiRequestOptions,
+): Promise<ApiResult> {
+  const controller = new AbortController();
+  const ownerSignal = options.signal;
+  const abort = () => controller.abort();
+
+  if (ownerSignal?.aborted || globalThis.navigator.onLine === false) {
+    abort();
+  }
+
+  // Смена сети отзывает чтение. Владелец запроса по-прежнему может отменить его сам.
+  globalThis.addEventListener("offline", abort, { once: true });
+  ownerSignal?.addEventListener("abort", abort, { once: true });
+
+  try {
+    return await fetchApi(url, headers, options, controller.signal);
+  } finally {
+    globalThis.removeEventListener("offline", abort);
+    ownerSignal?.removeEventListener("abort", abort);
+  }
+}
+
+async function fetchApi(
+  url: URL,
+  headers: Headers,
+  options: ApiRequestOptions,
+  signal: AbortSignal | undefined,
+): Promise<ApiResult> {
   let response: Response;
 
   try {
@@ -31,7 +69,7 @@ export async function requestApi(
       ...(options.body === undefined
         ? {}
         : { body: JSON.stringify(options.body) }),
-      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(signal === undefined ? {} : { signal }),
     });
   } catch (cause: unknown) {
     if (options.signal?.aborted) {

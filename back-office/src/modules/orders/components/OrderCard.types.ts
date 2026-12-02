@@ -15,11 +15,10 @@ export interface OrderCardEvent {
 
 export interface OrderCardDetails {
   readonly phone: string;
-  readonly createdAt: string;
   readonly pickup: string;
   readonly lines: readonly OrderCardLine[];
-  readonly events: readonly OrderCardEvent[];
-  readonly rejection: string | null;
+  readonly statuses: readonly OrderCardEvent[];
+  readonly rejectionReason: string | null;
 }
 
 export interface OrderCardModel {

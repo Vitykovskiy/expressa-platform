@@ -1,5 +1,14 @@
 <template>
+  <RouterLink
+    v-if="props.to"
+    class="operations-button"
+    :class="buttonClasses"
+    :to="props.to"
+  >
+    {{ props.label }}
+  </RouterLink>
   <button
+    v-else
     class="operations-button"
     :class="buttonClasses"
     :type="props.type"
@@ -13,6 +22,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { RouterLink } from "vue-router";
 import { BUTTON_DEFAULTS } from "./OperationsButton.constants";
 import type {
   OperationsButtonEmits,
@@ -45,6 +55,7 @@ const buttonClasses = computed(() => [
   font-size: 13px;
   font-weight: 500;
   line-height: 19.5px;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }

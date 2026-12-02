@@ -31,6 +31,7 @@ export type ServiceIntake = {
   acceptsNewOrders: boolean;
   updatedBy: string | null;
   updatedByLabel: string | null;
+  updatedByName?: string | null;
   updatedAt: Date | null;
 };
 export type AvailabilityEntityType = "product" | "modifier" | "price_choice";

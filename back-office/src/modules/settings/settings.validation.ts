@@ -1,37 +1,49 @@
 import {
   SETTINGS_CAPACITY_MAX,
   SETTINGS_CAPACITY_PATTERN,
+  SETTINGS_MESSAGES,
   SETTINGS_TIME_PATTERN,
 } from "./settings.constants";
 import type { SettingsDraft, SettingsInput } from "./settings.types";
 
 export function isSettingsInputValid(value: SettingsInput): boolean {
-  // После проверки HH:mm строковый порядок совпадает с порядком часов.
-  if (
-    !SETTINGS_TIME_PATTERN.test(value.opensAt) ||
-    !SETTINGS_TIME_PATTERN.test(value.closesAt) ||
-    value.opensAt >= value.closesAt
-  ) {
-    return false;
-  }
+  return hasValidHours(value) && hasValidCapacity(value.slotCapacity);
+}
 
+function hasValidHours(value: SettingsInput): boolean {
+  // После проверки HH:mm строковый порядок совпадает с порядком часов.
   return (
-    Number.isInteger(value.slotCapacity) &&
-    value.slotCapacity >= 1 &&
-    value.slotCapacity <= SETTINGS_CAPACITY_MAX
+    SETTINGS_TIME_PATTERN.test(value.opensAt) &&
+    SETTINGS_TIME_PATTERN.test(value.closesAt) &&
+    value.opensAt < value.closesAt
   );
 }
 
-export function parseSettingsDraft(draft: SettingsDraft): SettingsInput | null {
-  if (!SETTINGS_CAPACITY_PATTERN.test(draft.slotCapacity)) {
-    return null;
-  }
+function hasValidCapacity(capacity: number): boolean {
+  return (
+    Number.isInteger(capacity) &&
+    capacity >= 1 &&
+    capacity <= SETTINGS_CAPACITY_MAX
+  );
+}
 
+export function validateSettingsDraft(draft: SettingsDraft) {
   const input = {
     opensAt: draft.opensAt,
     closesAt: draft.closesAt,
     slotCapacity: Number(draft.slotCapacity),
   };
 
-  return isSettingsInputValid(input) ? input : null;
+  const hoursValid = hasValidHours(input);
+  const capacityValid =
+    SETTINGS_CAPACITY_PATTERN.test(draft.slotCapacity) &&
+    hasValidCapacity(input.slotCapacity);
+
+  return {
+    input: hoursValid && capacityValid ? input : null,
+    errors: {
+      hours: hoursValid ? "" : SETTINGS_MESSAGES.invalidHours,
+      capacity: capacityValid ? "" : SETTINGS_MESSAGES.invalidCapacity,
+    },
+  };
 }

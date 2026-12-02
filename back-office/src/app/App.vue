@@ -14,24 +14,24 @@
     <KeepAlive :max="1">
       <AuthPage
         v-if="staffSession === null"
-        :restoring="restoring"
-        @authenticated="message = ''"
-        @error="showError"
+        :session-pending="restoring || session.state.kind === 'pending'"
       />
     </KeepAlive>
-    <div v-if="message" class="app-toast">
-      <SourceToast type="error" :message="message" />
-    </div>
-    <div v-if="backgroundNotice" class="background-notice" role="status">
-      <span>{{ backgroundNotice.message }}</span>
-      <RouterLink
-        v-slot="{ href, navigate }"
-        :to="backgroundNotice.href"
-        custom
-      >
-        <a :href="href" @click="navigate">Открыть раздел</a>
-      </RouterLink>
-    </div>
+    <Teleport to="body">
+      <div v-if="notice.current" :key="notice.current.id" class="app-toast">
+        <SourceToast
+          :type="notice.current.type"
+          :message="notice.current.message"
+          @dismiss="notice.clear"
+        >
+          <template v-if="noticeReturn" #action>
+            <RouterLink class="app-toast__return" :to="noticeReturn.href">
+              {{ noticeReturn.label }}
+            </RouterLink>
+          </template>
+        </SourceToast>
+      </div>
+    </Teleport>
   </VApp>
 </template>
 
@@ -45,16 +45,24 @@ import {
   requestNativeIntent,
 } from "../modules/notifications/native-intent";
 import type { NativeOrderIntent } from "../modules/notifications/native-intent.types";
-import type { AppNotice, NativeIntentBinding } from "./App.types";
+import type { NativeIntentBinding } from "./App.types";
 import type { LogoutProofSupplier } from "../modules/session/session.types";
 import { useSessionStore } from "../modules/session/session.store";
+import { STAFF_SESSION_EXPIRED_MESSAGE } from "../shared/ui/SourceToast/SourceToast.constants";
+import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import AuthPage from "../modules/auth/AuthPage.vue";
 import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
+import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
+import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
 import AppContent from "./AppContent.vue";
 import { APP_MESSAGES } from "./App.constants";
 import { useApplicationDomains } from "./useApplicationDomains";
 
 const session = useSessionStore();
+const notice = useOperationNoticeStore();
+
+const online = provideOnlineStatus();
+
 const route = useRoute();
 const router = useRouter();
 const navigationQuery = computed(() => {
@@ -65,10 +73,9 @@ const navigationQuery = computed(() => {
   return query;
 });
 const restoring = shallowRef(true);
-const message = shallowRef("");
 const notificationIntent = shallowRef<NativeOrderIntent | null>(null);
 const notificationMessage = shallowRef("");
-const domains = useApplicationDomains(expireStaffSession);
+const domains = useApplicationDomains(expireStaffSession, online);
 let intentBinding: NativeIntentBinding | null = null;
 let bindingEpoch = 0;
 let receptionEpoch = 0;
@@ -95,53 +102,37 @@ const notificationOrder = computed(
 
 const navigationBusy = computed(
   () =>
-    domains.orders.command !== null ||
+    domains.orders.pendingOrderId !== null ||
     domains.orders.dialog !== null ||
-    domains.catalog.command !== null ||
+    domains.catalog.saving ||
     domains.users.busy ||
-    domains.users.dialog !== null ||
-    domains.settings.command !== null ||
-    domains.availability.command !== null,
+    domains.settings.saving ||
+    domains.availability.pendingChange !== null,
 );
 
-const backgroundNotice = computed(() => {
-  if (session.state.kind !== "staff") {
-    return null;
-  }
-
-  const section = route.name;
-  const notices: readonly AppNotice[] = [
-    { section: "orders", message: domains.orders.message },
-    { section: "users", message: domains.users.notice ?? "" },
-    { section: "settings", message: domains.settings.message },
-    {
-      section: "catalog",
-      message:
-        domains.catalog.command?.phase === "unknown"
-          ? APP_MESSAGES.catalogOutcomeUnknown
-          : "",
-    },
-    { section: "availability", message: domains.availability.message },
-  ];
-  const notice = notices.find(
-    (item) =>
-      item.section !== section &&
-      typeof item.message === "string" &&
-      item.message.length > 0,
+const noticeReturn = computed(() => {
+  const source = APP_NAVIGATION.find(
+    ({ section }) => section === notice.current?.scope,
   );
 
-  if (!notice) {
+  if (
+    session.state.kind !== "staff" ||
+    source === undefined ||
+    source.section === route.name
+  ) {
     return null;
   }
 
-  return {
-    message: notice.message,
-    href: {
-      name: notice.section,
-      query: navigationQuery.value,
-      hash: route.hash,
-    },
+  const href = {
+    name: source.section,
+    query: navigationQuery.value,
+    hash: route.hash,
   };
+  const title = router.resolve(href).meta.title;
+  const label =
+    typeof title === "string" ? `Открыть раздел «${title}»` : "Открыть раздел";
+
+  return { href, label };
 });
 
 async function bindNativeIntent() {
@@ -309,7 +300,7 @@ async function openNotification() {
   notificationIntent.value = null;
 
   if (!accepted || navigationBusy.value) {
-    showError(APP_MESSAGES.notificationExpired);
+    notice.show("warning", APP_MESSAGES.notificationExpired, "notifications");
 
     return;
   }
@@ -321,13 +312,12 @@ async function openNotification() {
       hash: route.hash,
     });
   } catch {
-    showError(APP_MESSAGES.navigationFailure);
+    notice.show("error", APP_MESSAGES.navigationFailure, "navigation");
   }
 }
 
 function expireStaffSession() {
   session.invalidate();
-  showError(APP_MESSAGES.sessionExpired);
 }
 
 async function logout() {
@@ -335,8 +325,14 @@ async function logout() {
   const supplier = captureLogoutProofSupplier();
   const ended = await session.logout(supplier);
 
-  if (!ended && !disposed) {
-    showError(APP_MESSAGES.logoutUnconfirmed);
+  if (disposed) {
+    return;
+  }
+
+  if (ended && session.state.kind === "anonymous") {
+    notice.show("success", APP_MESSAGES.loggedOut, "auth");
+  } else if (!ended && session.state.kind === "uncertain") {
+    notice.show("error", APP_MESSAGES.logoutUnconfirmed, "auth");
   }
 }
 
@@ -357,10 +353,6 @@ function captureLogoutProofSupplier(): LogoutProofSupplier | undefined {
   });
 }
 
-function showError(value: string) {
-  message.value = value;
-}
-
 async function restoreSession() {
   const outcome = await session.restore();
 
@@ -371,30 +363,55 @@ async function restoreSession() {
   restoring.value = false;
 
   if (outcome.kind === "uncertain" || outcome.kind === "unavailable") {
-    showError(APP_MESSAGES.restoreFailure);
+    notice.show("error", APP_MESSAGES.restoreFailure, "auth");
   }
 }
 
 watch(
   () => session.state.kind,
-  (kind) => {
-    message.value = "";
+  (kind, previous) => {
+    if (kind === "staff" || previous === "staff") {
+      notice.clear();
+    }
 
     if (kind !== "staff") {
       notificationIntent.value = null;
       globalThis.document.title = "Expressa Admin";
     }
+
+    if (!disposed && previous === "staff" && kind === "anonymous") {
+      notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
+    }
   },
   { flush: "sync" },
 );
 
-watch(sessionKey, bindNativeIntent, { flush: "sync" });
+watch(
+  sessionKey,
+  (key, previous) => {
+    if (key && previous) {
+      notice.clear();
+    }
+
+    void bindNativeIntent();
+  },
+  { flush: "sync" },
+);
+watch(
+  noticeReturn,
+  (destination) => {
+    if (destination !== null) {
+      notice.keepVisible();
+    }
+  },
+  { flush: "sync" },
+);
 const removeNavigationError = router.onError(() =>
-  showError(APP_MESSAGES.navigationFailure),
+  notice.show("error", APP_MESSAGES.navigationFailure, "navigation"),
 );
 const removeNavigationComplete = router.afterEach((_to, _from, failure) => {
   if (!failure) {
-    message.value = "";
+    notice.clear();
   }
 });
 
@@ -426,6 +443,7 @@ onScopeDispose(() => {
   void bindNativeIntent();
   removeNavigationError();
   removeNavigationComplete();
+  notice.clear();
 
   if ("serviceWorker" in globalThis.navigator) {
     globalThis.navigator.serviceWorker.removeEventListener(
@@ -445,35 +463,29 @@ onScopeDispose(() => {
 <style scoped>
 .app-toast {
   position: fixed;
-  z-index: 10;
+  z-index: 2500;
   top: 24px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 32px);
+  pointer-events: none;
 }
-.background-notice {
-  position: fixed;
-  z-index: 9;
-  left: 236px;
-  right: 16px;
-  bottom: 16px;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
+.app-toast__return {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--color-primary);
   font-size: 13px;
+  font-weight: 500;
   line-height: 19.5px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+}
+.app-toast__return:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 @media (max-width: 767px) {
   .app-toast {
     top: 16px;
-  }
-  .background-notice {
-    left: 16px;
-    bottom: 76px;
   }
 }
 </style>

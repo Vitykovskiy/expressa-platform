@@ -16,16 +16,18 @@
           <AvailabilityToggleRow
             :item="item"
             :disabled="disabled"
-            :command-phase="commandPhase(item)"
+            :pending-phase="pendingPhase(item)"
+            :divider="item.type === 'product' && item.children.length > 0"
             @toggle="emit('toggle', item)"
           />
           <div v-if="item.type === 'product'" class="product-sizes">
             <AvailabilityToggleRow
-              v-for="choice in item.children"
+              v-for="(choice, index) in item.children"
               :key="choice.id"
               :item="choice"
               :disabled="disabled"
-              :command-phase="commandPhase(choice)"
+              :pending-phase="pendingPhase(choice)"
+              :divider="index < item.children.length - 1"
               @toggle="emit('toggle', choice)"
             />
           </div>
@@ -43,15 +45,14 @@ import type { AvailabilityGroupsProps } from "./AvailabilityGroups.types";
 const props = defineProps<AvailabilityGroupsProps>();
 const emit = defineEmits<{ toggle: [item: AvailabilityItem] }>();
 
-function commandPhase(item: AvailabilityItem) {
-  if (
-    props.command?.item.id !== item.id ||
-    props.command.item.type !== item.type
-  ) {
+function pendingPhase(item: AvailabilityItem) {
+  const pending = props.pendingChange;
+
+  if (pending?.target.id !== item.id || pending.target.type !== item.type) {
     return null;
   }
 
-  return props.command.phase;
+  return pending.phase;
 }
 </script>
 

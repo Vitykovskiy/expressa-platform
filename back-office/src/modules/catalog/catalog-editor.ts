@@ -1,4 +1,6 @@
 import { computed, readonly, shallowRef } from "vue";
+import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { useCatalogStore } from "./catalog.store";
 import type {
   CatalogCommand,
@@ -21,13 +23,15 @@ import type {
 
 export function useCatalogEditor() {
   const catalog = useCatalogStore();
+  const notice = useOperationNoticeStore();
   const editor = shallowRef<CatalogEditor | null>(null);
   const confirmation = shallowRef<CatalogConfirmation | null>(null);
-  const error = shallowRef<string | null>(null);
-  const notice = shallowRef<string | null>(null);
   let version = 0;
 
-  const busy = computed(() => catalog.command !== null);
+  const state = computed(() =>
+    getOperationsFormState(hasDraftChanges(editor.value), catalog.saving),
+  );
+  const busy = computed(() => state.value === "pending");
   const mode = computed(() =>
     editor.value !== null && "id" in editor.value.target
       ? ("edit" as const)
@@ -36,11 +40,12 @@ export function useCatalogEditor() {
   const canSave = computed(() => {
     const current = editor.value;
 
-    if (current === null) {
-      return false;
-    }
-
-    if (busy.value || catalog.stale || catalog.loading) {
+    if (
+      current === null ||
+      state.value !== "dirty" ||
+      catalog.stale ||
+      catalog.loading
+    ) {
       return false;
     }
 
@@ -166,24 +171,24 @@ export function useCatalogEditor() {
       }
     }
 
+    const draft: CatalogCategoryDraft = {
+      name: record?.name ?? "",
+      isOptionGroup: group,
+      optionGroupIds: originalGroups,
+      singleSelection:
+        group &&
+        data.modifierGroups.find((row) => row.id === id)?.selectionType ===
+          "single",
+    };
+
     editor.value = {
       kind: "category",
       target,
-      draft: {
-        name: record?.name ?? "",
-        isOptionGroup: group,
-        optionGroupIds: originalGroups,
-        singleSelection:
-          group &&
-          data.modifierGroups.find((row) => row.id === id)?.selectionType ===
-            "single",
-      },
-      originalGroups,
+      draft,
+      initialDraft: draft,
       summary,
     };
     version += 1;
-    error.value = null;
-    notice.value = null;
   }
 
   function openProduct(target: CatalogItemIdentity | null) {
@@ -210,6 +215,7 @@ export function useCatalogEditor() {
         kind: "product",
         target: { kind: "new-product", name: "Новый товар" },
         draft: empty,
+        initialDraft: empty,
         originalChoices: [],
         summary: null,
       };
@@ -225,17 +231,20 @@ export function useCatalogEditor() {
       );
       const choices = createChoiceDrafts(product.priceChoices);
 
+      const draft: CatalogProductDraft = {
+        ...empty,
+        categoryId: `category:${product.categoryId}`,
+        name: product.name,
+        hasSizes: product.price === null,
+        price: product.price === null ? "" : String(product.price),
+        choices,
+      };
+
       editor.value = {
         kind: "product",
         target: { kind: "product", id: product.id, name: product.name },
-        draft: {
-          ...empty,
-          categoryId: `category:${product.categoryId}`,
-          name: product.name,
-          hasSizes: product.price === null,
-          price: product.price === null ? "" : String(product.price),
-          choices,
-        },
+        draft,
+        initialDraft: draft,
         originalChoices: product.priceChoices.map((choice) => ({
           id: choice.id,
           label: choice.portionLabel,
@@ -254,23 +263,24 @@ export function useCatalogEditor() {
         (row) => row.id === option.groupId,
       );
 
+      const draft: CatalogProductDraft = {
+        ...empty,
+        categoryId: `group:${option.groupId}`,
+        name: option.name,
+        price: String(option.priceDelta),
+      };
+
       editor.value = {
         kind: "product",
         target: { kind: "option", id: option.id, name: option.name },
-        draft: {
-          ...empty,
-          categoryId: `group:${option.groupId}`,
-          name: option.name,
-          price: String(option.priceDelta),
-        },
+        draft,
+        initialDraft: draft,
         originalChoices: [],
         summary: group === undefined ? null : `Группа: «${group.name}»`,
       };
     }
 
     version += 1;
-    error.value = null;
-    notice.value = null;
   }
 
   function updateCategory(draft: CatalogCategoryDraft) {
@@ -291,7 +301,6 @@ export function useCatalogEditor() {
 
     editor.value = { ...current, draft: next };
     version += 1;
-    error.value = null;
   }
 
   function updateProduct(draft: CatalogProductDraft) {
@@ -310,7 +319,6 @@ export function useCatalogEditor() {
       draft,
     };
     version += 1;
-    error.value = null;
   }
 
   function close() {
@@ -320,7 +328,6 @@ export function useCatalogEditor() {
 
     editor.value = null;
     confirmation.value = null;
-    error.value = null;
     version += 1;
   }
 
@@ -357,9 +364,10 @@ export function useCatalogEditor() {
     }
 
     const groups = current.draft.optionGroupIds;
-    const groupsChanged =
-      groups.length !== current.originalGroups.length ||
-      groups.some((id, index) => id !== current.originalGroups[index]);
+    const groupsChanged = !sameGroups(
+      groups,
+      current.initialDraft.optionGroupIds,
+    );
 
     return {
       action: "save-category",
@@ -458,7 +466,7 @@ export function useCatalogEditor() {
     }
 
     if (current.kind === "category" && command.action === "save-category") {
-      const removed = current.originalGroups.filter(
+      const removed = current.initialDraft.optionGroupIds.filter(
         (id) => !current.draft.optionGroupIds.includes(id),
       );
 
@@ -551,6 +559,8 @@ export function useCatalogEditor() {
 
   async function execute(command: CatalogCommand) {
     const expectedVersion = version;
+
+    notice.clear("catalog");
     const result = await catalog.execute(command);
 
     if (expectedVersion !== version) {
@@ -559,10 +569,21 @@ export function useCatalogEditor() {
 
     if (result.kind === "confirmed") {
       editor.value = null;
-      error.value = null;
-      notice.value = "Изменения сохранены.";
+      notice.show(
+        "success",
+        command.action === "archive"
+          ? "Позиция удалена из меню."
+          : "Изменения сохранены.",
+        "catalog",
+      );
     } else if (result.kind === "rejected") {
-      error.value = result.message;
+      notice.show("error", result.message, "catalog");
+    } else if (result.kind === "failed") {
+      notice.show(
+        "error",
+        "Не удалось изменить меню. Попробуйте ещё раз.",
+        "catalog",
+      );
     }
   }
 
@@ -572,28 +593,15 @@ export function useCatalogEditor() {
     }
   }
 
-  function acknowledgeUnknown() {
-    if (catalog.acknowledgeUnknown()) {
-      editor.value = null;
-      notice.value =
-        "Показано текущее меню. Результат исходной команды не установлен; она не была повторена.";
-      version += 1;
-    }
-  }
-
   function reset() {
     editor.value = null;
     confirmation.value = null;
-    error.value = null;
-    notice.value = null;
     version += 1;
   }
 
   return {
     editor: readonly(editor),
     confirmation: readonly(confirmation),
-    error: readonly(error),
-    notice: readonly(notice),
     busy,
     mode,
     canSave,
@@ -609,7 +617,59 @@ export function useCatalogEditor() {
     requestDelete,
     confirm,
     cancelConfirmation,
-    acknowledgeUnknown,
     reset,
   };
+}
+
+function sameGroups(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
+}
+
+function hasDraftChanges(current: CatalogEditor | null): boolean {
+  if (current === null) {
+    return false;
+  }
+
+  if (current.draft.name.trim() !== current.initialDraft.name.trim()) {
+    return true;
+  }
+
+  if (current.kind === "category") {
+    const { draft, initialDraft } = current;
+
+    if (draft.isOptionGroup !== initialDraft.isOptionGroup) {
+      return true;
+    }
+
+    return draft.isOptionGroup
+      ? draft.singleSelection !== initialDraft.singleSelection
+      : !sameGroups(draft.optionGroupIds, initialDraft.optionGroupIds);
+  }
+
+  const { draft, initialDraft } = current;
+
+  if (
+    draft.categoryId !== initialDraft.categoryId ||
+    draft.hasSizes !== initialDraft.hasSizes
+  ) {
+    return true;
+  }
+
+  if (!draft.hasSizes) {
+    return draft.price !== initialDraft.price;
+  }
+
+  return (
+    draft.choices.length !== initialDraft.choices.length ||
+    draft.choices.some(
+      (choice, index) =>
+        choice.price.trim() !== initialDraft.choices[index]?.price.trim(),
+    )
+  );
 }

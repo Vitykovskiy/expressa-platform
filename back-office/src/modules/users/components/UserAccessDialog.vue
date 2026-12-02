@@ -30,12 +30,14 @@
           <img :src="USER_ASSETS.close" alt="" />
         </button>
       </header>
-      <p class="user-access-dialog__identity">{{ props.user.name }}</p>
+      <p class="user-access-dialog__identity">
+        {{ props.user.name }}, {{ props.user.phone }}
+      </p>
       <div class="user-access-dialog__body">
         <fieldset
           v-if="isRole"
           class="user-access-dialog__roles"
-          :disabled="locked"
+          :disabled="submitting"
           aria-label="Роль пользователя"
         >
           <label
@@ -66,9 +68,6 @@
         <p v-else class="user-access-dialog__description" :class="warningClass">
           {{ description }}
         </p>
-        <p v-if="props.error" class="user-access-dialog__error" role="alert">
-          {{ props.error }}
-        </p>
       </div>
       <footer class="user-access-dialog__actions">
         <button
@@ -83,7 +82,7 @@
           type="submit"
           class="user-access-dialog__action"
           :class="submitClass"
-          :disabled="submitting"
+          :disabled="!props.canSubmit"
         >
           {{ submitLabel }}
         </button>
@@ -103,7 +102,7 @@ import {
   USER_ASSETS,
   USER_CONFIRMATION_TITLES,
   USER_DIALOG_CONTENT,
-  USER_DIALOG_PHASE_LABELS,
+  EMPLOYEE_SAVING_LABEL,
   USER_ROLE_OPTIONS,
 } from "./Users.constants";
 import type {
@@ -145,11 +144,7 @@ const submitClass = computed(() => ({
   "user-access-dialog__action--danger": isBlock.value,
 }));
 
-const submitting = computed(
-  () => props.phase === "sending" || props.phase === "checking",
-);
-
-const locked = computed(() => props.phase !== "editing");
+const submitting = computed(() => props.formState === "pending");
 
 const description = computed(() => {
   if (isBlock.value) {
@@ -164,8 +159,8 @@ const description = computed(() => {
 });
 
 const submitLabel = computed(() => {
-  if (props.phase !== "editing") {
-    return USER_DIALOG_PHASE_LABELS[props.phase];
+  if (submitting.value) {
+    return EMPLOYEE_SAVING_LABEL;
   }
 
   return isRole.value ? "Назначить" : title.value;
@@ -220,29 +215,9 @@ function requestClose(open: boolean) {
 }
 
 function submit() {
-  if (submitting.value) {
-    return;
+  if (props.canSubmit) {
+    emit("submit");
   }
-
-  if (props.phase === "unknown") {
-    emit("inspect");
-
-    return;
-  }
-
-  if (props.phase === "checked") {
-    emit("close");
-
-    return;
-  }
-
-  if (isRole.value) {
-    emit("assignRole", props.user.id, props.selectedRole);
-
-    return;
-  }
-
-  emit("setWorkAccess", props.user.id, !isBlock.value);
 }
 </script>
 
@@ -351,12 +326,6 @@ function submit() {
   border-radius: 8px;
   background: var(--operations-danger-surface);
   color: var(--color-danger);
-}
-.user-access-dialog__error {
-  margin: 12px 0 0;
-  color: var(--color-danger);
-  font-size: 13px;
-  line-height: 19.5px;
 }
 .user-access-dialog__actions {
   display: flex;

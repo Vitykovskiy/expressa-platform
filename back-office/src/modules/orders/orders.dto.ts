@@ -110,6 +110,7 @@ function readHistoryEvent(value: unknown): OrderHistoryEvent {
   return {
     actorId: requireUuid(event.actorId),
     actorLabel: requireText(event.actorLabel),
+    actorName: event.actorName == null ? null : requireText(event.actorName),
     occurredAt: requireTimestamp(event.occurredAt),
     from: requireStage(event.from),
     to: requireStage(event.to),

@@ -1,4 +1,5 @@
 import { requestApi } from "../../shared/api/request";
+import { isStaffAccessDenied } from "../../shared/api/http-error";
 import { PUSH_ENDPOINT, PUSH_UUID } from "./notifications.constants";
 import type {
   PushCommand,
@@ -15,7 +16,7 @@ export async function readPushKey(
     accessToken,
   });
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "expired" };
   }
 
@@ -47,7 +48,7 @@ export async function inspectPush(
     body: proof,
   });
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "expired" };
   }
 
@@ -128,7 +129,7 @@ export async function changePush(
     return { kind: "confirmed", value: null };
   }
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "expired" };
   }
 

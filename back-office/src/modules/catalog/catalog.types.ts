@@ -133,14 +133,8 @@ export type CatalogReadOutcome =
   | { readonly kind: "failed" | "cancelled" | "session-expired" };
 
 export type CatalogWriteOutcome =
-  | { readonly kind: "confirmed" | "unknown" | "session-expired" }
+  | { readonly kind: "confirmed" | "failed" | "session-expired" }
   | { readonly kind: "rejected"; readonly message: string };
-
-export interface CatalogPendingCommand {
-  readonly command: CatalogCommand;
-  readonly phase: "sending" | "unknown";
-  readonly checked: boolean;
-}
 
 export interface CatalogItemIdentity {
   readonly kind: "product" | "option";

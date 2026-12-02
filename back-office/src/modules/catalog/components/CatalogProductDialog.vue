@@ -80,6 +80,10 @@
             inputmode="decimal"
             :model-value="choice.price"
             :disabled="props.pending"
+            :invalid="isInvalidPrice(choice.price.trim())"
+            :described-by="
+              isInvalidPrice(choice.price.trim()) ? priceErrorId : undefined
+            "
             placeholder="Введите цену"
             @update:model-value="emitChoicePrice(choice.key, $event)"
           />
@@ -91,12 +95,18 @@
         inputmode="decimal"
         :model-value="props.draft.price"
         :disabled="props.pending"
+        :invalid="invalidPrice"
+        :described-by="invalidPrice ? priceErrorId : undefined"
         placeholder="Введите цену"
         required
         @update:model-value="emitDraftField('price', $event)"
       />
-      <p v-if="props.error" class="catalog-product-form__error" role="alert">
-        {{ props.error }}
+      <p
+        v-if="invalidPrice"
+        :id="priceErrorId"
+        class="catalog-product-form__error"
+      >
+        Укажите цену целым числом от 0 до 2147483647.
       </p>
     </form>
     <template #actions>
@@ -120,6 +130,7 @@
 
 <script setup lang="ts">
 import { computed, useId } from "vue";
+import { parseCatalogMoney } from "../catalog-pricing";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
@@ -195,6 +206,12 @@ const parentSelectionDisabled = computed(
 const showChoicePrices = computed(
   () => !props.isOption && props.draft.hasSizes,
 );
+const priceErrorId = useId();
+const invalidPrice = computed(() =>
+  showChoicePrices.value
+    ? props.draft.choices.some((choice) => isInvalidPrice(choice.price.trim()))
+    : isInvalidPrice(props.draft.price),
+);
 
 const saveLabel = computed(() => {
   if (props.pending) {
@@ -226,6 +243,10 @@ function emitDraftField<Key extends keyof CatalogProductDraft>(
   }
 
   emit("update:draft", { ...props.draft, [key]: value });
+}
+
+function isInvalidPrice(value: string) {
+  return value !== "" && parseCatalogMoney(value) === null;
 }
 
 function emitChoicePrice(choiceKey: string, price: string) {

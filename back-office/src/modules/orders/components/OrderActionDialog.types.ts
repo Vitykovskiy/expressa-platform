@@ -8,14 +8,13 @@ export interface OrderActionDialogProps {
   readonly mode: "reject" | "issue" | null;
   readonly reason: string;
   readonly pending: boolean;
-  /** Блокирует отправку отказа; выдачу дополнительно проверяет владелец команды. */
+  readonly actionUnavailable: boolean;
+  /** Блокирует отправку, когда действие недоступно в состоянии очереди. */
   readonly commandsDisabled: boolean;
-  readonly errorMessage: string | null;
 }
 
 export interface OrderActionDialogEmits {
   close: [];
-  reject: [reason: string];
-  issue: [];
+  submit: [];
   "update:reason": [reason: string];
 }

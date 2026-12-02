@@ -413,7 +413,7 @@ async function readEvents(
   orderId: string,
 ): Promise<readonly OrderEvent[]> {
   const result = await client.query<DatabaseRow>(
-    `SELECT e.actor_id, u.phone_e164 AS actor_label, e.occurred_at, e.from_stage, e.to_stage
+    `SELECT e.actor_id, u.phone_e164 AS actor_label, u.name AS actor_name, e.occurred_at, e.from_stage, e.to_stage
     FROM order_events e
     INNER JOIN users u ON u.id = e.actor_id
     WHERE e.order_id = $1
@@ -424,6 +424,7 @@ async function readEvents(
   return result.rows.map((row) => ({
     actorId: readString(row, "actor_id"),
     actorLabel: readString(row, "actor_label"),
+    actorName: readNullableString(row, "actor_name"),
     occurredAt: readDate(row, "occurred_at"),
     from: readStage(row, "from_stage"),
     to: readStage(row, "to_stage"),

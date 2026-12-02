@@ -1,144 +1,108 @@
 <template>
-  <SettingsPage
-    v-if="settings.draft"
-    :model-value="settings.draft"
-    :saving="settings.saving"
-    :can-save="settings.canSave"
-    :saved="settings.saved"
-    :locked="settings.editingDisabled"
-    :feedback="feedback"
-    @update:model-value="settings.updateDraft"
-    @save="settings.save"
-  >
-    <template #status>
-      <SettingsRecovery
-        v-if="recoveryCommand"
-        :command="recoveryCommand"
-        :message="settings.message"
-        @inspect="settings.inspectUnknown"
-        @finish="settings.finishInspection"
+  <section class="settings-route" aria-label="Настройки">
+    <OperationsPageHeader class="settings-route__header" title="Настройки" />
+    <div
+      v-if="loading || showReadFailure"
+      ref="recovery"
+      class="settings-route__initial"
+      tabindex="-1"
+    >
+      <OperationsSkeleton
+        v-if="loading && readFailure !== 'offline'"
+        label="Загрузка настроек"
+        variant="fields"
+        :count="3"
       />
-      <div v-else-if="settings.stale" class="settings-route__status">
-        <p role="status">{{ settings.message }}</p>
-        <OperationsButton
-          label="Обновить настройки"
-          kind="secondary"
-          @click="settings.refresh"
-        />
-      </div>
-      <p v-else-if="loading" class="settings-route__loading" role="status">
-        Обновление настроек…
-      </p>
-    </template>
-  </SettingsPage>
-  <section
-    v-else
-    class="settings-route__initial"
-    aria-labelledby="settings-route-title"
-  >
-    <h1 id="settings-route-title" class="settings-route__title">Настройки</h1>
-    <p role="status">{{ initialMessage }}</p>
-    <OperationsButton
-      v-if="failed"
-      label="Повторить"
-      kind="secondary"
-      @click="settings.refresh"
+      <OperationsScreenState
+        v-else-if="readFailure"
+        :read-failure="readFailure"
+        description="Не удалось загрузить настройки. Попробуйте ещё раз."
+        :action-disabled="loading"
+        announce
+        @action="settings.refresh"
+      />
+    </div>
+    <SettingsForm
+      v-else-if="settings.draft"
+      :model-value="settings.draft"
+      :saving="settings.saving"
+      :can-save="settings.canSave"
+      :locked="settings.editingDisabled"
+      :errors="settings.fieldErrors"
+      @update:model-value="settings.updateDraft"
+      @save="settings.save"
     />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { useSettingsStore } from "./settings.store";
-import SettingsRecovery from "./components/SettingsRecovery.vue";
-import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
-import SettingsPage from "./SettingsPage.vue";
+import SettingsForm from "./components/SettingsForm.vue";
+import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
+import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
+import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 
 const settings = useSettingsStore();
+const recovery = useTemplateRef<globalThis.HTMLElement>("recovery");
 
-const recoveryCommand = computed(() => {
-  const command = settings.command;
-
-  if (command === null) {
-    return null;
-  }
-
-  if (
-    command.phase === "unknown" ||
-    command.phase === "inspecting" ||
-    command.phase === "inspected"
-  ) {
-    return command;
-  }
-
-  return null;
-});
-
-const loading = computed(() => settings.phase === "loading");
-const failed = computed(() => settings.phase === "error");
-
-const initialMessage = computed(() =>
-  failed.value ? settings.message : "Загрузка настроек…",
+const loading = computed(
+  () => settings.phase === "loading" || settings.phase === "idle",
+);
+const readFailure = useOperationsReadState(
+  () => settings.phase === "error",
+  () => settings.readRevision,
 );
 
-const feedback = computed(() => {
-  if (settings.validationMessage !== "") {
-    return settings.validationMessage;
-  }
+// Ожидание уже отправленной записи имеет приоритет над восстановлением чтения.
+const showReadFailure = computed(
+  () => readFailure.value !== null && !settings.saving,
+);
 
-  // Сообщение сверки или неактуальности уже показано рядом с формой.
-  if (recoveryCommand.value !== null || settings.stale) {
-    return "";
-  }
-
-  return settings.message;
-});
+watch(
+  showReadFailure,
+  (visible) => {
+    if (visible && settings.draft !== null) {
+      recovery.value?.focus({ preventScroll: true });
+    }
+  },
+  { flush: "post" },
+);
 </script>
 
 <style scoped>
-/* Ширина, отступы и типографика начального состояния согласованы с формой.
-   Общая тема задаёт цвета и радиусы, но не геометрию этого экрана. */
-.settings-route__initial {
+.settings-route {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
   width: min(100%, 560px);
+  height: 100%;
   margin: 0 auto;
+  background: var(--color-surface);
+}
+
+.settings-route__header {
+  margin: 24px 24px 0;
+}
+
+.settings-route__initial {
+  min-height: 0;
   padding: 24px;
+  outline: none;
+  overflow: auto;
 }
 
-.settings-route__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 32px;
-}
-
-.settings-route__status {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.settings-route__status p,
-.settings-route__loading {
-  margin: 0;
-  font-size: 13px;
-  line-height: 19.5px;
-}
-
-/* Узкое начальное состояние использует ту же границу, что SettingsForm. */
 @media (max-width: 767px) {
-  .settings-route__initial {
-    padding: 16px;
+  .settings-route {
+    width: 100%;
   }
 
-  .settings-route__title {
-    font-size: 18px;
-    font-weight: 600;
-    line-height: 28px;
+  .settings-route__header {
+    margin: 0;
+  }
+
+  .settings-route__initial {
+    padding: 16px;
   }
 }
 </style>

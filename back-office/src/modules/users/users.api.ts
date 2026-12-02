@@ -1,6 +1,8 @@
 import { requestApi } from "../../shared/api/request";
-import { parseApiHttpError } from "../../shared/api/http-error";
-import type { ApiResult } from "../../shared/api/request.types";
+import {
+  isStaffAccessDenied,
+  parseApiHttpError,
+} from "../../shared/api/http-error";
 import {
   EMPLOYEES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
@@ -17,10 +19,6 @@ import type {
   EmployeesReadOutcome,
   CustomersReadOutcome,
 } from "./users.types";
-
-function isSessionDenied(result: ApiResult) {
-  return "status" in result && (result.status === 401 || result.status === 403);
-}
 
 export async function readEmployees(
   accessToken: string,
@@ -48,7 +46,7 @@ export async function readEmployees(
     signal,
   });
 
-  if (isSessionDenied(result)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -87,7 +85,7 @@ export async function readCustomers(
     signal,
   });
 
-  if (isSessionDenied(result)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -119,12 +117,12 @@ export async function sendEmployeeCommand(
     body: request.body,
   });
 
-  if (isSessionDenied(result)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
   if (result.kind !== "http") {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   const user = parseEmployee(result.body);
@@ -146,7 +144,7 @@ export async function sendEmployeeCommand(
     return { kind: "rejected", message: rejection.message };
   }
 
-  return { kind: "unknown" };
+  return { kind: "failed" };
 }
 
 function buildEmployeeCommandRequest(

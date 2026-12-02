@@ -1,6 +1,16 @@
 <template>
   <main ref="entry" class="auth-page" tabindex="-1">
     <AuthPending v-if="showPending" />
+    <OperationsScreenState
+      v-else-if="step === 'denied'"
+      class="auth-page__denied"
+      heading="h1"
+      title="Нет доступа"
+      description="Попросите администратора проверить доступ для этого номера."
+      action-label="Изменить номер"
+      access-denied
+      @action="changeNumber"
+    />
     <AuthCard
       v-else
       :step="step"
@@ -30,15 +40,11 @@ import {
 } from "vue";
 import AuthCard from "./components/AuthCard.vue";
 import AuthPending from "./components/AuthPending.vue";
+import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import { useAuthEntry } from "./useAuthEntry";
-import type {
-  AuthPageElement,
-  AuthPageEmits,
-  AuthPageProps,
-} from "./AuthPage.types";
+import type { AuthPageElement, AuthPageProps } from "./AuthPage.types";
 
 const props = defineProps<AuthPageProps>();
-const emit = defineEmits<AuthPageEmits>();
 const entry = useTemplateRef<AuthPageElement>("entry");
 let isPageActive = false;
 
@@ -57,12 +63,9 @@ const {
   sendCode,
   confirmCode,
   changeNumber,
-} = useAuthEntry(
-  (message) => emit("error", message),
-  () => emit("authenticated"),
-);
+} = useAuthEntry();
 
-const showPending = computed(() => props.restoring || pending.value);
+const showPending = computed(() => props.sessionPending || pending.value);
 const visiblePhone = computed(() =>
   step.value === "phone" ? phone.value : shownPhone.value,
 );
@@ -95,7 +98,7 @@ onDeactivated(() => {
   isPageActive = false;
 });
 
-watch(() => [props.restoring, pending.value, step.value], focusActiveEntry, {
+watch([showPending, step], focusActiveEntry, {
   flush: "post",
 });
 </script>
@@ -108,5 +111,8 @@ watch(() => [props.restoring, pending.value, step.value], focusActiveEntry, {
   min-height: 100dvh;
   padding: 24px;
   background: var(--color-background);
+}
+.auth-page__denied {
+  max-width: 440px;
 }
 </style>

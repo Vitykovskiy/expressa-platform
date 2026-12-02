@@ -1,10 +1,8 @@
-import type { AvailabilityCommand } from "../availability.types";
+import type { AvailabilityPendingChange } from "../availability.types";
 
-export const AVAILABILITY_COMMAND_STATUS: Readonly<
-  Record<AvailabilityCommand["phase"], string>
+export const AVAILABILITY_PENDING_STATUS: Readonly<
+  Record<AvailabilityPendingChange["phase"], string>
 > = {
   sending: "Сохраняем…",
   refreshing: "Обновляем доступность…",
-  checking: "Проверяем текущее состояние…",
-  unknown: "Исход изменения неизвестен",
 };

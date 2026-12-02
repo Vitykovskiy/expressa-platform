@@ -6,7 +6,7 @@ export const SOURCE_ORDER_STAGES: Readonly<
   Record<OrderStage, OrderPresentationStage>
 > = {
   CREATED: "created",
-  // Карточка объединяет две стадии; история сохраняет серверные названия.
+  // Карточка объединяет две стадии; в списке статусов они видны отдельно.
   ACCEPTED: "confirmed",
   PREPARING: "confirmed",
   READY: "ready",
@@ -20,11 +20,4 @@ export const ORDER_TIME_FORMAT = new Intl.DateTimeFormat("ru-RU", {
   timeZone: serviceTimeZone,
 });
 
-export const ORDER_DATE_FORMAT = new Intl.DateTimeFormat("ru-RU", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: serviceTimeZone,
-});
+export const STAFF_PHONE_LABEL = /^\+7\d{10}$/u;

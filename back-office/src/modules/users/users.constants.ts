@@ -1,4 +1,5 @@
 export const EMPLOYEES_ENDPOINT = "/api/v3/backoffice/employees";
+export const DEFAULT_EMPLOYEE_ROLE = "barista";
 export const CUSTOMERS_ENDPOINT = "/api/v3/backoffice/customers";
 export const USER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

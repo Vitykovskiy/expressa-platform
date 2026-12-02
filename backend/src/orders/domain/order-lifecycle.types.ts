@@ -22,6 +22,7 @@ export type OrderQueueItem = OrderMetadata & {
 export type OrderEvent = {
   actorId: string;
   actorLabel: string;
+  actorName?: string | null;
   occurredAt: Date;
   from: OrderStage;
   to: OrderStage;

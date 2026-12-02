@@ -1,7 +1,10 @@
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
+import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readEmployees, readCustomers, sendEmployeeCommand } from "./users.api";
-import { USER_PHONE_PATTERN } from "./users.constants";
+import { DEFAULT_EMPLOYEE_ROLE } from "./users.constants";
+import { validateEmployeeDraft } from "./users.validation";
 import type {
   Employee,
   EmployeeCommand,
@@ -10,7 +13,6 @@ import type {
 } from "./users.types";
 import type {
   CreateUserInput,
-  UserDialogPhase,
   EmployeePresentation,
   UserRole,
   UsersDialog,
@@ -23,13 +25,10 @@ import {
   buildEmployeesQuery,
   normalizeUsersSearch,
 } from "./users.presenter";
-import type {
-  UsersMutation,
-  UsersReadPhase,
-  CustomerDirectory,
-} from "./users.store.types";
+import type { UsersReadPhase, CustomerDirectory } from "./users.store.types";
 
 export const useUsersStore = defineStore("staff-users", () => {
+  const notice = useOperationNoticeStore();
   const records = shallowRef<readonly Employee[]>([]);
   const tab = shallowRef<UsersTab>("employees");
   const customerDirectory = shallowRef<CustomerDirectory>({
@@ -44,16 +43,13 @@ export const useUsersStore = defineStore("staff-users", () => {
   const phase = shallowRef<UsersReadPhase>("idle");
   const hasSnapshot = shallowRef(false);
   const readError = shallowRef<string | null>(null);
+  const readRevision = shallowRef(0);
   const dialog = shallowRef<UsersDialog | null>(null);
-  const dialogVisible = shallowRef(false);
-  const mutation = shallowRef<UsersMutation | null>(null);
-  const commandError = shallowRef<string | null>(null);
-  const notice = shallowRef<string | null>(null);
+  const commandController = shallowRef<AbortController | null>(null);
   const sessionExpired = shallowRef(false);
   const scrollTop = shallowRef(0);
   let sessionContext: UsersContext | null = null;
   let readController: AbortController | null = null;
-  let commandController: AbortController | null = null;
   let pageActive = false;
 
   const employees = computed(() => {
@@ -80,29 +76,33 @@ export const useUsersStore = defineStore("staff-users", () => {
   const activeReadError = computed(() =>
     tab.value === "employees" ? readError.value : customerDirectory.value.error,
   );
-  const visibleDialog = computed(() =>
-    dialogVisible.value ? dialog.value : null,
+  const createForm = computed(() =>
+    dialog.value?.kind === "create"
+      ? validateEmployeeDraft(dialog.value.draft)
+      : null,
   );
-  const dialogPhase = computed<UserDialogPhase>(
-    () => mutation.value?.phase ?? "editing",
+  const createErrors = computed(() => createForm.value?.errors ?? null);
+  const formState = computed(() =>
+    getOperationsFormState(
+      hasDraftChanges(dialog.value),
+      commandController.value !== null,
+    ),
   );
-  const submitting = computed(
+  const submitting = computed(() => formState.value === "pending");
+  const canSubmit = computed(
     () =>
-      mutation.value?.phase === "sending" ||
-      mutation.value?.phase === "checking",
+      formState.value === "dirty" &&
+      (dialog.value?.kind !== "create" || createForm.value?.command != null),
   );
-  const needsInspection = computed(
-    () => mutation.value !== null && mutation.value.phase !== "sending",
-  );
-  const busy = computed(() => dialog.value !== null || mutation.value !== null);
+  const busy = computed(() => dialog.value !== null || submitting.value);
 
   function clear() {
     sessionContext = null;
     pageActive = false;
     readController?.abort();
-    commandController?.abort();
+    commandController.value?.abort();
     readController = null;
-    commandController = null;
+    commandController.value = null;
     records.value = [];
     tab.value = "employees";
     customerDirectory.value = {
@@ -118,10 +118,6 @@ export const useUsersStore = defineStore("staff-users", () => {
     hasSnapshot.value = false;
     readError.value = null;
     dialog.value = null;
-    dialogVisible.value = false;
-    mutation.value = null;
-    commandError.value = null;
-    notice.value = null;
     sessionExpired.value = false;
     scrollTop.value = 0;
   }
@@ -148,17 +144,13 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     pageActive = true;
 
-    if (readController === null && mutation.value === null) {
+    if (readController === null && !submitting.value) {
       await load();
     }
   }
 
   function deactivate() {
     pageActive = false;
-
-    if (mutation.value !== null) {
-      return;
-    }
 
     readController?.abort();
     readController = null;
@@ -201,7 +193,6 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     readController = controller;
     phase.value = "loading";
-    readError.value = null;
     const outcome = await readEmployees(
       requestContext.accessToken,
       buildEmployeesQuery(query.value, filter.value),
@@ -225,6 +216,8 @@ export const useUsersStore = defineStore("staff-users", () => {
       records.value = outcome.employees;
       hasSnapshot.value = true;
       phase.value = "ready";
+      readError.value = null;
+      readRevision.value += 1;
 
       return true;
     }
@@ -249,7 +242,6 @@ export const useUsersStore = defineStore("staff-users", () => {
     customerDirectory.value = {
       ...customerDirectory.value,
       phase: "loading",
-      error: null,
     };
     const outcome = await readCustomers(
       requestContext.accessToken,
@@ -281,6 +273,7 @@ export const useUsersStore = defineStore("staff-users", () => {
         hasSnapshot: true,
         error: null,
       };
+      readRevision.value += 1;
 
       return true;
     }
@@ -309,10 +302,8 @@ export const useUsersStore = defineStore("staff-users", () => {
       return;
     }
 
-    // Незавершённая рабочая команда остаётся в своей вкладке до явного закрытия.
+    // Открытый диалог принадлежит вкладке сотрудников.
     if (busy.value) {
-      revealPending();
-
       return;
     }
 
@@ -338,7 +329,7 @@ export const useUsersStore = defineStore("staff-users", () => {
       customerDirectory.value = { ...customerDirectory.value, query: value };
     }
 
-    if (pageActive && mutation.value === null) {
+    if (pageActive && !submitting.value) {
       void load();
     }
   }
@@ -350,14 +341,8 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     filter.value = value;
 
-    if (pageActive && mutation.value === null) {
+    if (pageActive && !submitting.value) {
       void load();
-    }
-  }
-
-  function revealPending() {
-    if (dialog.value !== null) {
-      dialogVisible.value = true;
     }
   }
 
@@ -365,23 +350,16 @@ export const useUsersStore = defineStore("staff-users", () => {
     if (
       tab.value !== "employees" ||
       sessionContext === null ||
-      sessionContext.role !== "administrator"
+      sessionContext.role !== "administrator" ||
+      busy.value
     ) {
-      return;
-    }
-
-    if (mutation.value !== null) {
-      revealPending();
-
       return;
     }
 
     dialog.value = {
       kind: "create",
-      draft: { name: "", phone: "", role: "barista" },
+      draft: { name: "", phone: "", role: DEFAULT_EMPLOYEE_ROLE },
     };
-    commandError.value = null;
-    dialogVisible.value = true;
   }
 
   function openUser(user: EmployeePresentation, kind: "role" | "access") {
@@ -389,14 +367,9 @@ export const useUsersStore = defineStore("staff-users", () => {
       sessionContext === null ||
       tab.value !== "employees" ||
       sessionContext.role !== "administrator" ||
-      user.id === sessionContext.identityId
+      user.id === sessionContext.identityId ||
+      busy.value
     ) {
-      return;
-    }
-
-    if (mutation.value !== null) {
-      revealPending();
-
       return;
     }
 
@@ -414,8 +387,6 @@ export const useUsersStore = defineStore("staff-users", () => {
       user: target,
       selectedRole: target.role,
     };
-    commandError.value = null;
-    dialogVisible.value = true;
   }
 
   function closeDialog() {
@@ -423,66 +394,59 @@ export const useUsersStore = defineStore("staff-users", () => {
       return;
     }
 
-    dialogVisible.value = false;
-
-    if (mutation.value?.phase === "unknown") {
-      notice.value = USERS_MESSAGES.unknown;
-
-      return;
-    }
-
     dialog.value = null;
-    mutation.value = null;
-    commandError.value = null;
   }
 
   function updateDraft(draft: CreateUserInput) {
-    if (dialog.value?.kind === "create" && mutation.value === null) {
+    if (dialog.value?.kind === "create" && !submitting.value) {
       dialog.value = { kind: "create", draft: { ...draft } };
-      commandError.value = null;
     }
   }
 
   function selectRole(role: UserRole) {
-    if (dialog.value?.kind === "role" && mutation.value === null) {
+    if (dialog.value?.kind === "role" && !submitting.value) {
       dialog.value = { ...dialog.value, selectedRole: role };
-      commandError.value = null;
     }
   }
 
-  async function submitCommand(command: EmployeeCommand) {
+  async function submit() {
+    const current = dialog.value;
     const requestContext = sessionContext;
 
     if (
+      !canSubmit.value ||
+      current === null ||
       requestContext === null ||
-      requestContext.role !== "administrator" ||
-      mutation.value !== null
+      !pageActive
     ) {
       return;
     }
 
-    readController?.abort();
-    readController = null;
-    phase.value = hasSnapshot.value ? "ready" : "idle";
-    const controller = new AbortController();
-    // Черновик может измениться после отправки; сохраняем исходную команду.
-    const submittedCommand = { ...command };
+    const command = createCommand(current);
 
-    commandController = controller;
-    mutation.value = { command: submittedCommand, phase: "sending" };
-    commandError.value = null;
-    notice.value = null;
-    const outcome = await sendEmployeeCommand(
-      requestContext.accessToken,
-      submittedCommand,
-      controller.signal,
-    );
-
-    if (sessionContext !== requestContext || commandController !== controller) {
+    if (command === null) {
       return;
     }
 
-    commandController = null;
+    // Успешная запись перечитает список; до результата продолжается текущий поиск.
+    const controller = new AbortController();
+
+    commandController.value = controller;
+    notice.clear("users");
+    const outcome = await sendEmployeeCommand(
+      requestContext.accessToken,
+      command,
+      controller.signal,
+    );
+
+    if (
+      sessionContext !== requestContext ||
+      commandController.value !== controller
+    ) {
+      return;
+    }
+
+    commandController.value = null;
 
     if (outcome.kind === "session-expired") {
       expireSession();
@@ -490,101 +454,40 @@ export const useUsersStore = defineStore("staff-users", () => {
       return;
     }
 
-    if (outcome.kind === "rejected") {
-      mutation.value = null;
-      commandError.value = outcome.message;
-      notice.value = pageActive ? null : outcome.message;
+    if (outcome.kind !== "confirmed") {
+      notice.show(
+        "error",
+        outcome.kind === "rejected"
+          ? outcome.message
+          : commandFailureMessage(command),
+        "users",
+      );
 
       return;
     }
 
-    if (outcome.kind === "unknown") {
-      mutation.value = { command: submittedCommand, phase: "unknown" };
-      commandError.value = USERS_MESSAGES.unknown;
-      notice.value = USERS_MESSAGES.unknown;
-
-      return;
-    }
-
-    const refreshed = await load();
-
-    if (sessionContext !== requestContext) {
-      return;
-    }
-
-    mutation.value = null;
     dialog.value = null;
-    dialogVisible.value = false;
-    notice.value = refreshed ? null : USERS_MESSAGES.savedStale;
-  }
+    notice.show("success", commandSuccessMessage(command), "users");
 
-  async function create(input: CreateUserInput) {
-    if (dialog.value?.kind !== "create") {
-      return;
-    }
-
-    const name = input.name.trim();
-    const phoneE164 = input.phone.replace(/[\s()-]/g, "");
-
-    if (name === "") {
-      commandError.value = USERS_MESSAGES.invalidName;
-
-      return;
-    }
-
-    if (!USER_PHONE_PATTERN.test(phoneE164)) {
-      commandError.value = USERS_MESSAGES.invalidPhone;
-
-      return;
-    }
-
-    await submitCommand({ kind: "create", name, phoneE164, role: input.role });
-  }
-
-  async function assignRole(id: string, role: UserRole) {
-    if (dialog.value?.kind === "role" && dialog.value.user.id === id) {
-      await submitCommand({ kind: "role", id, role });
+    if (pageActive) {
+      void load();
     }
   }
 
-  async function setWorkAccess(id: string, enabled: boolean) {
-    const current = dialog.value;
-
-    if (
-      current !== null &&
-      (current.kind === "block" || current.kind === "unblock") &&
-      current.user.id === id &&
-      enabled === (current.kind === "unblock")
-    ) {
-      await submitCommand({ kind: "access", id, enabled });
-    }
-  }
-
-  async function inspectCommand() {
-    const requestContext = sessionContext;
-    const current = mutation.value;
-
-    if (
-      requestContext === null ||
-      current === null ||
-      (current.phase !== "unknown" && current.phase !== "checked")
-    ) {
-      return;
+  function createCommand(current: UsersDialog): EmployeeCommand | null {
+    if (current.kind === "create") {
+      return createForm.value?.command ?? null;
     }
 
-    // GET показывает текущие данные, но не подтверждает авторство изменения.
-    mutation.value = { ...current, phase: "checking" };
-    const refreshed = await load();
-
-    if (sessionContext !== requestContext) {
-      return;
+    if (current.kind === "role") {
+      return { kind: "role", id: current.user.id, role: current.selectedRole };
     }
 
-    mutation.value = { ...current, phase: refreshed ? "checked" : "unknown" };
-    commandError.value = refreshed
-      ? USERS_MESSAGES.inspected
-      : USERS_MESSAGES.inspectionFailed;
-    notice.value = commandError.value;
+    return {
+      kind: "access",
+      id: current.user.id,
+      enabled: current.kind === "unblock",
+    };
   }
 
   onScopeDispose(clear);
@@ -597,15 +500,13 @@ export const useUsersStore = defineStore("staff-users", () => {
     query: activeQuery,
     filter: readonly(filter),
     phase: activePhase,
-    hasSnapshot: readonly(hasSnapshot),
     readError: activeReadError,
-    dialog: visibleDialog,
-    dialogPhase,
-    submitting,
-    needsInspection,
+    readRevision: readonly(readRevision),
+    dialog: readonly(dialog),
+    formState,
+    canSubmit,
+    createErrors,
     busy,
-    notice: readonly(notice),
-    commandError: readonly(commandError),
     sessionExpired: readonly(sessionExpired),
     scrollTop: readonly(scrollTop),
     rememberScroll,
@@ -620,10 +521,44 @@ export const useUsersStore = defineStore("staff-users", () => {
     closeDialog,
     updateDraft,
     selectRole,
-    create,
-    assignRole,
-    setWorkAccess,
-    inspectCommand,
-    revealPending,
+    submit,
   };
 });
+
+function hasDraftChanges(current: UsersDialog | null): boolean {
+  if (current === null) {
+    return false;
+  }
+
+  if (current.kind === "create") {
+    const { name, phone, role } = current.draft;
+
+    return name !== "" || phone !== "" || role !== DEFAULT_EMPLOYEE_ROLE;
+  }
+
+  return current.kind !== "role" || current.selectedRole !== current.user.role;
+}
+
+function commandFailureMessage(command: EmployeeCommand): string {
+  switch (command.kind) {
+    case "create":
+      return USERS_MESSAGES.createFailed;
+    case "role":
+      return USERS_MESSAGES.roleFailed;
+    case "access":
+      return USERS_MESSAGES.accessFailed;
+  }
+}
+
+function commandSuccessMessage(command: EmployeeCommand): string {
+  switch (command.kind) {
+    case "create":
+      return USERS_MESSAGES.created;
+    case "role":
+      return USERS_MESSAGES.roleChanged;
+    case "access":
+      return command.enabled
+        ? USERS_MESSAGES.accessRestored
+        : USERS_MESSAGES.accessRevoked;
+  }
+}

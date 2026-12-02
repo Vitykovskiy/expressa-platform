@@ -57,7 +57,7 @@ function formatProductPrice(product: CatalogProduct): string {
   return [...product.priceChoices]
     .sort((left, right) => left.sortOrder - right.sortOrder)
     .map((choice) => `${choice.portionLabel}: ${choice.price} ₽`)
-    .join(" · ");
+    .join(", ");
 }
 
 export function countLabel(

@@ -1,19 +1,33 @@
 <template>
-  <div class="source-toast" role="status" aria-live="polite">
-    <div class="source-toast__icon-box">
-      <img class="source-toast__icon" :src="icon" alt="" />
+  <div class="source-toast" :class="`source-toast--${props.type}`">
+    <div class="source-toast__status" role="status" aria-live="polite">
+      <div class="source-toast__icon-box">
+        <span class="source-toast__icon" aria-hidden="true" />
+      </div>
+      <p class="source-toast__message">{{ props.message }}</p>
     </div>
-    <p class="source-toast__message">{{ props.message }}</p>
+    <div v-if="$slots.action" class="source-toast__actions">
+      <slot name="action" />
+      <OperationsButton
+        label="Закрыть"
+        kind="ghost"
+        compact
+        @click="emit('dismiss')"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
+import OperationsButton from "../operations/OperationsButton.vue";
 import { TOAST_ICONS } from "./SourceToast.constants";
-import type { SourceToastProps } from "./SourceToast.types";
+import type { SourceToastEmits, SourceToastProps } from "./SourceToast.types";
+import "../operations/operations.tokens.css";
 
 const props = defineProps<SourceToastProps>();
-const icon = computed(() => TOAST_ICONS[props.type]);
+const emit = defineEmits<SourceToastEmits>();
+const icon = computed(() => `url("${TOAST_ICONS[props.type]}")`);
 </script>
 
 <style scoped>
@@ -21,20 +35,51 @@ const icon = computed(() => TOAST_ICONS[props.type]);
    токенов. Цвета, рамка, радиус и тень остаются под управлением темы. */
 .source-toast {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
   width: 356px;
   padding: 16px;
   overflow: clip;
-  border: 1px solid var(--toast-border);
+  border: 1px solid
+    color-mix(in srgb, var(--toast-accent) 24%, var(--toast-border));
   border-radius: var(--toast-radius);
-  background: var(--toast-surface);
+  background: var(--toast-tint);
   color: var(--toast-foreground);
   box-shadow: var(--toast-shadow);
   font-family: Inter, sans-serif;
 }
+.source-toast--success {
+  --toast-accent: var(--operations-confirmed-foreground);
+  --toast-tint: var(--operations-confirmed-surface);
+}
+.source-toast--info {
+  --toast-accent: var(--color-primary);
+  --toast-tint: var(--operations-created-surface);
+}
+.source-toast--warning {
+  --toast-accent: var(--operations-ready-foreground);
+  --toast-tint: var(--operations-ready-surface);
+}
+.source-toast--error {
+  --toast-accent: var(--color-danger);
+  --toast-tint: var(--operations-danger-surface);
+}
+.source-toast__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.source-toast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  padding-inline-start: 23px;
+  pointer-events: auto;
+}
 
-/* Место в строке уже самого SVG: оба файла из TOAST_ICONS имеют размер 20×20.
+/* Место в строке уже самого SVG: файлы из TOAST_ICONS имеют размер 20×20.
    Этот блок резервирует место, но не обрезает выступающий рисунок. */
 .source-toast__icon-box {
   position: relative;
@@ -43,14 +88,16 @@ const icon = computed(() => TOAST_ICONS[props.type]);
   height: 16px;
 }
 
-/* Смещения сохраняют положение исходных SVG относительно текста. max-width
-   не даёт стилям изображений сжать их до ширины резервирующего блока. */
+/* Смещения сохраняют положение исходных SVG относительно текста. */
 .source-toast__icon {
   position: absolute;
   top: -2px;
   left: -4px;
   display: block;
-  max-width: none;
+  width: 20px;
+  height: 20px;
+  background: var(--toast-accent);
+  mask: v-bind(icon) center / contain no-repeat;
 }
 
 /* У уведомления собственная плотность текста без типографического токена в теме.

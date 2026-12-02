@@ -29,9 +29,18 @@
           autocomplete="name"
           autofocus
           required
-          :disabled="locked"
+          :disabled="submitting"
+          :invalid="Boolean(props.errors?.name)"
+          :described-by="props.errors?.name ? nameErrorId : undefined"
           @update:model-value="updateName"
         />
+        <p
+          v-if="props.errors?.name"
+          :id="nameErrorId"
+          class="add-user-dialog__error"
+        >
+          {{ props.errors.name }}
+        </p>
         <OperationsInput
           :model-value="props.draft.phone"
           type="tel"
@@ -39,22 +48,28 @@
           placeholder="+7 900 000-00-00"
           autocomplete="tel"
           required
-          :disabled="locked"
+          :disabled="submitting"
+          :invalid="Boolean(props.errors?.phone)"
+          :described-by="props.errors?.phone ? phoneErrorId : undefined"
           @update:model-value="updatePhone"
         />
+        <p
+          v-if="props.errors?.phone"
+          :id="phoneErrorId"
+          class="add-user-dialog__error"
+        >
+          {{ props.errors.phone }}
+        </p>
         <OperationsInput
           :model-value="props.draft.role"
           type="select"
           label="Роль"
           :options="USER_ROLE_OPTIONS"
-          :disabled="locked"
+          :disabled="submitting"
           @update:model-value="selectRole"
         />
         <p class="add-user-dialog__help">
           Администраторы имеют полный доступ ко всем функциям
-        </p>
-        <p v-if="props.error" class="add-user-dialog__error" role="alert">
-          {{ props.error }}
         </p>
       </div>
       <footer class="add-user-dialog__actions">
@@ -69,7 +84,7 @@
           :label="submitLabel"
           type="submit"
           compact
-          :disabled="cannotSubmit"
+          :disabled="!props.canSubmit"
         />
       </footer>
     </form>
@@ -94,7 +109,7 @@ import {
 } from "../../../shared/ui/operations/OperationsModal.constants";
 import {
   USER_DIALOG_CONTENT,
-  USER_DIALOG_PHASE_LABELS,
+  EMPLOYEE_SAVING_LABEL,
   USER_ROLE_OPTIONS,
 } from "./Users.constants";
 import type { AddUserDialogProps, AddUserDialogEmits } from "./Users.types";
@@ -104,6 +119,8 @@ const emit = defineEmits<AddUserDialogEmits>();
 
 const form = useTemplateRef<globalThis.HTMLFormElement>("form");
 const titleId = useId();
+const nameErrorId = useId();
+const phoneErrorId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };
 const mobileViewport = shallowRef(false);
 let stopWatchingViewport: (() => void) | null = null;
@@ -122,25 +139,10 @@ const contentProps = computed(() => ({
   "aria-labelledby": titleId,
 }));
 
-const submitting = computed(
-  () => props.phase === "sending" || props.phase === "checking",
-);
-
-const locked = computed(() => props.phase !== "editing");
-
-const cannotSubmit = computed(() => {
-  if (locked.value) {
-    // После неизвестного исхода кнопка проверяет результат или закрывает форму.
-    return submitting.value;
-  }
-
-  return !props.draft.name.trim() || !props.draft.phone.trim();
-});
+const submitting = computed(() => props.formState === "pending");
 
 const submitLabel = computed(() =>
-  props.phase === "editing"
-    ? "Добавить"
-    : USER_DIALOG_PHASE_LABELS[props.phase],
+  submitting.value ? EMPLOYEE_SAVING_LABEL : "Добавить",
 );
 
 onMounted(() => {
@@ -160,7 +162,7 @@ onScopeDispose(() => {
 });
 
 function focusName() {
-  if (locked.value) {
+  if (submitting.value) {
     return;
   }
 
@@ -190,23 +192,9 @@ function requestClose(open: boolean) {
 }
 
 function submit() {
-  if (cannotSubmit.value) {
-    return;
+  if (props.canSubmit) {
+    emit("submit");
   }
-
-  if (props.phase === "unknown") {
-    emit("inspect");
-
-    return;
-  }
-
-  if (props.phase === "checked") {
-    emit("close");
-
-    return;
-  }
-
-  emit("submit", { ...props.draft });
 }
 </script>
 

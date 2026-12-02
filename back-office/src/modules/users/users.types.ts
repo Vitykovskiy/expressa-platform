@@ -63,7 +63,7 @@ export type EmployeesReadOutcome =
 export type EmployeeCommandOutcome =
   | { readonly kind: "confirmed" }
   | { readonly kind: "rejected"; readonly message: string }
-  | { readonly kind: "unknown" | "session-expired" };
+  | { readonly kind: "failed" | "session-expired" };
 
 export interface CustomerDto {
   readonly id: string;

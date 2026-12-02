@@ -1,6 +1,8 @@
 import { defineStore } from "pinia";
-import { readonly, shallowRef } from "vue";
+import { computed, readonly, shallowRef } from "vue";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { changePush, inspectPush, readPushKey } from "./notifications.api";
+import { PUSH_MESSAGES } from "./notifications.constants";
 import {
   nativePushProof,
   nativePushSupported,
@@ -15,20 +17,20 @@ import type {
 import type { LogoutProofSupplier } from "../session/session.types";
 
 export const useNotificationsStore = defineStore("notifications", () => {
+  const notice = useOperationNoticeStore();
   const open = shallowRef(false);
   const busy = shallowRef(false);
-  // Готовность сервис-воркера и ключа не подтверждает разрешение, связь подписки или доставку.
-  const ready = shallowRef(false);
-  const verified = shallowRef(false);
-  const message = shallowRef("");
+  const permissionGranted = shallowRef(false);
   const inspection = shallowRef<PushInspection | null>(null);
-  // Состояния `pending` и `unknown` удерживают исходную команду до подтверждения или явной сверки.
-  const command = shallowRef<PushCommand | null>(null);
-  const inspectedUnknown = shallowRef(false);
   const sessionExpired = shallowRef(false);
   let activeContext: PushContext | null = null;
   let preparedPush: Awaited<ReturnType<typeof prepareNativePush>> = null;
   let subscriptionProof: PushProof | null = null;
+
+  const enabled = computed(
+    () =>
+      permissionGranted.value && inspection.value?.association === "current",
+  );
 
   function reset() {
     activeContext = null;
@@ -36,12 +38,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
     subscriptionProof = null;
     open.value = false;
     busy.value = false;
-    ready.value = false;
-    verified.value = false;
-    message.value = "";
+    permissionGranted.value = false;
     inspection.value = null;
-    command.value = null;
-    inspectedUnknown.value = false;
     sessionExpired.value = false;
   }
 
@@ -55,142 +53,130 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  async function prepare() {
-    const requestContext = activeContext;
-
-    if (requestContext === null || busy.value || command.value !== null) {
-      return;
-    }
-
-    if (!nativePushSupported()) {
-      message.value =
-        "Этот браузер не поддерживает уведомления. Работа с заказами доступна.";
-
-      return;
-    }
-
-    busy.value = true;
-    message.value = "Подготавливаем уведомления…";
-    const key = await readPushKey(requestContext.accessToken);
-
-    if (activeContext !== requestContext) {
-      return;
-    }
-
-    if (key.kind === "expired") {
-      expireSession();
-
-      return;
-    }
-
-    let prepared: Awaited<ReturnType<typeof prepareNativePush>> = null;
-
-    if (key.kind === "confirmed") {
-      prepared = await prepareNativePush(key.value);
-    }
-
-    if (activeContext !== requestContext) {
-      return;
-    }
-
-    preparedPush = prepared;
-    ready.value = prepared !== null;
-    busy.value = false;
-
-    if (prepared === null) {
-      message.value =
-        "Не удалось подготовить уведомления. Можно повторить подготовку.";
-
-      return;
-    }
-
-    message.value = "Готово. Для разрешения нажмите «Включить уведомления».";
-    await inspect();
-  }
-
-  async function show() {
+  function show() {
     if (activeContext === null) {
       return;
     }
 
     open.value = true;
-
-    if (!ready.value && command.value === null) {
-      await prepare();
-    }
+    void refresh();
   }
 
   function close() {
     open.value = false;
   }
 
-  async function inspect() {
-    const requestContext = activeContext;
-    const prepared = preparedPush;
+  async function prepare(requestContext: PushContext) {
+    if (preparedPush !== null) {
+      return preparedPush;
+    }
 
-    if (requestContext === null || prepared === null || busy.value) {
+    const key = await readPushKey(requestContext.accessToken);
+
+    if (activeContext !== requestContext) {
+      return null;
+    }
+
+    if (key.kind === "expired") {
+      expireSession();
+    }
+
+    if (key.kind !== "confirmed") {
+      return null;
+    }
+
+    const prepared = await prepareNativePush(key.value);
+
+    if (activeContext !== requestContext) {
+      return null;
+    }
+
+    preparedPush = prepared;
+
+    return prepared;
+  }
+
+  async function inspectSubscription(
+    requestContext: PushContext,
+    subscription: globalThis.PushSubscription | null,
+  ) {
+    if (activeContext !== requestContext) {
+      return null;
+    }
+
+    if (subscription === null) {
+      subscriptionProof = null;
+      inspection.value = { association: "none", version: null };
+
+      return inspection.value;
+    }
+
+    const proof = nativePushProof(subscription);
+
+    if (proof === null) {
+      subscriptionProof = null;
+      inspection.value = null;
+
+      return null;
+    }
+
+    const outcome = await inspectPush(requestContext.accessToken, proof);
+
+    if (activeContext !== requestContext) {
+      return null;
+    }
+
+    if (outcome.kind === "expired") {
+      expireSession();
+
+      return null;
+    }
+
+    if (outcome.kind !== "confirmed") {
+      if (!sameProof(proof, subscriptionProof)) {
+        subscriptionProof = null;
+        inspection.value = null;
+      }
+
+      return null;
+    }
+
+    subscriptionProof = proof;
+    inspection.value = outcome.value;
+
+    return outcome.value;
+  }
+
+  async function refresh() {
+    const requestContext = activeContext;
+
+    if (
+      requestContext === null ||
+      !open.value ||
+      busy.value ||
+      !nativePushSupported()
+    ) {
       return;
     }
 
     busy.value = true;
-    inspectedUnknown.value = false;
-    verified.value = false;
+    permissionGranted.value = globalThis.Notification.permission === "granted";
 
     try {
-      const subscription =
-        await prepared.registration.pushManager.getSubscription();
+      const prepared = await prepare(requestContext);
 
-      if (activeContext !== requestContext) {
-        return;
+      if (prepared !== null) {
+        const subscription =
+          await prepared.registration.pushManager.getSubscription();
+
+        if (await inspectSubscription(requestContext, subscription)) {
+          return;
+        }
       }
 
-      // Сверяем исходный proof неизвестной команды, даже если нативная подписка изменилась.
-      let inspectedProof = command.value?.proof ?? null;
-
-      if (inspectedProof === null && subscription !== null) {
-        inspectedProof = nativePushProof(subscription);
-      }
-
-      subscriptionProof = inspectedProof;
-
-      if (subscriptionProof === null) {
-        inspection.value = { association: "none", version: null };
-        verified.value = true;
-        message.value = "Уведомления этого устройства не включены.";
-
-        return;
-      }
-
-      const outcome = await inspectPush(
-        requestContext.accessToken,
-        subscriptionProof,
-      );
-
-      if (activeContext !== requestContext) {
-        return;
-      }
-
-      if (outcome.kind === "expired") {
-        expireSession();
-
-        return;
-      }
-
-      if (outcome.kind !== "confirmed") {
-        message.value = "Не удалось проверить связь. Изменения не повторялись.";
-
-        return;
-      }
-
-      inspection.value = outcome.value;
-      verified.value = true;
-      inspectedUnknown.value = command.value !== null;
-      message.value = describeInspection(outcome.value, command.value);
+      reportInspectionFailure(requestContext);
     } catch {
-      if (activeContext === requestContext) {
-        message.value =
-          "Не удалось проверить уведомления. Работа с заказами доступна.";
-      }
+      reportInspectionFailure(requestContext);
     } finally {
       if (activeContext === requestContext) {
         busy.value = false;
@@ -198,37 +184,57 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  async function enable() {
+  function reportInspectionFailure(requestContext: PushContext) {
+    if (activeContext === requestContext && open.value) {
+      notice.show("error", PUSH_MESSAGES.inspectionFailed, "notifications");
+    }
+  }
+
+  async function setEnabled(value: boolean) {
     const requestContext = activeContext;
-    const prepared = preparedPush;
 
-    if (requestContext === null || busy.value || command.value !== null) {
+    if (requestContext === null || busy.value) {
       return;
     }
 
-    if (prepared === null || !ready.value) {
-      await prepare();
+    notice.clear("notifications");
+
+    if (!nativePushSupported()) {
+      notice.show("info", PUSH_MESSAGES.unsupported, "notifications");
 
       return;
     }
 
-    if (!verified.value || inspection.value?.association === "other") {
-      return;
-    }
+    const action = value ? "enable" : "disable";
 
     busy.value = true;
 
     try {
-      // Запрос разрешения остаётся первым асинхронным действием нового явного клика после подготовки.
-      const permission = await globalThis.Notification.requestPermission();
+      if (value) {
+        // Нативный запрос разрешения запускается прямо из жеста сотрудника.
+        const permission = await globalThis.Notification.requestPermission();
+
+        if (activeContext !== requestContext) {
+          return;
+        }
+
+        permissionGranted.value = permission === "granted";
+
+        if (!permissionGranted.value) {
+          notice.show("warning", PUSH_MESSAGES.denied, "notifications");
+
+          return;
+        }
+      }
+
+      const prepared = await prepare(requestContext);
 
       if (activeContext !== requestContext) {
         return;
       }
 
-      if (permission !== "granted") {
-        message.value =
-          "Уведомления не разрешены. Основная работа доступна; разрешение меняется в настройках браузера.";
+      if (prepared === null) {
+        notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
 
         return;
       }
@@ -236,38 +242,59 @@ export const useNotificationsStore = defineStore("notifications", () => {
       let subscription =
         await prepared.registration.pushManager.getSubscription();
 
-      if (subscription === null) {
+      if (activeContext !== requestContext) {
+        return;
+      }
+
+      if (value && subscription === null) {
         subscription = await prepared.registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: prepared.key,
         });
       }
 
+      const association = await inspectSubscription(
+        requestContext,
+        subscription,
+      );
+
       if (activeContext !== requestContext) {
         return;
       }
 
-      const subscribedProof = nativePushProof(subscription);
-
-      if (subscribedProof === null) {
-        message.value = "Браузер не предоставил корректную подписку.";
+      if (association === null) {
+        notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
 
         return;
       }
 
-      subscriptionProof = subscribedProof;
+      if (association.association === "other") {
+        if (value) {
+          notice.show("warning", PUSH_MESSAGES.otherAccount, "notifications");
+        }
+
+        return;
+      }
+
+      if (
+        value === (association.association === "current") ||
+        subscriptionProof === null
+      ) {
+        return;
+      }
+
       await submitAssociation(
         {
-          action: "enable",
-          proof: subscribedProof,
-          expectedVersion: inspection.value?.version ?? null,
+          action,
+          proof: subscriptionProof,
+          expectedVersion: association.version,
         },
         requestContext,
+        subscription,
       );
     } catch {
       if (activeContext === requestContext) {
-        message.value =
-          "Браузер не включил уведомления. Можно проверить состояние; работа доступна.";
+        notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
       }
     } finally {
       if (activeContext === requestContext) {
@@ -276,45 +303,12 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  async function disable() {
-    const requestContext = activeContext;
-    const version = inspection.value?.version;
-
-    if (requestContext === null || subscriptionProof === null) {
-      return;
-    }
-
-    if (!verified.value || inspection.value?.association !== "current") {
-      return;
-    }
-
-    // DELETE применим только к подтверждённой собственной версии связи.
-    if (version === null || version === undefined) {
-      return;
-    }
-
-    if (busy.value || command.value !== null) {
-      return;
-    }
-
-    busy.value = true;
-    await submitAssociation(
-      { action: "disable", proof: subscriptionProof, expectedVersion: version },
-      requestContext,
-    );
-
-    if (activeContext === requestContext) {
-      busy.value = false;
-    }
-  }
-
   async function submitAssociation(
-    input: PushCommand,
+    command: PushCommand,
     requestContext: PushContext,
+    subscription: globalThis.PushSubscription | null,
   ) {
-    // До подтверждённого исхода сохраняем неизменные action/proof/version и контекст запроса.
-    command.value = input;
-    const outcome = await changePush(requestContext.accessToken, input);
+    const outcome = await changePush(requestContext.accessToken, command);
 
     if (activeContext !== requestContext) {
       return;
@@ -326,40 +320,30 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return;
     }
 
-    if (outcome.kind === "unknown") {
-      message.value =
-        "Результат изменения неизвестен. Проверьте текущую связь; команда не повторяется.";
+    if (outcome.kind === "confirmed") {
+      inspection.value = {
+        association: outcome.value === null ? "none" : "current",
+        version: outcome.value,
+      };
+      notice.show(
+        "success",
+        PUSH_MESSAGES.changed[command.action],
+        "notifications",
+      );
 
       return;
     }
 
-    command.value = null;
+    // Чтение восстанавливает состояние переключателя. Повтор записи остаётся явным.
+    await inspectSubscription(requestContext, subscription);
 
-    if (outcome.kind === "refused") {
-      verified.value = false;
-      message.value =
-        "Связь изменилась или команда отклонена. Проверьте текущее состояние.";
+    if (activeContext === requestContext) {
+      const message =
+        outcome.kind === "unknown"
+          ? PUSH_MESSAGES.changeUnconfirmed
+          : PUSH_MESSAGES.failed[command.action];
 
-      return;
-    }
-
-    verified.value = true;
-    inspection.value = {
-      association: outcome.value === null ? "none" : "current",
-      version: outcome.value,
-    };
-    message.value =
-      input.action === "enable"
-        ? "Уведомления включены."
-        : "Связь этого устройства отключена. Разрешение браузера сохранено.";
-  }
-
-  function finishInspection() {
-    if (!busy.value && inspectedUnknown.value) {
-      command.value = null;
-      inspectedUnknown.value = false;
-      message.value =
-        "Сверка завершена. Показано текущее состояние, исходная команда не повторялась.";
+      notice.show("error", message, "notifications");
     }
   }
 
@@ -388,12 +372,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
         const currentProof =
           subscription === null ? null : nativePushProof(subscription);
 
-        if (
-          signal.aborted ||
-          currentProof?.endpoint !== confirmedProof.endpoint ||
-          currentProof.keys.p256dh !== confirmedProof.keys.p256dh ||
-          currentProof.keys.auth !== confirmedProof.keys.auth
-        ) {
+        if (signal.aborted || !sameProof(confirmedProof, currentProof)) {
           return null;
         }
 
@@ -413,11 +392,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return null;
     }
 
-    if (!verified.value || busy.value || command.value !== null) {
-      return null;
-    }
-
-    if (inspection.value?.association !== "current") {
+    if (busy.value || inspection.value?.association !== "current") {
       return null;
     }
 
@@ -432,41 +407,23 @@ export const useNotificationsStore = defineStore("notifications", () => {
   return {
     open: readonly(open),
     busy: readonly(busy),
-    ready: readonly(ready),
-    verified: readonly(verified),
-    message: readonly(message),
-    inspection: readonly(inspection),
-    command: readonly(command),
-    inspectedUnknown: readonly(inspectedUnknown),
+    enabled,
     sessionExpired: readonly(sessionExpired),
     activate,
     reset,
     show,
     close,
-    prepare,
-    inspect,
-    enable,
-    disable,
-    finishInspection,
+    refresh,
+    setEnabled,
     logoutProofSupplier,
   };
 });
 
-function describeInspection(
-  currentInspection: PushInspection,
-  unresolvedCommand: PushCommand | null,
-): string {
-  if (unresolvedCommand !== null) {
-    return "Показана текущая связь; это не подтверждает результат исходной команды.";
-  }
-
-  if (currentInspection.association === "current") {
-    return "Уведомления этого устройства включены для вашего сеанса.";
-  }
-
-  if (currentInspection.association === "other") {
-    return "Устройство связано с другим аккаунтом. Бариста не переносит чужую связь.";
-  }
-
-  return "Уведомления этого устройства не включены.";
+function sameProof(left: PushProof, right: PushProof | null) {
+  return (
+    right !== null &&
+    left.endpoint === right.endpoint &&
+    left.keys.p256dh === right.keys.p256dh &&
+    left.keys.auth === right.keys.auth
+  );
 }

@@ -50,6 +50,10 @@ scope: system
 
 `GET /api/v2/backoffice/orders` и `GET /api/v2/backoffice/orders/{orderId}` удалены. Чтение очереди и детали существует только под v3.
 
+Чтение доступности и изменение приёма заказов добавляют опциональное
+`updatedByName` с именем сотрудника. `null` означает, что имя не задано.
+`updatedByLabel` сохраняет прежний формат E.164 для совместимости.
+
 ## Source API полного back-office
 
 [ADR-012](../20-architecture/ADR/ADR-012-back-office-source-contract.md)

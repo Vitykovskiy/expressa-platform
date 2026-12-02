@@ -1,7 +1,7 @@
 import type { OrdersView } from "./orders.types";
 import type { OrderFilter } from "./OrdersPage.types";
 
-export const ORDERS_DOCUMENT_TITLE = "Заказы · Expressa";
+export const ORDERS_DOCUMENT_TITLE = "Заказы — Expressa";
 
 export const ORDER_FILTER_TO_VIEW: Readonly<Record<OrderFilter, OrdersView>> = {
   all: "all",

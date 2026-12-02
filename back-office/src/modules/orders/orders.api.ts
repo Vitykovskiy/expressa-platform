@@ -1,5 +1,8 @@
 import { requestApi } from "../../shared/api/request";
-import { parseApiHttpError } from "../../shared/api/http-error";
+import {
+  isStaffAccessDenied,
+  parseApiHttpError,
+} from "../../shared/api/http-error";
 import {
   ORDER_ACTION_PATHS,
   ORDER_ACTION_STAGES,
@@ -43,7 +46,7 @@ export async function readOrders(
     return { kind: "cancelled" };
   }
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -84,7 +87,7 @@ export async function readOrder(
     return { kind: "cancelled" };
   }
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -123,12 +126,12 @@ export async function sendOrderCommand(
     },
   );
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
   if (result.kind !== "http") {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   const error = parseApiHttpError(result.body);
@@ -141,12 +144,8 @@ export async function sendOrderCommand(
     return { kind: "not-found" };
   }
 
-  if (result.status === 400 && error?.code === "VALIDATION_ERROR") {
-    return { kind: "rejected" };
-  }
-
   if (result.status !== 200) {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   const updated = parseCommandOrder(result.body, order, action);
@@ -156,15 +155,15 @@ export async function sendOrderCommand(
     updated.id !== order.id ||
     updated.stage !== ORDER_ACTION_STAGES[action]
   ) {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   if (action === "reject") {
     if (updated.rejection?.reason !== reason) {
-      return { kind: "unknown" };
+      return { kind: "failed" };
     }
   } else if (updated.rejection !== null) {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   return { kind: "confirmed", order: updated };

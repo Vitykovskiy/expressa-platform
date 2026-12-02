@@ -30,14 +30,12 @@ export type SettingsReadOutcome =
 export type SettingsSaveOutcome =
   | { readonly kind: "confirmed"; readonly settings: OperatingSettings }
   | { readonly kind: "rejected" }
-  | { readonly kind: "not-sent" }
-  | { readonly kind: "unknown" }
+  | { readonly kind: "failed" }
   | { readonly kind: "session-expired" };
 
-export interface SettingsCommand {
-  readonly phase:
-    "sending" | "refreshing" | "unknown" | "inspecting" | "inspected";
-  readonly observed: OperatingSettings | null;
+export interface SettingsFieldErrors {
+  readonly hours: string;
+  readonly capacity: string;
 }
 
 export type SettingsPhase = "idle" | "loading" | "ready" | "error";

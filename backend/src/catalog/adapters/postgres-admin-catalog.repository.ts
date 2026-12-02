@@ -47,7 +47,8 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
         categoryModifierGroups,
       ] = await Promise.all([
         client.query<DatabaseRow>(
-          `SELECT s.value, s.updated_by, u.phone_e164 AS updated_by_label, s.updated_at
+          `SELECT s.value, s.updated_by, u.phone_e164 AS updated_by_label,
+                  u.name AS updated_by_name, s.updated_at
              FROM service_settings s
              LEFT JOIN users u ON u.id = s.updated_by
              WHERE s.key = 'accepts_new_orders'`,
@@ -97,7 +98,7 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
       ]);
 
       const candidates = {
-        intake: parseServiceIntake(settings.rows),
+        intake: parseStaffServiceIntake(settings.rows),
         categories: categories.rows.map(parseCategory),
         products: products.rows.map(parseProduct),
         priceChoices: priceChoices.rows.map(parseAvailabilityPriceChoice),
@@ -257,12 +258,13 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
            RETURNING id, value, updated_by, updated_at
          )
          SELECT updated.id, updated.value, updated.updated_by,
-                users.phone_e164 AS updated_by_label, updated.updated_at
+                users.phone_e164 AS updated_by_label,
+                users.name AS updated_by_name, updated.updated_at
          FROM updated
          LEFT JOIN users ON users.id = updated.updated_by`,
         [command.acceptsNewOrders, command.actorId],
       );
-      const intake = parseServiceIntake(after.rows);
+      const { updatedByName, ...intake } = parseStaffServiceIntake(after.rows);
 
       await client.query(
         `INSERT INTO audit_events (actor_id, entity_type, entity_id, action, before_state, after_state, request_id)
@@ -277,7 +279,7 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
       );
       await client.query("COMMIT");
 
-      return intake;
+      return { ...intake, updatedByName };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -299,6 +301,15 @@ function parseServiceIntake(rows: DatabaseRow[]): ServiceIntake {
     updatedBy: readNullableString(row, "updated_by"),
     updatedByLabel: readNullableString(row, "updated_by_label"),
     updatedAt: readNullableDate(row, "updated_at"),
+  };
+}
+
+function parseStaffServiceIntake(rows: DatabaseRow[]): ServiceIntake {
+  const intake = parseServiceIntake(rows);
+
+  return {
+    ...intake,
+    updatedByName: readNullableString(rows[0]!, "updated_by_name"),
   };
 }
 

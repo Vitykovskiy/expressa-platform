@@ -240,8 +240,12 @@ export function parseIntake(value: unknown): AvailabilityIntakeDto | null {
 }
 
 function readIntake(value: Record<string, unknown>): AvailabilityIntakeDto {
-  const label =
+  const legacyLabel =
     value.updatedByLabel === null ? null : text(value.updatedByLabel);
+  const name =
+    typeof value.updatedByName === "string" ? value.updatedByName.trim() : "";
+  const updatedByName =
+    name && name !== value.updatedBy && name !== legacyLabel ? name : null;
   const updatedAt = value.updatedAt;
 
   if (
@@ -255,7 +259,7 @@ function readIntake(value: Record<string, unknown>): AvailabilityIntakeDto {
 
   return {
     acceptsNewOrders: boolean(value.acceptsNewOrders),
-    updatedByLabel: label,
+    updatedByName,
     updatedAt,
   };
 }

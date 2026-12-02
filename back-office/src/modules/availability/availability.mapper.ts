@@ -1,3 +1,4 @@
+import { serviceTimeZone } from "../../shared/service-time.constants";
 import type {
   AvailabilityCategoryDto,
   AvailabilityChoice,
@@ -64,7 +65,7 @@ function mapModifierGroup(
         id: option.id,
         type: "modifier",
         name: option.name,
-        controlLabel: `${group.name} · ${option.name}`,
+        controlLabel: `${group.name}, ${option.name}`,
         description: `${option.priceDelta} ₽`,
         persistedAvailable: option.isAvailable,
         effectiveAvailable: option.isAvailable,
@@ -84,7 +85,7 @@ function mapProduct(
       id: choice.id,
       type: "price-choice",
       name: choice.portionLabel,
-      controlLabel: `${product.name} · ${choice.portionLabel}`,
+      controlLabel: `${product.name}, ${choice.portionLabel}`,
       description: `${choice.price} ₽`,
       // Выключение товара не меняет сохранённые настройки его размеров.
       persistedAvailable: choice.isAvailable,
@@ -144,12 +145,12 @@ export function mapIntake(dto: AvailabilityIntakeDto): AvailabilityStandalone {
       : new Intl.DateTimeFormat("ru-RU", {
           dateStyle: "short",
           timeStyle: "short",
-          timeZone: "UTC",
+          timeZone: serviceTimeZone,
         }).format(new Date(dto.updatedAt));
   const description =
     timestamp === null
       ? "Не влияет на обработку созданных заказов"
-      : `Изменено ${timestamp}${dto.updatedByLabel === null ? "" : ` · ${dto.updatedByLabel}`}`;
+      : `Изменено ${timestamp}${dto.updatedByName === null ? "" : `, ${dto.updatedByName}`}`;
 
   return {
     id: "intake",

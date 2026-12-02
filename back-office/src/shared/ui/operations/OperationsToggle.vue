@@ -2,14 +2,22 @@
   <div class="operations-toggle" :class="rowClasses">
     <div class="operations-toggle__copy">
       <p class="operations-toggle__label">{{ props.label }}</p>
-      <p class="operations-toggle__description">{{ props.description }}</p>
+      <p
+        v-if="props.description"
+        :id="descriptionId"
+        class="operations-toggle__description"
+      >
+        {{ props.description }}
+      </p>
     </div>
     <button
       class="operations-toggle__control"
       role="switch"
       type="button"
-      :aria-label="props.label"
+      :aria-label="props.accessibleLabel ?? props.label"
       :aria-checked="props.modelValue"
+      :aria-describedby="props.description ? descriptionId : undefined"
+      :aria-busy="props.busy || undefined"
       :disabled="props.disabled"
       @click="emit('update:modelValue', !props.modelValue)"
     >
@@ -19,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useId } from "vue";
 import { TOGGLE_DEFAULTS, TOGGLE_ICONS } from "./OperationsToggle.constants";
 import type {
   OperationsToggleEmits,
@@ -31,6 +39,7 @@ const props = withDefaults(
   TOGGLE_DEFAULTS,
 );
 const emit = defineEmits<OperationsToggleEmits>();
+const descriptionId = useId();
 const icon = computed(() =>
   props.modelValue ? TOGGLE_ICONS.checked : TOGGLE_ICONS.unchecked,
 );
@@ -64,6 +73,7 @@ const rowClasses = computed(() => ({
   font-size: 15px;
   font-weight: 600;
   line-height: 22.5px;
+  overflow-wrap: anywhere;
 }
 .operations-toggle__description {
   margin: 0;
@@ -71,10 +81,15 @@ const rowClasses = computed(() => ({
   font-size: 12px;
   font-weight: 400;
   line-height: 16px;
+  overflow-wrap: anywhere;
 }
 .operations-toggle__control {
-  display: block;
-  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -86,5 +101,10 @@ const rowClasses = computed(() => ({
 .operations-toggle__control:disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
+}
+.operations-toggle__control:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+  border-radius: var(--radius-control);
 }
 </style>

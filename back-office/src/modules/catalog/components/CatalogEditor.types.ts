@@ -32,7 +32,6 @@ export interface CatalogDialogState {
   readonly summary: string | null;
   readonly pending: boolean;
   readonly canSave: boolean;
-  readonly error: string | null;
 }
 
 export interface CatalogCategoryDialogProps extends CatalogDialogState {

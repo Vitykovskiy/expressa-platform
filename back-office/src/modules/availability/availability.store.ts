@@ -1,23 +1,25 @@
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { changeAvailability, readAvailability } from "./availability.api";
 import { AVAILABILITY_MESSAGES } from "./availability.constants";
 import type {
-  AvailabilityCommand,
   AvailabilityContext,
   AvailabilityGroup,
   AvailabilityItem,
+  AvailabilityPendingChange,
   AvailabilityScrollPosition,
   AvailabilityTarget,
 } from "./availability.types";
 
 export const useAvailabilityStore = defineStore("availability", () => {
+  const notice = useOperationNoticeStore();
   const groups = shallowRef<readonly AvailabilityGroup[]>([]);
   const selectedGroup = shallowRef<string | null>(null);
   const phase = shallowRef<"idle" | "loading" | "ready" | "error">("idle");
-  const command = shallowRef<AvailabilityCommand | null>(null);
-  const message = shallowRef("");
+  const pendingChange = shallowRef<AvailabilityPendingChange | null>(null);
   const stale = shallowRef(false);
+  const readRevision = shallowRef(0);
   const sessionExpired = shallowRef(false);
   const scrollPosition = shallowRef<AvailabilityScrollPosition>({
     desktop: 0,
@@ -34,18 +36,21 @@ export const useAvailabilityStore = defineStore("availability", () => {
     ),
   );
 
+  function stopReading() {
+    reading?.abort();
+    reading = null;
+  }
+
   function clear() {
     context = null;
     stale.value = false;
-    reading?.abort();
+    stopReading();
     writing?.abort();
-    reading = null;
     writing = null;
     groups.value = [];
     selectedGroup.value = null;
     phase.value = "idle";
-    command.value = null;
-    message.value = "";
+    pendingChange.value = null;
     sessionExpired.value = false;
     scrollPosition.value = { desktop: 0, mobile: 0 };
   }
@@ -68,27 +73,27 @@ export const useAvailabilityStore = defineStore("availability", () => {
       context = nextContext;
     }
 
-    if (
-      (phase.value !== "ready" || stale.value) &&
-      reading === null &&
-      command.value === null
-    ) {
-      await load();
+    if (phase.value !== "ready" || stale.value) {
+      await refresh();
     }
   }
 
   function invalidate() {
     stale.value = true;
+
+    if (reading !== null) {
+      stopReading();
+      phase.value = "error";
+    }
   }
 
   function deactivate() {
-    // Уход со страницы прекращает обычное чтение, но не сверку отправленной команды.
-    if (command.value !== null) {
+    // Уход со страницы прекращает обычное чтение, но сохраняет отправленную запись и её подтверждённое обновление.
+    if (pendingChange.value !== null) {
       return;
     }
 
-    reading?.abort();
-    reading = null;
+    stopReading();
 
     if (phase.value === "loading") {
       phase.value = "idle";
@@ -105,20 +110,23 @@ export const useAvailabilityStore = defineStore("availability", () => {
     const owner = context;
 
     if (owner === null || reading !== null) {
-      return false;
+      return;
     }
 
     const controller = new AbortController();
 
     reading = controller;
-    phase.value = "loading";
+    if (pendingChange.value === null) {
+      phase.value = "loading";
+    }
+
     const outcome = await readAvailability(
       owner.accessToken,
       controller.signal,
     );
 
     if (context !== owner || reading !== controller) {
-      return false;
+      return;
     }
 
     reading = null;
@@ -126,8 +134,8 @@ export const useAvailabilityStore = defineStore("availability", () => {
     if (outcome.kind === "loaded") {
       stale.value = false;
       groups.value = outcome.groups;
+      readRevision.value += 1;
       phase.value = "ready";
-      message.value = "";
 
       if (
         selectedGroup.value !== null &&
@@ -136,7 +144,7 @@ export const useAvailabilityStore = defineStore("availability", () => {
         selectedGroup.value = null;
       }
 
-      return true;
+      return;
     }
 
     stale.value = true;
@@ -144,41 +152,12 @@ export const useAvailabilityStore = defineStore("availability", () => {
 
     if (outcome.kind === "session-expired") {
       sessionExpired.value = true;
-    } else if (outcome.kind !== "cancelled") {
-      message.value = AVAILABILITY_MESSAGES.readFailed;
     }
-
-    return false;
   }
 
   async function refresh() {
-    const owner = context;
-    const unresolved = command.value;
-
-    if (
-      owner === null ||
-      reading !== null ||
-      (unresolved !== null && unresolved.phase !== "unknown")
-    ) {
-      return;
-    }
-
-    if (unresolved !== null) {
-      command.value = { item: unresolved.item, phase: "checking" };
-    }
-
-    const loaded = await load();
-
-    if (context !== owner || unresolved === null) {
-      return;
-    }
-
-    if (loaded) {
-      command.value = null;
-      message.value = `${unresolved.item.controlLabel}: ${AVAILABILITY_MESSAGES.reconciled}`;
-    } else if (!sessionExpired.value) {
-      command.value = { item: unresolved.item, phase: "unknown" };
-      message.value = AVAILABILITY_MESSAGES.checkFailed;
+    if (pendingChange.value === null && !sessionExpired.value) {
+      await load();
     }
   }
 
@@ -189,7 +168,11 @@ export const useAvailabilityStore = defineStore("availability", () => {
       return;
     }
 
-    if (command.value !== null || phase.value !== "ready" || stale.value) {
+    if (
+      pendingChange.value !== null ||
+      phase.value !== "ready" ||
+      stale.value
+    ) {
       return;
     }
 
@@ -202,11 +185,12 @@ export const useAvailabilityStore = defineStore("availability", () => {
     const controller = new AbortController();
 
     writing = controller;
-    command.value = { item: current, phase: "sending" };
-    message.value = "";
+    pendingChange.value = { target, phase: "sending" };
+    notice.clear("availability");
     const outcome = await changeAvailability(
       owner.accessToken,
-      current,
+      target,
+      !current.persistedAvailable,
       controller.signal,
     );
 
@@ -216,26 +200,27 @@ export const useAvailabilityStore = defineStore("availability", () => {
 
     writing = null;
 
-    if (outcome.kind === "confirmed") {
-      await refreshAfterConfirmedChange(owner, current);
-
-      return;
-    }
-
     if (outcome.kind === "session-expired") {
       sessionExpired.value = true;
 
       return;
     }
 
-    if (outcome.kind === "rejected") {
-      command.value = null;
-      message.value = AVAILABILITY_MESSAGES.rejected;
+    if (outcome.kind === "failed") {
+      pendingChange.value = null;
+      notice.show("error", AVAILABILITY_MESSAGES.saveFailed, "availability");
 
       return;
     }
 
-    await reconcileUnknownChange(owner, current);
+    // Ответ записи подтверждает одну строку; вся иерархия требует нового чтения.
+    notice.show("success", AVAILABILITY_MESSAGES.saved, "availability");
+    pendingChange.value = { target, phase: "refreshing" };
+    await load();
+
+    if (context === owner) {
+      pendingChange.value = null;
+    }
   }
 
   function findCurrentItem(
@@ -247,61 +232,19 @@ export const useAvailabilityStore = defineStore("availability", () => {
           return item;
         }
 
-        if (item.type === "product") {
-          const choice = item.children.find(
-            (child) => child.id === target.id && child.type === target.type,
-          );
+        if (target.type !== "price-choice" || item.type !== "product") {
+          continue;
+        }
 
-          if (choice !== undefined) {
-            return choice;
-          }
+        const choice = item.children.find((child) => child.id === target.id);
+
+        if (choice !== undefined) {
+          return choice;
         }
       }
     }
 
     return undefined;
-  }
-
-  async function refreshAfterConfirmedChange(
-    owner: AvailabilityContext,
-    item: AvailabilityItem,
-  ) {
-    // Ответ записи подтверждает одну строку; вся иерархия требует нового чтения.
-    stale.value = true;
-    command.value = { item, phase: "refreshing" };
-    const refreshed = await load();
-
-    if (context !== owner) {
-      return;
-    }
-
-    command.value = null;
-
-    if (!refreshed && !sessionExpired.value) {
-      message.value = AVAILABILITY_MESSAGES.savedReadFailed;
-    }
-  }
-
-  async function reconcileUnknownChange(
-    owner: AvailabilityContext,
-    item: AvailabilityItem,
-  ) {
-    command.value = { item, phase: "checking" };
-    stale.value = true;
-    message.value = `${item.controlLabel}: ${AVAILABILITY_MESSAGES.unknown}`;
-    const reconciled = await load();
-
-    if (context !== owner) {
-      return;
-    }
-
-    if (reconciled) {
-      command.value = null;
-      message.value = `${item.controlLabel}: ${AVAILABILITY_MESSAGES.reconciled}`;
-    } else if (!sessionExpired.value) {
-      command.value = { item, phase: "unknown" };
-      message.value = `${item.controlLabel}: ${AVAILABILITY_MESSAGES.checkFailed}`;
-    }
   }
 
   onScopeDispose(clear);
@@ -312,8 +255,8 @@ export const useAvailabilityStore = defineStore("availability", () => {
     visibleGroups,
     phase: readonly(phase),
     stale: readonly(stale),
-    command: readonly(command),
-    message: readonly(message),
+    readRevision: readonly(readRevision),
+    pendingChange: readonly(pendingChange),
     sessionExpired: readonly(sessionExpired),
     scrollPosition: readonly(scrollPosition),
     activate,

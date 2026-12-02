@@ -9,13 +9,14 @@ export type CatalogEditor =
       readonly kind: "category";
       readonly target: CatalogTarget;
       readonly draft: CatalogCategoryDraft;
-      readonly originalGroups: readonly string[];
+      readonly initialDraft: CatalogCategoryDraft;
       readonly summary: string | null;
     }
   | {
       readonly kind: "product";
       readonly target: CatalogTarget;
       readonly draft: CatalogProductDraft;
+      readonly initialDraft: CatalogProductDraft;
       readonly originalChoices: readonly {
         readonly id: string;
         readonly label: string;

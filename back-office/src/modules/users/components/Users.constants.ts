@@ -1,14 +1,6 @@
-import type { UserDialogPhase, UserRole, UsersFilter } from "./Users.types";
+import type { UserRole, UsersFilter } from "./Users.types";
 
-export const USER_DIALOG_PHASE_LABELS: Record<
-  Exclude<UserDialogPhase, "editing">,
-  string
-> = {
-  sending: "Сохраняем…",
-  unknown: "Проверить состояние",
-  checking: "Проверяем…",
-  checked: "Закрыть",
-};
+export const EMPLOYEE_SAVING_LABEL = "Сохраняем…";
 
 export const USERS_FILTERS: readonly { id: UsersFilter; label: string }[] = [
   { id: "all", label: "Все" },

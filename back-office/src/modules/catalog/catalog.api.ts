@@ -1,5 +1,8 @@
 import { requestApi } from "../../shared/api/request";
-import { parseApiHttpError } from "../../shared/api/http-error";
+import {
+  isStaffAccessDenied,
+  parseApiHttpError,
+} from "../../shared/api/http-error";
 import { CATALOG_ENDPOINT, SOURCE_MENU_ENDPOINT } from "./catalog.constants";
 import {
   catalogId,
@@ -39,15 +42,11 @@ export async function readCatalog(
     return { kind: "cancelled" };
   }
 
-  if (result.kind !== "http") {
-    return { kind: "failed" };
-  }
-
-  if (result.status === 401 || result.status === 403) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
-  if (result.status !== 200) {
+  if (result.kind !== "http" || result.status !== 200) {
     return { kind: "failed" };
   }
 
@@ -63,16 +62,8 @@ export async function writeCatalog(
 ): Promise<CatalogWriteOutcome> {
   const result = await sendCatalogCommand(accessToken, command, signal);
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
-  }
-
-  if (result.kind === "configuration-error") {
-    return {
-      kind: "rejected",
-      message:
-        "Изменение не отправлено: адрес сервиса настроен неверно. Обратитесь к администратору.",
-    };
   }
 
   if (
@@ -84,7 +75,7 @@ export async function writeCatalog(
   }
 
   if (result.kind !== "http") {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   const expectedStatus = "id" in command.target ? 200 : 201;
@@ -107,11 +98,11 @@ export async function writeCatalog(
     return {
       kind: "rejected",
       message:
-        "Изменение отклонено сервером. Проверьте данные и обновите каталог.",
+        "Не удалось изменить меню. Проверьте данные и попробуйте ещё раз.",
     };
   }
 
-  return { kind: "unknown" };
+  return { kind: "failed" };
 }
 
 async function sendCatalogCommand(

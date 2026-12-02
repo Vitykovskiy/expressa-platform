@@ -23,26 +23,31 @@
         </KeepAlive>
       </RouterView>
       <section v-if="routeRefusal" class="route-refusal">
-        <h1>{{ title }}</h1>
-        <p>{{ routeRefusal }}</p>
-        <RouterLink v-slot="{ href, navigate }" :to="ordersLocation" custom>
-          <a :href="href" @click="navigate">К заказам</a>
-        </RouterLink>
+        <OperationsPageHeader class="route-refusal__header" :title="title" />
+        <OperationsScreenState
+          title="Нет доступа"
+          :description="routeRefusal"
+          action-label="К заказам"
+          :action-to="ordersLocation"
+          access-denied
+        />
       </section>
     </div>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import { RouterView, useRoute, useRouter } from "vue-router";
 import NotificationsDialog from "../modules/notifications/components/NotificationsDialog.vue";
 import { useNotificationsStore } from "../modules/notifications/notifications.store";
 import { computed, nextTick, onScopeDispose, useTemplateRef, watch } from "vue";
 import AppLayout from "../layouts/AppLayout.vue";
+import OperationsScreenState from "../shared/ui/operations/OperationsScreenState.vue";
+import OperationsPageHeader from "../shared/ui/operations/OperationsPageHeader.vue";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import { useCatalogStore } from "../modules/catalog/catalog.store";
 import { useSettingsStore } from "../modules/settings/settings.store";
-import type { AppSection } from "../layouts/AppNavigation.types";
+import type { AppSection } from "../shared/navigation.types";
 import type { AppContentProps, AppContentEmits } from "./AppContent.types";
 
 const props = defineProps<AppContentProps>();
@@ -87,6 +92,7 @@ const ordersLocation = computed(() => ({
   query: navigationQuery.value,
   hash: route.hash,
 }));
+
 const navigation = computed(() =>
   APP_NAVIGATION.flatMap((item) => {
     const meta = router.resolve({ name: item.section }).meta;
@@ -133,7 +139,7 @@ async function activateSection() {
   const selected = section.value;
 
   activateSectionOwners();
-  globalThis.document.title = `${title.value} · Expressa`;
+  globalThis.document.title = `${title.value} — Expressa`;
   await focusSectionAfterRender(selected);
 }
 
@@ -193,25 +199,15 @@ onScopeDispose(() => settings.deactivate());
   font-size: 14px;
   line-height: 20px;
 }
-.route-refusal h1 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 32px;
-  font-weight: 700;
-}
-.route-refusal p {
-  margin: 0;
-}
-.route-refusal a {
-  color: var(--color-primary);
+.route-refusal__header {
+  align-self: stretch;
 }
 @media (max-width: 767px) {
   .route-refusal {
-    padding: 16px;
+    padding: 0 16px 16px;
   }
-  .route-refusal h1 {
-    font-size: 18px;
-    line-height: 28px;
+  .route-refusal__header {
+    margin-inline: -16px;
   }
   .staff-content {
     height: calc(100dvh - 60px);

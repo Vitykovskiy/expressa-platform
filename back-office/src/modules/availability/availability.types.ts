@@ -95,19 +95,17 @@ export type AvailabilityReadOutcome =
   | { readonly kind: "loaded"; readonly groups: readonly AvailabilityGroup[] }
   | { readonly kind: "session-expired" | "failed" | "cancelled" };
 
-export type AvailabilityChangeOutcome =
-  | {
-      readonly kind: "confirmed";
-    }
-  | { readonly kind: "session-expired" | "rejected" | "unknown" };
+export interface AvailabilityChangeOutcome {
+  readonly kind: "confirmed" | "session-expired" | "failed";
+}
 
-export interface AvailabilityCommand {
-  readonly item: AvailabilityItem;
-  readonly phase: "sending" | "refreshing" | "checking" | "unknown";
+export interface AvailabilityPendingChange {
+  readonly target: AvailabilityTarget;
+  readonly phase: "sending" | "refreshing";
 }
 
 export interface AvailabilityIntakeDto {
   readonly acceptsNewOrders: boolean;
-  readonly updatedByLabel: string | null;
+  readonly updatedByName: string | null;
   readonly updatedAt: string | null;
 }

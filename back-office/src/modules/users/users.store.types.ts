@@ -1,9 +1,4 @@
-import type { EmployeeCommand, Customer } from "./users.types";
-
-export interface UsersMutation {
-  readonly command: EmployeeCommand;
-  readonly phase: "sending" | "unknown" | "checking" | "checked";
-}
+import type { Customer } from "./users.types";
 
 export type UsersReadPhase = "idle" | "loading" | "ready" | "error";
 

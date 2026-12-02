@@ -1,14 +1,11 @@
 <template>
   <main ref="root" class="catalog-page" tabindex="-1">
-    <p v-if="editor.notice.value" class="catalog-page__message" role="status">
-      {{ editor.notice.value }}
-    </p>
     <CatalogMenu
       :categories="lists.categories"
       :option-groups="lists.optionGroups"
       :summary="summary"
       :loading="initialLoading"
-      :error="catalog.error"
+      :read-failure="readFailure"
       :disabled="commandsDisabled"
       @create-category="editor.openCategory(null)"
       @create-product="editor.openProduct(null)"
@@ -17,7 +14,7 @@
       @edit-product="editor.openProduct($event)"
       @retry="catalog.load"
     />
-    <template v-if="presentationActive">
+    <template v-if="showEditor">
       <CatalogCategoryDialog
         v-if="categoryEditor"
         :open="ordinaryDialogOpen"
@@ -25,7 +22,6 @@
         :summary="categoryEditor.summary"
         :pending="editor.busy.value"
         :can-save="editor.canSave.value"
-        :error="editor.error.value"
         :draft="categoryEditor.draft"
         :options="editor.categoryOptions.value"
         @update:draft="editor.updateCategory"
@@ -40,7 +36,6 @@
         :summary="productEditor.summary"
         :pending="editor.busy.value"
         :can-save="editor.canSave.value"
-        :error="editor.error.value"
         :draft="productEditor.draft"
         :categories="editor.productOptions.value"
         :is-option="editor.productOption.value"
@@ -73,34 +68,6 @@
           />
         </template>
       </OperationsModal>
-      <OperationsModal
-        :open="hasUnknownCommand"
-        title="Результат изменения неизвестен"
-        :description="unknownDescription"
-        layout="confirmation"
-        persistent
-        bottom-sheet
-      >
-        <p class="catalog-page__recovery">{{ recoveryDescription }}</p>
-        <p v-if="currentTargetDescription" class="catalog-page__recovery">
-          {{ currentTargetDescription }}
-        </p>
-        <template #actions>
-          <OperationsButton
-            label="Проверить состояние"
-            kind="secondary"
-            compact
-            :disabled="catalog.loading"
-            @click="catalog.load"
-          />
-          <OperationsButton
-            label="Вернуться в меню"
-            compact
-            :disabled="cannotAcknowledge"
-            @click="editor.acknowledgeUnknown"
-          />
-        </template>
-      </OperationsModal>
     </template>
   </main>
 </template>
@@ -125,18 +92,29 @@ import CatalogProductDialog from "./components/CatalogProductDialog.vue";
 import CatalogMenu from "./components/CatalogMenu.vue";
 import OperationsModal from "../../shared/ui/operations/OperationsModal.vue";
 import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
+import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import type { CatalogPageEmits, CatalogPageProps } from "./CatalogPage.types";
 
 const props = defineProps<CatalogPageProps>();
 const emit = defineEmits<CatalogPageEmits>();
 const catalog = useCatalogStore();
+const readFailure = useOperationsReadState(
+  () => catalog.error !== null,
+  () => catalog.readRevision,
+);
 const editor = useCatalogEditor();
 const presentationActive = shallowRef(true);
 const root = useTemplateRef<globalThis.HTMLElement>("root");
 let disposed = false;
 
+const showEditor = computed(
+  () =>
+    presentationActive.value &&
+    (readFailure.value === null || editor.busy.value),
+);
+
 const lists = computed(() => {
-  if (catalog.data === null) {
+  if (catalog.data === null || readFailure.value !== null) {
     // Пустая проекция до ответа не означает пустое меню: загрузка и ошибка передаются отдельно.
     return { categories: [], optionGroups: [] };
   }
@@ -150,6 +128,7 @@ const initialLoading = computed(
 
 const commandsDisabled = computed(
   () =>
+    readFailure.value !== null ||
     catalog.stale ||
     catalog.loading ||
     editor.busy.value ||
@@ -168,7 +147,7 @@ const summary = computed(() => {
     "групп опций",
   ]);
 
-  return `${categories} · ${optionGroups}`;
+  return `${categories} и ${optionGroups}`;
 });
 
 const categoryEditor = computed(() =>
@@ -179,15 +158,7 @@ const productEditor = computed(() =>
   editor.editor.value?.kind === "product" ? editor.editor.value : null,
 );
 
-const hasUnknownCommand = computed(() => catalog.command?.phase === "unknown");
-
-const ordinaryDialogOpen = computed(
-  () => !hasUnknownCommand.value && editor.confirmation.value === null,
-);
-
-const cannotAcknowledge = computed(
-  () => catalog.command?.checked !== true || catalog.loading,
-);
+const ordinaryDialogOpen = computed(() => editor.confirmation.value === null);
 
 const confirmationKind = computed(() =>
   editor.confirmation.value?.destructive
@@ -195,74 +166,14 @@ const confirmationKind = computed(() =>
     : ("primary" as const),
 );
 
-const unknownDescription = computed(() =>
-  catalog.command === null
-    ? ""
-    : `Объект: «${catalog.command.command.target.name}». Команда отправлена; подтверждения нет. Повтор автоматически не выполняется.`,
-);
-
-const currentTargetDescription = computed(() => {
-  const target = catalog.command?.command.target;
-  const data = catalog.data;
-
-  if (
-    target === undefined ||
-    data === null ||
-    catalog.command?.checked !== true
-  ) {
-    return null;
-  }
-
-  if (!("id" in target)) {
-    return "Перед повторным созданием проверьте список: новый объект мог сохраниться.";
-  }
-
-  let currentName: string | undefined;
-
-  switch (target.kind) {
-    case "category":
-      currentName = data.categories.find((row) => row.id === target.id)?.name;
-      break;
-    case "group":
-      currentName = data.modifierGroups.find(
-        (row) => row.id === target.id,
-      )?.name;
-      break;
-    case "product":
-      currentName = data.products.find((row) => row.id === target.id)?.name;
-      break;
-    case "option":
-      currentName = data.modifierOptions.find(
-        (row) => row.id === target.id,
-      )?.name;
-      break;
-    default: {
-      const unsupportedTarget: never = target;
-
-      return unsupportedTarget;
-    }
-  }
-
-  return currentName === undefined
-    ? `Исходный объект «${target.name}» отсутствует в текущем меню.`
-    : `Исходный объект сейчас в меню: «${currentName}».`;
-});
-
-const recoveryDescription = computed(() =>
-  catalog.command?.checked
-    ? "Текущее состояние меню получено. Оно не подтверждает результат исходной команды. Вернитесь в меню и проверьте объект перед новыми действиями."
-    : (catalog.error ??
-      "Проверьте текущее состояние меню. Исходное изменение остаётся заблокировано до проверки."),
-);
-
 function closeEditor() {
-  if (presentationActive.value) {
+  if (showEditor.value) {
     editor.close();
   }
 }
 
 function cancelConfirmation() {
-  if (presentationActive.value) {
+  if (showEditor.value) {
     editor.cancelConfirmation();
   }
 }
@@ -275,6 +186,16 @@ onDeactivated(() => {
   // Teleport снимается вместе с представлением, черновик остаётся в editor.
   presentationActive.value = false;
 });
+
+watch(
+  showEditor,
+  (visible) => {
+    if (!visible && presentationActive.value && editor.editor.value !== null) {
+      root.value?.focus();
+    }
+  },
+  { flush: "post" },
+);
 
 watch(
   () => catalog.sessionExpired,
@@ -295,7 +216,7 @@ watch(
 );
 
 onMounted(async () => {
-  globalThis.document.title = "Меню · Expressa";
+  globalThis.document.title = "Меню — Expressa";
   await nextTick();
 
   if (disposed) {
@@ -321,20 +242,6 @@ onScopeDispose(() => {
   overflow: auto;
   outline: none;
   background: var(--color-surface);
-}
-.catalog-page__message {
-  margin: 0;
-  padding: 12px 24px 0;
-  color: var(--color-foreground-muted);
-  font:
-    400 13px/19.5px Inter,
-    sans-serif;
-}
-.catalog-page__recovery {
-  margin: 0;
-  color: var(--color-foreground-muted);
-  font-size: 14px;
-  line-height: 20px;
 }
 @media (max-width: 767px) {
   .catalog-page {

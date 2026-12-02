@@ -60,9 +60,6 @@
           @update:model-value="emitDraftField('optionGroupIds', $event)"
         />
       </div>
-      <p v-if="props.error" class="catalog-category-form__error" role="alert">
-        {{ props.error }}
-      </p>
     </form>
     <template #actions>
       <OperationsButton
@@ -198,12 +195,5 @@ function requestClose() {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-/* Размер и межстрочный интервал исходной ошибки не заданы токенами темы. */
-.catalog-category-form__error {
-  margin: 0;
-  color: var(--color-danger);
-  font-size: 13px;
-  line-height: 19.5px;
 }
 </style>

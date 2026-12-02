@@ -30,18 +30,6 @@
         </div></template
       >
     </AppNavigation>
-    <div class="mobile-account" :class="mobileAccountClasses">
-      <button
-        v-if="!administrator"
-        class="quiet-action"
-        type="button"
-        @click="emit('showNotifications')"
-      >
-        Уведомления</button
-      ><button class="quiet-action" type="button" @click="emit('logout')">
-        Выйти
-      </button>
-    </div>
     <div
       v-if="notificationOrder"
       class="mobile-selection"
@@ -63,7 +51,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, provide } from "vue";
+import { OPERATIONS_PAGE_ACCOUNT_ACTIONS } from "../shared/ui/operations/OperationsPageHeader.constants";
 import AppNavigation from "./AppNavigation.vue";
 import type {
   AppLayoutProps,
@@ -76,9 +65,14 @@ const emit = defineEmits<AppLayoutEmits>();
 
 defineSlots<AppLayoutSlots>();
 
-const mobileAccountClasses = computed(() => ({
-  "orders-account": props.section === "orders",
+const account = computed(() => ({
+  logout: () => emit("logout"),
+  showNotifications: props.administrator
+    ? null
+    : () => emit("showNotifications"),
 }));
+
+provide(OPERATIONS_PAGE_ACCOUNT_ACTIONS, account);
 </script>
 
 <style scoped>
@@ -107,9 +101,6 @@ const mobileAccountClasses = computed(() => ({
   line-height: 16px;
   color: var(--color-foreground-muted);
 }
-.mobile-account {
-  display: none;
-}
 @media (max-width: 767px) {
   .mobile-selection {
     position: fixed;
@@ -119,19 +110,9 @@ const mobileAccountClasses = computed(() => ({
     right: 0;
     background: var(--color-surface);
   }
-  .mobile-account {
-    position: fixed;
-    z-index: 3;
-    right: 8px;
-    top: 4px;
-    display: flex;
-  }
   .quiet-action {
     padding: 8px;
     font-size: 11px;
-  }
-  .orders-account {
-    right: 48px;
   }
 }
 </style>

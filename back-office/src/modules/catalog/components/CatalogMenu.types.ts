@@ -1,3 +1,4 @@
+import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
 import type { CatalogItemIdentity } from "../catalog.types";
 
 export interface CatalogItemView extends CatalogItemIdentity {
@@ -18,7 +19,7 @@ export interface CatalogMenuProps {
   readonly optionGroups: readonly CatalogGroupView[];
   readonly summary: string;
   readonly loading: boolean;
-  readonly error: string | null;
+  readonly readFailure: OperationsReadFailure | null;
   readonly disabled: boolean;
 }
 

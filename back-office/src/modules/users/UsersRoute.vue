@@ -7,12 +7,11 @@
       :query="users.query"
       :filter="users.filter"
       :loading="loading"
-      :error="users.readError"
+      :read-failure="readFailure"
       :dialog="users.dialog"
-      :command-phase="users.dialogPhase"
-      :command-error="users.commandError"
-      :notice="users.notice"
-      :needs-inspection="users.needsInspection"
+      :form-state="users.formState"
+      :can-submit="users.canSubmit"
+      :create-errors="users.createErrors"
       @update:tab="users.selectTab"
       @update:query="users.selectQuery"
       @update:filter="users.selectFilter"
@@ -20,13 +19,9 @@
       @open-role="openRole"
       @open-access="openAccess"
       @close-dialog="users.closeDialog"
-      @create="users.create"
-      @assign-role="users.assignRole"
-      @set-work-access="users.setWorkAccess"
+      @submit="users.submit"
       @update-draft="users.updateDraft"
       @select-role="users.selectRole"
-      @inspect="users.inspectCommand"
-      @resume-command="users.revealPending"
       @retry="users.load"
     />
   </div>
@@ -41,6 +36,7 @@ import {
   useTemplateRef,
 } from "vue";
 import UsersPage from "./UsersPage.vue";
+import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import { useUsersStore } from "./users.store";
 import type { EmployeePresentation } from "./components/Users.types";
 import type { UsersRouteProps, UsersRouteEmits } from "./UsersRoute.types";
@@ -50,7 +46,13 @@ const emit = defineEmits<UsersRouteEmits>();
 
 const users = useUsersStore();
 const viewport = useTemplateRef<globalThis.HTMLDivElement>("viewport");
-const loading = computed(() => users.phase === "loading");
+const loading = computed(
+  () => users.phase === "loading" || users.phase === "idle",
+);
+const readFailure = useOperationsReadState(
+  () => users.readError !== null,
+  () => users.readRevision,
+);
 
 async function activateDirectory() {
   const activationSession = props.session;

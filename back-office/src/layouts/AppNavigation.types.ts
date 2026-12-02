@@ -1,7 +1,5 @@
 import type { RouteLocationRaw } from "vue-router";
-
-export type AppSection =
-  "orders" | "availability" | "catalog" | "users" | "settings";
+import type { AppSection } from "../shared/navigation.types";
 
 export interface AppNavigationProps {
   readonly administrator: boolean;

@@ -19,7 +19,7 @@
           v-bind="activatorProps"
           type="button"
           class="user-row__trigger"
-          :aria-label="`Действия: ${props.user.name}`"
+          :aria-label="`Действия: ${props.user.name}, ${props.user.phone}`"
           @focus="rememberTrigger"
           @click="rememberTrigger"
         >

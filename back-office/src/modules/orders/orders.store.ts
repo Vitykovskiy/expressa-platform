@@ -1,40 +1,45 @@
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readOrder, readOrders, sendOrderCommand } from "./orders.api";
 import {
   ORDERS_POLL_INTERVAL,
+  ORDER_ACTION_MESSAGES,
   ORDER_MESSAGES,
   ORDER_STAGE_VIEWS,
   ORDER_ACTION_ALLOWED_STAGES,
+  ORDER_WRITE_ERRORS,
 } from "./orders.constants";
 import { toOrderRecord } from "./orders.mapper";
 import type {
   OrderRecord,
+  OrderDto,
+  OrderReadOutcome,
   OrdersContext,
   OrdersIntent,
   OrdersQuery,
   OrdersView,
   OrderAction,
-  OrderCommand,
   OrderDialog,
   OrderNavigationRequest,
 } from "./orders.types";
 
 export const useOrdersStore = defineStore("orders", () => {
+  const notice = useOperationNoticeStore();
   const orders = shallowRef<readonly OrderRecord[]>([]);
   const phase = shallowRef<"idle" | "loading" | "ready" | "error">("idle");
-  const message = shallowRef<string | null>(null);
-  const rejectionError = shallowRef<string | null>(null);
   const readError = shallowRef<string | null>(null);
+  const readRevision = shallowRef(0);
   const sessionExpired = shallowRef(false);
   const intent = shallowRef<OrdersIntent>({ kind: "invalid" });
   const view = shallowRef<OrdersView>("all");
-  const command = shallowRef<OrderCommand | null>(null);
+  const pendingOrderId = shallowRef<string | null>(null);
   const dialog = shallowRef<OrderDialog | null>(null);
+  const dialogNeedsRefresh = shallowRef(false);
   const detail = shallowRef<OrderRecord | null>(null);
   const detailMessage = shallowRef<string | null>(null);
   const detailLoading = shallowRef(false);
-  const checkedOrder = shallowRef<OrderRecord | null>(null);
+  const backgroundLoading = shallowRef(false);
   const scrollPosition = shallowRef(0);
   let context: OrdersContext | null = null;
   let active = false;
@@ -42,8 +47,8 @@ export const useOrdersStore = defineStore("orders", () => {
   let listReadController: AbortController | null = null;
   let detailReadController: AbortController | null = null;
   let detailRequestOrderId: string | null = null;
+  let detailNeedsRefresh = false;
   let commandController: AbortController | null = null;
-  let reconciliationController: AbortController | null = null;
 
   const selectedOrderId = computed(() =>
     intent.value.kind === "valid" ? intent.value.orderId : null,
@@ -68,12 +73,21 @@ export const useOrdersStore = defineStore("orders", () => {
   const commandsDisabled = computed(
     () =>
       phase.value !== "ready" ||
-      command.value !== null ||
+      pendingOrderId.value !== null ||
+      dialogNeedsRefresh.value ||
       intent.value.kind === "invalid",
   );
 
-  const rejectionDialogOpen = computed(
-    () => dialog.value?.mode === "reject" && command.value === null,
+  const dialogUnavailable = computed(() => {
+    const current = dialog.value;
+
+    return (
+      current !== null && !canApplyOrderAction(current.order, current.mode)
+    );
+  });
+
+  const readsPaused = computed(
+    () => dialog.value !== null || pendingOrderId.value !== null,
   );
 
   function stopPolling() {
@@ -90,6 +104,7 @@ export const useOrdersStore = defineStore("orders", () => {
     detailReadController = null;
     detailRequestOrderId = null;
     detailLoading.value = false;
+    backgroundLoading.value = false;
   }
 
   function reset() {
@@ -98,22 +113,18 @@ export const useOrdersStore = defineStore("orders", () => {
     stopPolling();
     stopReads();
     commandController?.abort();
-    reconciliationController?.abort();
     commandController = null;
-    reconciliationController = null;
     orders.value = [];
     phase.value = "idle";
-    message.value = null;
-    rejectionError.value = null;
     readError.value = null;
     sessionExpired.value = false;
     intent.value = { kind: "invalid" };
     view.value = "all";
-    command.value = null;
-    dialog.value = null;
+    pendingOrderId.value = null;
+    clearDialog();
     detail.value = null;
     detailMessage.value = null;
-    checkedOrder.value = null;
+    detailNeedsRefresh = false;
     scrollPosition.value = 0;
   }
 
@@ -142,6 +153,17 @@ export const useOrdersStore = defineStore("orders", () => {
         (previousIntent.number !== nextIntent.number ||
           previousIntent.stage !== nextIntent.stage));
 
+    // Внутренний выбор уже загрузил данные до синхронизации адреса.
+    if (
+      active &&
+      !queueChanged &&
+      previousIntent.kind === "valid" &&
+      nextIntent.kind === "valid" &&
+      previousIntent.orderId === nextIntent.orderId
+    ) {
+      return;
+    }
+
     intent.value = nextIntent;
     active = nextIntent.kind === "valid";
 
@@ -168,7 +190,7 @@ export const useOrdersStore = defineStore("orders", () => {
 
     if (pollingTimer === null) {
       pollingTimer = globalThis.setInterval(() => {
-        void refresh().then(loadSelectedOrder);
+        void refresh(true).then(() => loadSelectedOrder(true));
       }, ORDERS_POLL_INTERVAL);
     }
 
@@ -181,7 +203,7 @@ export const useOrdersStore = defineStore("orders", () => {
     stopPolling();
     stopReads();
     restorePhaseAfterReadStopped();
-    // Отправленная команда и её сверка живут до результата, даже вне раздела.
+    // Отправленная команда остаётся у хранилища до ответа, даже вне раздела.
   }
 
   function restorePhaseAfterReadStopped() {
@@ -190,7 +212,15 @@ export const useOrdersStore = defineStore("orders", () => {
     }
   }
 
-  async function refresh() {
+  function invalidateDetail() {
+    detailNeedsRefresh = true;
+
+    if (dialog.value !== null) {
+      dialogNeedsRefresh.value = true;
+    }
+  }
+
+  async function refresh(background = false, recoveringDialog = false) {
     const owner = context;
     const selectedQuery = query.value;
 
@@ -198,8 +228,8 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    // Открытая форма удерживает заказ: опрос не должен блокировать отправку.
-    if (rejectionDialogOpen.value) {
+    // Открытый диалог удерживает снимок заказа: опрос не должен блокировать отправку.
+    if (readsPaused.value && !recoveringDialog) {
       return;
     }
 
@@ -207,36 +237,53 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    if (
-      command.value?.phase === "sending" ||
-      command.value?.phase === "checking"
-    ) {
-      return;
-    }
-
     const controller = new AbortController();
 
     listReadController = controller;
-    phase.value = "loading";
+    backgroundLoading.value = background;
+
+    if (!background || phase.value !== "ready") {
+      phase.value = "loading";
+    }
+
     const result = await readOrders(
       owner.accessToken,
       selectedQuery,
       controller.signal,
     );
+    const interruptedDialog = recoveringDialog ? dialog.value : null;
+    const recovered =
+      result.kind === "loaded" && interruptedDialog !== null
+        ? await readDialogOrder(
+            result.orders,
+            interruptedDialog.orderId,
+            owner.accessToken,
+            controller.signal,
+          )
+        : null;
 
     if (context !== owner || listReadController !== controller) {
       return;
     }
 
     listReadController = null;
+    backgroundLoading.value = false;
 
-    if (result.kind === "session-expired") {
+    if (
+      result.kind === "session-expired" ||
+      recovered?.kind === "session-expired"
+    ) {
       expireSession();
 
       return;
     }
 
-    if (result.kind === "loaded") {
+    if (
+      result.kind === "loaded" &&
+      (recovered === null ||
+        recovered.kind === "loaded" ||
+        recovered.kind === "not-found")
+    ) {
       orders.value = result.orders
         .map(toOrderRecord)
         .sort(
@@ -244,20 +291,61 @@ export const useOrdersStore = defineStore("orders", () => {
             Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
             left.id.localeCompare(right.id),
         );
+
+      if (
+        !background ||
+        detailNeedsRefresh ||
+        orders.value.some((order) => order.id === selectedOrderId.value)
+      ) {
+        detail.value = null;
+        detailMessage.value = null;
+        detailNeedsRefresh = false;
+      }
+
+      if (recovered !== null && interruptedDialog !== null) {
+        const order =
+          recovered.kind === "loaded" ? toOrderRecord(recovered.order) : null;
+
+        dialog.value = {
+          ...interruptedDialog,
+          order,
+        };
+
+        if (interruptedDialog.orderId === selectedOrderId.value) {
+          detail.value = order;
+          detailMessage.value = order === null ? ORDER_MESSAGES.notFound : null;
+        }
+
+        dialogNeedsRefresh.value = !globalThis.navigator.onLine;
+      }
+
       phase.value = "ready";
       readError.value = null;
-
-      if (command.value === null) {
-        message.value = null;
-      }
+      readRevision.value += 1;
 
       return;
     }
 
     if (result.kind !== "cancelled") {
+      invalidateDetail();
       phase.value = "error";
       readError.value = ORDER_MESSAGES.readFailed;
     }
+  }
+
+  async function refreshManually() {
+    const recoverDialog = dialogNeedsRefresh.value && dialog.value !== null;
+
+    if (
+      pendingOrderId.value !== null ||
+      (readsPaused.value && !recoverDialog)
+    ) {
+      return;
+    }
+
+    stopReads();
+    await refresh(false, recoverDialog);
+    await loadSelectedOrder();
   }
 
   function navigationRequest(): OrderNavigationRequest | null {
@@ -273,7 +361,7 @@ export const useOrdersStore = defineStore("orders", () => {
   }
 
   async function selectView(nextView: OrdersView) {
-    if (intent.value.kind !== "valid") {
+    if (intent.value.kind !== "valid" || readsPaused.value) {
       return null;
     }
 
@@ -299,11 +387,16 @@ export const useOrdersStore = defineStore("orders", () => {
     return navigationRequest();
   }
 
-  async function loadSelectedOrder() {
+  async function loadSelectedOrder(background = false) {
     const owner = context;
     const id = selectedOrderId.value;
 
-    if (listReadController !== null || rejectionDialogOpen.value) {
+    if (
+      phase.value !== "ready" ||
+      listReadController !== null ||
+      readsPaused.value ||
+      (background && detailMessage.value !== null)
+    ) {
       return;
     }
 
@@ -321,7 +414,6 @@ export const useOrdersStore = defineStore("orders", () => {
       owner === null ||
       !active ||
       id === null ||
-      command.value !== null ||
       orders.value.some((order) => order.id === id)
     ) {
       return;
@@ -362,7 +454,7 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    if (result.kind === "not-found" && detail.value?.id === id) {
+    if (detail.value?.id === id) {
       detail.value = null;
     }
 
@@ -384,33 +476,38 @@ export const useOrdersStore = defineStore("orders", () => {
 
     if (
       commandsDisabled.value ||
-      order === null ||
-      order.rejection !== null ||
-      (mode === "reject" ? order.stage !== "CREATED" : order.stage !== "READY")
+      dialog.value !== null ||
+      !canApplyOrderAction(order, mode)
     ) {
       return;
     }
 
-    if (mode === "reject") {
-      // Черновик отклонения удерживает прочитанный заказ до результата отправки.
-      stopReads();
-      rejectionError.value = null;
-    }
-
-    dialog.value = { orderId: id, mode, reason: "", error: null };
+    // Черновик отклонения и подтверждение выдачи используют прочитанный снимок до завершения диалога.
+    stopReads();
+    dialog.value = { orderId: id, mode, reason: "", order };
   }
 
   function updateReason(reason: string) {
-    if (dialog.value !== null && command.value === null) {
-      dialog.value = { ...dialog.value, reason, error: null };
+    if (dialog.value?.mode === "reject" && pendingOrderId.value === null) {
+      dialog.value = { ...dialog.value, reason };
     }
   }
 
   function closeDialog() {
-    if (command.value === null) {
-      dialog.value = null;
-      rejectionError.value = null;
+    if (dialog.value === null || pendingOrderId.value !== null) {
+      return;
     }
+
+    clearDialog();
+
+    if (phase.value === "idle") {
+      void refresh().then(() => loadSelectedOrder());
+    }
+  }
+
+  function clearDialog() {
+    dialog.value = null;
+    dialogNeedsRefresh.value = false;
   }
 
   function publishOrder(order: OrderRecord) {
@@ -420,14 +517,6 @@ export const useOrdersStore = defineStore("orders", () => {
 
     if (selectedOrderId.value === order.id || detail.value?.id === order.id) {
       detail.value = order;
-    }
-  }
-
-  function removeOrder(id: string) {
-    orders.value = orders.value.filter((order) => order.id !== id);
-
-    if (detail.value?.id === id) {
-      detail.value = null;
     }
   }
 
@@ -451,15 +540,14 @@ export const useOrdersStore = defineStore("orders", () => {
 
   async function perform(id: string, action: OrderAction, reason = "") {
     const owner = context;
-    const order = findOrder(id);
-
-    if (owner === null || !active || commandsDisabled.value || order === null) {
-      return;
-    }
+    const activeDialog = dialog.value;
+    const order = activeDialog === null ? findOrder(id) : activeDialog.order;
 
     if (
-      order.rejection !== null ||
-      !ORDER_ACTION_ALLOWED_STAGES[action].includes(order.stage)
+      owner === null ||
+      !active ||
+      commandsDisabled.value ||
+      !canApplyOrderAction(order, action)
     ) {
       return;
     }
@@ -468,15 +556,23 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
+    const needsConfirmation = action === "issue" || action === "reject";
+
+    if (
+      needsConfirmation !== (activeDialog !== null) ||
+      (activeDialog !== null &&
+        (activeDialog.orderId !== id || activeDialog.mode !== action))
+    ) {
+      return;
+    }
+
     stopReads();
     const controller = new AbortController();
-    const submitted: OrderCommand = { order, action, reason, phase: "sending" };
 
     commandController = controller;
-    command.value = submitted;
-    rejectionError.value = null;
-    checkedOrder.value = null;
-    message.value = null;
+    pendingOrderId.value = id;
+    notice.clear("orders");
+
     const result = await sendOrderCommand(
       owner.accessToken,
       order,
@@ -485,11 +581,7 @@ export const useOrdersStore = defineStore("orders", () => {
       controller.signal,
     );
 
-    if (
-      context !== owner ||
-      commandController !== controller ||
-      command.value !== submitted
-    ) {
+    if (context !== owner || commandController !== controller) {
       return;
     }
 
@@ -501,60 +593,30 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    if (result.kind === "confirmed") {
-      publishOrder(toOrderRecord(result.order));
-      command.value = null;
-      dialog.value = null;
-      message.value = ORDER_MESSAGES.confirmed;
-      await refresh();
-      await loadSelectedOrder();
+    pendingOrderId.value = null;
 
-      return;
-    }
+    if (result.kind !== "confirmed") {
+      // Ошибка оставляет выбранное действие и причину отклонения доступными для ручного повтора.
+      const error =
+        result.kind === "conflict" || result.kind === "not-found"
+          ? ORDER_WRITE_ERRORS[result.kind]
+          : ORDER_ACTION_MESSAGES[action].error;
 
-    if (action === "reject") {
-      // При ошибке отклонения сохраняем причину для формы без отдельной сверки.
-      command.value = null;
-      rejectionError.value =
-        result.kind === "unknown"
-          ? ORDER_MESSAGES.rejectionNoResponse
-          : ORDER_MESSAGES.rejectionFailed;
+      notice.show("error", error, "orders");
 
-      return;
-    }
-
-    if (result.kind === "not-found") {
-      removeOrder(id);
-      command.value = null;
-      dialog.value = null;
-      message.value = ORDER_MESSAGES.notFound;
-
-      return;
-    }
-
-    if (result.kind === "rejected") {
-      command.value = null;
-      message.value = ORDER_MESSAGES.commandRejected;
-
-      if (dialog.value?.orderId === id) {
-        dialog.value = {
-          ...dialog.value,
-          error: ORDER_MESSAGES.commandRejected,
-        };
+      if (phase.value === "idle") {
+        await refresh();
+        await loadSelectedOrder();
       }
 
       return;
     }
 
-    command.value = { ...submitted, phase: "unknown" };
-    message.value =
-      result.kind === "conflict"
-        ? ORDER_MESSAGES.conflict
-        : ORDER_MESSAGES.unknown;
-
-    if (result.kind === "conflict" && intent.value.kind === "valid") {
-      await checkCommand();
-    }
+    publishOrder(toOrderRecord(result.order));
+    clearDialog();
+    notice.show("success", ORDER_ACTION_MESSAGES[action].success, "orders");
+    await refresh(phase.value === "ready");
+    await loadSelectedOrder();
   }
 
   async function submitDialog() {
@@ -563,79 +625,6 @@ export const useOrdersStore = defineStore("orders", () => {
     if (target !== null) {
       await perform(target.orderId, target.mode, target.reason);
     }
-  }
-
-  async function checkCommand() {
-    const owner = context;
-    const submitted = command.value;
-
-    if (
-      owner === null ||
-      submitted === null ||
-      submitted.phase !== "unknown" ||
-      reconciliationController !== null ||
-      intent.value.kind !== "valid"
-    ) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const checking: OrderCommand = { ...submitted, phase: "checking" };
-
-    stopReads();
-    restorePhaseAfterReadStopped();
-    command.value = checking;
-    reconciliationController = controller;
-    const result = await readOrder(
-      owner.accessToken,
-      submitted.order.id,
-      controller.signal,
-    );
-
-    if (
-      context !== owner ||
-      reconciliationController !== controller ||
-      command.value !== checking
-    ) {
-      return;
-    }
-
-    reconciliationController = null;
-
-    if (result.kind === "session-expired") {
-      expireSession();
-
-      return;
-    }
-
-    if (result.kind === "loaded") {
-      const current = toOrderRecord(result.order);
-
-      // GET показывает текущее состояние, но не подтверждает авторство команды.
-      publishOrder(current);
-      checkedOrder.value = current;
-      command.value = { ...submitted, phase: "reconciled" };
-      message.value = ORDER_MESSAGES.reconciled;
-    } else if (result.kind === "not-found") {
-      removeOrder(submitted.order.id);
-      command.value = { ...submitted, phase: "reconciled" };
-      message.value = `${ORDER_MESSAGES.notFound} ${ORDER_MESSAGES.reconciled}`;
-    } else {
-      command.value = { ...submitted, phase: "unknown" };
-      message.value = ORDER_MESSAGES.checkingFailed;
-    }
-  }
-
-  async function finishReconciliation() {
-    if (command.value?.phase !== "reconciled") {
-      return;
-    }
-
-    command.value = null;
-    dialog.value = null;
-    checkedOrder.value = null;
-    await refresh();
-    await loadSelectedOrder();
   }
 
   function rememberScroll(position: number) {
@@ -647,25 +636,27 @@ export const useOrdersStore = defineStore("orders", () => {
   return {
     orders: readonly(orders),
     phase: readonly(phase),
-    message: readonly(message),
-    rejectionError: readonly(rejectionError),
     readError: readonly(readError),
+    readRevision: readonly(readRevision),
     sessionExpired: readonly(sessionExpired),
     intent: readonly(intent),
     view: readonly(view),
-    command: readonly(command),
+    pendingOrderId: readonly(pendingOrderId),
     dialog: readonly(dialog),
+    dialogNeedsRefresh: readonly(dialogNeedsRefresh),
+    dialogUnavailable,
     selectedOrder,
     selectedOrderId,
-    checkedOrder: readonly(checkedOrder),
     detailLoading: readonly(detailLoading),
+    backgroundLoading: readonly(backgroundLoading),
     detailMessage: readonly(detailMessage),
     commandsDisabled,
     scrollPosition: readonly(scrollPosition),
     activate,
     deactivate,
     reset,
-    refresh,
+    invalidateDetail,
+    refreshManually,
     selectView,
     selectOrder,
     loadSelectedOrder,
@@ -674,8 +665,30 @@ export const useOrdersStore = defineStore("orders", () => {
     closeDialog,
     perform,
     submitDialog,
-    checkCommand,
-    finishReconciliation,
     rememberScroll,
   };
 });
+
+function canApplyOrderAction(
+  order: OrderRecord | null,
+  action: OrderAction,
+): order is OrderRecord {
+  return (
+    order !== null &&
+    order.rejection === null &&
+    ORDER_ACTION_ALLOWED_STAGES[action].includes(order.stage)
+  );
+}
+
+function readDialogOrder(
+  rows: readonly OrderDto[],
+  id: string,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<OrderReadOutcome> {
+  const order = rows.find((row) => row.id === id);
+
+  return order === undefined
+    ? readOrder(accessToken, id, signal)
+    : Promise.resolve({ kind: "loaded", order });
+}

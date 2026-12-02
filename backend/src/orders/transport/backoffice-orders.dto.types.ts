@@ -4,6 +4,7 @@ import type { OrderV3ItemDto } from "./order-v3.dto.types";
 export type BackofficeOrderEventDto = {
   actorId: string;
   actorLabel: string;
+  actorName?: string | null;
   occurredAt: string;
   from: OrderStage;
   to: OrderStage;

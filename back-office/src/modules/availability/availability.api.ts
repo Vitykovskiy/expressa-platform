@@ -1,5 +1,5 @@
 import { requestApi } from "../../shared/api/request";
-import { parseApiHttpError } from "../../shared/api/http-error";
+import { isStaffAccessDenied } from "../../shared/api/http-error";
 import {
   AVAILABILITY_ENDPOINT,
   INTAKE_ENDPOINT,
@@ -12,7 +12,6 @@ import {
 import { mapAvailability } from "./availability.mapper";
 import type {
   AvailabilityChangeOutcome,
-  AvailabilityItem,
   AvailabilityReadOutcome,
   AvailabilityTarget,
 } from "./availability.types";
@@ -31,7 +30,7 @@ export async function readAvailability(
     return { kind: "cancelled" };
   }
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -50,43 +49,36 @@ export async function readAvailability(
 
 export async function changeAvailability(
   accessToken: string,
-  item: AvailabilityItem,
+  target: AvailabilityTarget,
+  available: boolean,
   signal: AbortSignal,
 ): Promise<AvailabilityChangeOutcome> {
-  const endpoint = availabilityChangeEndpoint(item);
+  const endpoint = availabilityChangeEndpoint(target);
   const result = await requestApi(endpoint, {
     method: "PATCH",
     accessToken,
     signal,
     body:
-      item.type === "intake"
-        ? { acceptsNewOrders: !item.persistedAvailable }
-        : { isAvailable: !item.persistedAvailable },
+      target.type === "intake"
+        ? { acceptsNewOrders: available }
+        : { isAvailable: available },
   });
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
   // Отмена ожидания записи не доказывает, что сервер её не применил.
-  if (result.kind !== "http") {
-    return { kind: "unknown" };
-  }
-
+  // Успех требует корректного ответа с нужной целью и значением.
   if (
+    result.kind === "http" &&
     result.status === 200 &&
-    confirmsAvailabilityChange(result.body, item, !item.persistedAvailable)
+    confirmsAvailabilityChange(result.body, target, available)
   ) {
     return { kind: "confirmed" };
   }
 
-  const error = parseApiHttpError(result.body);
-
-  if (result.status === 404 && error?.code === "AVAILABILITY_ITEM_NOT_FOUND") {
-    return { kind: "rejected" };
-  }
-
-  return { kind: "unknown" };
+  return { kind: "failed" };
 }
 
 function availabilityChangeEndpoint(target: AvailabilityTarget): string {

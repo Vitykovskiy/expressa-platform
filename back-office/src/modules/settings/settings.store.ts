@@ -1,46 +1,39 @@
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
+import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readSettings, saveSettings } from "./settings.api";
-import {
-  SETTINGS_MESSAGES,
-  SETTINGS_SAVED_VISIBLE_MS,
-} from "./settings.constants";
-import { sameSettings, settingsToDraft } from "./settings.mapper";
-import { parseSettingsDraft } from "./settings.validation";
+import { SETTINGS_MESSAGES } from "./settings.constants";
+import { rebaseSettingsDraft, settingsToDraft } from "./settings.mapper";
+import { validateSettingsDraft } from "./settings.validation";
 import type {
-  OperatingSettings,
-  SettingsCommand,
   SettingsContext,
   SettingsDraft,
-  SettingsInput,
   SettingsPhase,
 } from "./settings.types";
 
 export const useSettingsStore = defineStore("operating-settings", () => {
-  const confirmed = shallowRef<OperatingSettings | null>(null);
+  const notice = useOperationNoticeStore();
+  const confirmed = shallowRef<SettingsDraft | null>(null);
   const draft = shallowRef<SettingsDraft | null>(null);
   const phase = shallowRef<SettingsPhase>("idle");
-  const command = shallowRef<SettingsCommand | null>(null);
-  const message = shallowRef("");
-  const stale = shallowRef(false);
-  const saved = shallowRef(false);
+  const readRevision = shallowRef(0);
+  const writeController = shallowRef<AbortController | null>(null);
   const active = shallowRef(false);
   const sessionExpired = shallowRef(false);
   let context: SettingsContext | null = null;
   let readController: AbortController | null = null;
-  let commandController: AbortController | null = null;
-  let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const parsedDraft = computed(() =>
-    draft.value === null ? null : parseSettingsDraft(draft.value),
+  const validation = computed(() =>
+    draft.value === null ? null : validateSettingsDraft(draft.value),
   );
 
   const dirty = computed(() => {
-    if (draft.value === null || confirmed.value === null) {
+    const baseline = confirmed.value;
+
+    if (draft.value === null || baseline === null) {
       return false;
     }
-
-    const baseline = settingsToDraft(confirmed.value);
 
     return (
       draft.value.opensAt !== baseline.opensAt ||
@@ -49,54 +42,34 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     );
   });
 
-  const editingDisabled = computed(
-    () => command.value !== null || phase.value === "loading" || !active.value,
+  const formState = computed(() =>
+    getOperationsFormState(dirty.value, writeController.value !== null),
   );
-
+  const saving = computed(() => formState.value === "pending");
+  const editingDisabled = computed(
+    () => saving.value || phase.value !== "ready" || !active.value,
+  );
   const canSave = computed(
     () =>
       !editingDisabled.value &&
-      parsedDraft.value !== null &&
-      confirmed.value !== null &&
-      !stale.value,
+      formState.value === "dirty" &&
+      validation.value?.input != null,
   );
-
-  const saving = computed(
-    () =>
-      command.value?.phase === "sending" ||
-      command.value?.phase === "refreshing",
+  const fieldErrors = computed(() =>
+    dirty.value ? (validation.value?.errors ?? null) : null,
   );
-
-  const validationMessage = computed(() =>
-    dirty.value && parsedDraft.value === null ? SETTINGS_MESSAGES.invalid : "",
-  );
-
-  function clearSaved() {
-    clearTimeout(savedTimer);
-    savedTimer = undefined;
-    saved.value = false;
-  }
 
   function reset() {
     context = null;
     active.value = false;
     readController?.abort();
-    commandController?.abort();
+    writeController.value?.abort();
     readController = null;
-    commandController = null;
-    clearSaved();
+    writeController.value = null;
     confirmed.value = null;
     draft.value = null;
     phase.value = "idle";
-    command.value = null;
-    stale.value = false;
-    message.value = "";
     sessionExpired.value = false;
-  }
-
-  function replaceConfirmedAndDraft(settings: OperatingSettings) {
-    confirmed.value = settings;
-    draft.value = settingsToDraft(settings);
   }
 
   function expire() {
@@ -114,19 +87,14 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     }
 
     active.value = true;
-
-    if (command.value === null) {
-      await refresh();
-    }
+    await refresh();
   }
 
   function deactivate() {
     active.value = false;
     readController?.abort();
     readController = null;
-    // Уже отправленная команда и её перечитывание продолжаются вне раздела.
-    clearSaved();
-
+    // Отправленная запись остаётся у хранилища до ответа или смены сеанса.
     if (phase.value === "loading") {
       phase.value = confirmed.value === null ? "idle" : "ready";
     }
@@ -138,12 +106,6 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     }
 
     draft.value = { ...next };
-
-    if (!stale.value) {
-      message.value = "";
-    }
-
-    clearSaved();
   }
 
   async function refresh() {
@@ -151,14 +113,13 @@ export const useSettingsStore = defineStore("operating-settings", () => {
       context === null ||
       !active.value ||
       readController !== null ||
-      command.value !== null
+      saving.value
     ) {
       return;
     }
 
     const requestContext = context;
     const controller = new AbortController();
-    const preserveEditedDraft = dirty.value;
 
     readController = controller;
     phase.value = "loading";
@@ -180,48 +141,45 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     }
 
     if (outcome.kind !== "loaded") {
-      phase.value = confirmed.value === null ? "error" : "ready";
-      stale.value = confirmed.value !== null;
-      message.value = stale.value
-        ? SETTINGS_MESSAGES.stale
-        : SETTINGS_MESSAGES.readFailed;
+      phase.value = "error";
 
       return;
     }
 
-    confirmed.value = outcome.settings;
+    const fresh = settingsToDraft(outcome.settings);
 
-    if (!preserveEditedDraft || draft.value === null) {
-      draft.value = settingsToDraft(outcome.settings);
-    }
-
+    draft.value =
+      confirmed.value === null || draft.value === null
+        ? fresh
+        : rebaseSettingsDraft(draft.value, confirmed.value, fresh);
+    confirmed.value = fresh;
+    readRevision.value += 1;
     phase.value = "ready";
-    stale.value = false;
-    message.value = "";
   }
 
   async function save() {
-    if (!canSave.value || parsedDraft.value === null || context === null) {
+    const submitted = validation.value?.input;
+    const requestContext = context;
+
+    if (!canSave.value || !submitted || requestContext === null) {
       return;
     }
 
-    const requestContext = context;
-    const submitted = { ...parsedDraft.value };
     const controller = new AbortController();
 
-    commandController = controller;
-    command.value = { phase: "sending", observed: null };
-    message.value = "";
-    clearSaved();
+    writeController.value = controller;
+    notice.clear("settings");
     const outcome = await saveSettings(
       requestContext.accessToken,
       submitted,
       controller.signal,
     );
 
-    if (commandController !== controller || context !== requestContext) {
+    if (writeController.value !== controller || context !== requestContext) {
       return;
     }
+
+    writeController.value = null;
 
     if (outcome.kind === "session-expired") {
       expire();
@@ -229,163 +187,41 @@ export const useSettingsStore = defineStore("operating-settings", () => {
       return;
     }
 
-    if (outcome.kind === "unknown") {
-      commandController = null;
-      // Неизвестный исход оставляет исходный draft заблокированным до сверки.
-      command.value = { phase: "unknown", observed: null };
-      message.value = SETTINGS_MESSAGES.unknown;
-
-      return;
-    }
-
-    if (outcome.kind === "rejected" || outcome.kind === "not-sent") {
-      commandController = null;
-      command.value = null;
-      message.value =
+    if (outcome.kind !== "confirmed") {
+      notice.show(
+        "error",
         outcome.kind === "rejected"
           ? SETTINGS_MESSAGES.rejected
-          : SETTINGS_MESSAGES.notSent;
+          : SETTINGS_MESSAGES.saveFailed,
+        "settings",
+      );
 
       return;
     }
 
-    replaceConfirmedAndDraft(outcome.settings);
-    command.value = { phase: "refreshing", observed: null };
-    await refreshAfterSave(requestContext, submitted, controller);
-  }
+    const fresh = settingsToDraft(outcome.settings);
 
-  async function refreshAfterSave(
-    requestContext: SettingsContext,
-    submitted: SettingsInput,
-    controller: AbortController,
-  ) {
-    const observed = await readSettings(
-      requestContext.accessToken,
-      controller.signal,
-    );
-
-    if (commandController !== controller || context !== requestContext) {
-      return;
-    }
-
-    commandController = null;
-    command.value = null;
-
-    if (observed.kind === "session-expired") {
-      expire();
-
-      return;
-    }
-
-    stale.value = observed.kind !== "loaded";
-
-    if (observed.kind === "loaded") {
-      replaceConfirmedAndDraft(observed.settings);
-      message.value = sameSettings(observed.settings, submitted)
-        ? ""
-        : SETTINGS_MESSAGES.changedAfterSave;
-    } else {
-      message.value = SETTINGS_MESSAGES.savedReadFailed;
-    }
-
-    if (active.value && message.value === "") {
-      saved.value = true;
-      savedTimer = setTimeout(clearSaved, SETTINGS_SAVED_VISIBLE_MS);
-    }
-  }
-
-  async function inspectUnknown() {
-    const original = command.value;
-
-    if (
-      context === null ||
-      !active.value ||
-      original === null ||
-      (original.phase !== "unknown" && original.phase !== "inspected")
-    ) {
-      return;
-    }
-
-    const requestContext = context;
-    const controller = new AbortController();
-
-    commandController = controller;
-    command.value = { ...original, phase: "inspecting", observed: null };
-    const outcome = await readSettings(
-      requestContext.accessToken,
-      controller.signal,
-    );
-
-    if (commandController !== controller || context !== requestContext) {
-      return;
-    }
-
-    commandController = null;
-
-    if (outcome.kind === "session-expired") {
-      expire();
-
-      return;
-    }
-
-    if (outcome.kind !== "loaded") {
-      command.value = { ...original, phase: "unknown", observed: null };
-      message.value = SETTINGS_MESSAGES.inspectFailed;
-
-      return;
-    }
-
-    // GET показывает текущее состояние, но не доказывает исход нашей записи.
-    // Подтверждённые значения и исходный draft заменит только finishInspection.
-    command.value = {
-      ...original,
-      phase: "inspected",
-      observed: outcome.settings,
-    };
-    message.value = SETTINGS_MESSAGES.inspected;
-  }
-
-  function finishInspection() {
-    const current = command.value;
-
-    if (
-      !active.value ||
-      current?.phase !== "inspected" ||
-      current.observed === null
-    ) {
-      return;
-    }
-
-    replaceConfirmedAndDraft(current.observed);
-    command.value = null;
-    stale.value = false;
-    message.value = "";
+    confirmed.value = fresh;
+    draft.value = fresh;
+    notice.show("success", SETTINGS_MESSAGES.saved, "settings");
   }
 
   onScopeDispose(reset);
 
   return {
-    confirmed: readonly(confirmed),
     draft: readonly(draft),
     phase: readonly(phase),
-    command: readonly(command),
-    message: readonly(message),
-    stale: readonly(stale),
-    saved: readonly(saved),
+    readRevision: readonly(readRevision),
     sessionExpired: readonly(sessionExpired),
-    active: readonly(active),
-    dirty,
     canSave,
     saving,
     editingDisabled,
-    validationMessage,
+    fieldErrors,
     activate,
     deactivate,
     reset,
     refresh,
     updateDraft,
     save,
-    inspectUnknown,
-    finishInspection,
   };
 });

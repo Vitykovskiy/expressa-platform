@@ -6762,6 +6762,11 @@
             "pattern": "^\\+[1-9]\\d{1,14}$",
             "example": "+79991234567"
           },
+          "updatedByName": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
@@ -7131,6 +7136,10 @@
             "type": "string",
             "pattern": "^\\+[1-9]\\d{1,14}$",
             "example": "+79991234567"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
           },
           "occurredAt": {
             "type": "string",

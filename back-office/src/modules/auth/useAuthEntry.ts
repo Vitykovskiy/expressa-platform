@@ -1,4 +1,6 @@
 import { computed, onScopeDispose, readonly, shallowRef, watch } from "vue";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
+import { STAFF_SESSION_EXPIRED_MESSAGE } from "../../shared/ui/SourceToast/SourceToast.constants";
 import { useSessionStore } from "../session/session.store";
 import { requestOtp } from "./auth.api";
 import {
@@ -9,11 +11,9 @@ import {
 import type { AuthStep } from "./useAuthEntry.types";
 import { displayPhone, normalizePhone } from "./phone";
 
-export function useAuthEntry(
-  reportError: (message: string) => void,
-  authenticated: () => void,
-) {
+export function useAuthEntry() {
   const session = useSessionStore();
+  const notice = useOperationNoticeStore();
   const step = shallowRef<AuthStep>("phone");
   const phone = shallowRef("");
   const requestedPhone = shallowRef("");
@@ -26,7 +26,7 @@ export function useAuthEntry(
   let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   let activeOtpRequest: AbortController | null = null;
   let disposed = false;
-  // При pending logout помним staff-сеанс до подтверждённого завершения выхода.
+  // После попытки выхода прежний шаг входа больше не нужен.
   let hadStaffSession = false;
 
   const normalizedPhone = computed(() => normalizePhone(phone.value));
@@ -45,6 +45,10 @@ export function useAuthEntry(
       !confirmationBlocked.value &&
       OTP_PATTERN.test(code.value),
   );
+
+  function reportError(message: string) {
+    notice.show("error", message, "auth");
+  }
 
   function setPhone(value: string) {
     phone.value = value;
@@ -96,7 +100,7 @@ export function useAuthEntry(
 
     const controller = new AbortController();
 
-    reportError("");
+    notice.clear("auth");
     activeOtpRequest = controller;
     pending.value = true;
 
@@ -117,6 +121,7 @@ export function useAuthEntry(
         confirmationBlocked.value = false;
         step.value = "otp";
         imposeCooldown(outcome.retryAfterSeconds);
+        notice.show("success", AUTH_MESSAGES.codeSent, "auth");
 
         return;
       case "rate-limited":
@@ -154,7 +159,12 @@ export function useAuthEntry(
       return;
     }
 
-    reportError("");
+    notice.clear("auth");
+
+    if (step.value === "invalid-code") {
+      step.value = "otp";
+    }
+
     pending.value = true;
 
     const outcome = await session.establish(requestedPhone.value, code.value);
@@ -168,7 +178,7 @@ export function useAuthEntry(
     switch (outcome.kind) {
       case "staff":
         confirmationBlocked.value = true;
-        authenticated();
+        notice.show("success", AUTH_MESSAGES.signedIn, "auth");
 
         return;
       case "denied":
@@ -196,7 +206,7 @@ export function useAuthEntry(
         return;
       case "anonymous":
         resetEntry();
-        reportError(AUTH_MESSAGES.sessionLost);
+        reportError(STAFF_SESSION_EXPIRED_MESSAGE);
 
         return;
       case "cancelled":
@@ -221,6 +231,8 @@ export function useAuthEntry(
       return;
     }
 
+    notice.clear("auth");
+
     if (session.state.kind !== "anonymous") {
       pending.value = true;
       const ended = await session.logout();
@@ -239,23 +251,24 @@ export function useAuthEntry(
       }
     }
 
-    reportError("");
     resetEntry();
   }
 
   watch(
     () => session.state.kind,
-    (current, previous) => {
+    (current) => {
       if (current === "staff") {
         hadStaffSession = true;
       } else if (current === "denied") {
         step.value = "denied";
         code.value = "";
-      } else if (current === "anonymous" && hadStaffSession) {
+      } else if (
+        hadStaffSession &&
+        (current === "anonymous" || current === "uncertain")
+      ) {
         hadStaffSession = false;
         phone.value = "";
         resetEntry();
-        reportError(previous === "staff" ? AUTH_MESSAGES.sessionLost : "");
       }
     },
     { immediate: true, flush: "sync" },

@@ -16,9 +16,20 @@
           type="time"
           :model-value="props.modelValue.closesAt"
           :disabled="props.disabled"
+          :invalid="Boolean(props.errors?.hours)"
+          :described-by="
+            props.errors?.hours ? 'settings-hours-error' : undefined
+          "
           required
           @update:model-value="updateField('closesAt', $event)"
         />
+        <p
+          v-if="props.errors?.hours"
+          id="settings-hours-error"
+          class="settings-fields__error"
+        >
+          {{ props.errors.hours }}
+        </p>
       </div>
     </section>
     <section class="settings-fields__section" aria-labelledby="settings-slots">
@@ -31,11 +42,19 @@
           :disabled="props.disabled"
           required
           step="1"
-          aria-describedby="settings-capacity-help"
+          :invalid="Boolean(props.errors?.capacity)"
+          :described-by="capacityDescription"
           @update:model-value="updateField('slotCapacity', $event)"
         />
         <p id="settings-capacity-help" class="settings-fields__help">
           Сколько активных заказов помещается в один 10-минутный слот
+        </p>
+        <p
+          v-if="props.errors?.capacity"
+          id="settings-capacity-error"
+          class="settings-fields__error"
+        >
+          {{ props.errors.capacity }}
         </p>
       </div>
     </section>
@@ -43,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import type { SettingsDraft } from "../settings.types";
 import type {
@@ -52,6 +72,11 @@ import type {
 
 const props = defineProps<SettingsFieldsProps>();
 const emit = defineEmits<SettingsFieldsEmits>();
+const capacityDescription = computed(() =>
+  props.errors?.capacity
+    ? "settings-capacity-help settings-capacity-error"
+    : "settings-capacity-help",
+);
 
 function updateField(field: keyof SettingsDraft, value: string) {
   // Полный снимок сохраняет соседние поля; принятие правки остаётся у store.
@@ -115,5 +140,11 @@ function updateField(field: keyof SettingsDraft, value: string) {
   font-size: 12px;
   font-weight: 400;
   line-height: 16px;
+}
+.settings-fields__error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 20px;
 }
 </style>

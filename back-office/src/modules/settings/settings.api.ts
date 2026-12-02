@@ -1,5 +1,8 @@
 import { requestApi } from "../../shared/api/request";
-import { parseApiHttpError } from "../../shared/api/http-error";
+import {
+  isStaffAccessDenied,
+  parseApiHttpError,
+} from "../../shared/api/http-error";
 import { SETTINGS_ENDPOINT } from "./settings.constants";
 import { parseSettingsDto } from "./settings.dto";
 import { mapSettings, sameSettings } from "./settings.mapper";
@@ -19,7 +22,7 @@ export async function readSettings(
     signal,
   });
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
@@ -52,16 +55,12 @@ export async function saveSettings(
     body: input,
   });
 
-  if ("status" in result && (result.status === 401 || result.status === 403)) {
+  if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }
 
-  if (result.kind === "configuration-error") {
-    return { kind: "not-sent" };
-  }
-
   if (result.kind !== "http") {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   if (
@@ -72,14 +71,14 @@ export async function saveSettings(
   }
 
   if (result.status !== 200) {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   const dto = parseSettingsDto(result.body);
 
   // Только ответ записи с теми же часами и вместимостью подтверждает команду.
   if (dto === null || !sameSettings(dto, input)) {
-    return { kind: "unknown" };
+    return { kind: "failed" };
   }
 
   return { kind: "confirmed", settings: mapSettings(dto) };

@@ -1,5 +1,11 @@
 <template>
-  <article class="order-card" :aria-busy="props.pending">
+  <article
+    :id="props.order.id"
+    class="order-card"
+    :aria-busy="props.pending"
+    :aria-label="`Заказ ${props.order.number}`"
+    tabindex="-1"
+  >
     <header class="order-card__identity">
       <button
         class="order-card__number"
@@ -58,12 +64,9 @@
     <section
       v-if="props.expanded"
       class="order-card__details"
-      aria-label="Состав и история заказа"
+      aria-label="Состав и статусы заказа"
     >
       <p class="order-card__detail-copy">{{ props.order.details.phone }}</p>
-      <p class="order-card__detail-copy">
-        Создан: {{ props.order.details.createdAt }}
-      </p>
       <p class="order-card__detail-copy">
         Получение: {{ props.order.details.pickup }}
       </p>
@@ -73,30 +76,30 @@
           :key="line.key"
           class="order-card__detail-line"
         >
-          <span>{{ line.label }} · {{ line.total }}</span>
+          <div class="order-card__detail-item">
+            <span>{{ line.label }}</span>
+            <span class="order-card__detail-price">{{ line.total }}</span>
+          </div>
           <span v-if="line.modifiers" class="order-card__detail-copy">{{
             line.modifiers
           }}</span>
         </li>
       </ul>
-      <h3 class="order-card__detail-heading">История</h3>
-      <p
-        v-if="props.order.details.events.length === 0"
-        class="order-card__detail-copy"
-      >
-        Переходов ещё нет
-      </p>
-      <ol v-else class="order-card__detail-list">
+      <h3 class="order-card__detail-heading">Статусы</h3>
+      <ol class="order-card__detail-list order-card__status-list">
         <li
-          v-for="event in props.order.details.events"
+          v-for="event in props.order.details.statuses"
           :key="event.key"
           class="order-card__detail-copy"
         >
           {{ event.label }}
         </li>
       </ol>
-      <p v-if="props.order.details.rejection" class="order-card__detail-copy">
-        {{ props.order.details.rejection }}
+      <p
+        v-if="props.order.details.rejectionReason"
+        class="order-card__detail-copy"
+      >
+        Причина отказа — {{ props.order.details.rejectionReason }}
       </p>
     </section>
   </article>
@@ -134,6 +137,7 @@ const actionable = computed(
 .order-card {
   min-width: 0;
   padding: 16px;
+  scroll-margin-block-start: 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
   background: var(--color-surface);
@@ -236,12 +240,24 @@ const actionable = computed(
   margin: 0;
   padding-left: 16px;
 }
+.order-card__status-list {
+  padding-left: 0;
+  list-style: none;
+}
 .order-card__detail-line {
   font-size: 14px;
   line-height: 20px;
 }
 .order-card__detail-line > span {
   display: block;
+}
+.order-card__detail-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.order-card__detail-price {
+  white-space: nowrap;
 }
 .order-card__detail-heading {
   margin: 0;

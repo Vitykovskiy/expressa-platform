@@ -2,17 +2,28 @@
   <OperationsModal
     v-if="copy"
     :open="props.mode !== null"
-    :title="copy.title"
-    :description="copy.description"
+    :title="props.actionUnavailable ? 'Заказ изменился' : copy.title"
+    :description="
+      props.actionUnavailable ? 'Действие больше недоступно.' : copy.description
+    "
     :width="448"
     layout="confirmation"
     bottom-sheet
     :persistent="props.pending"
     @close="close"
   >
-    <template v-if="showBody" #default>
+    <template
+      v-if="
+        props.mode === 'reject' && (!props.actionUnavailable || props.reason)
+      "
+      #default
+    >
+      <p v-if="props.actionUnavailable" class="order-action-dialog__reason">
+        <strong>Введённая причина</strong>
+        {{ props.reason }}
+      </p>
       <OperationsInput
-        v-if="props.mode === 'reject'"
+        v-else
         label="Причина отклонения"
         hide-label
         type="reason"
@@ -21,19 +32,17 @@
         :disabled="props.pending"
         @update:model-value="emit('update:reason', $event)"
       />
-      <p v-if="props.errorMessage" class="order-dialog__error" role="alert">
-        {{ props.errorMessage }}
-      </p>
     </template>
     <template #actions>
       <OperationsButton
-        label="Отмена"
-        kind="ghost"
+        :label="props.actionUnavailable ? 'К заказам' : 'Отмена'"
+        :kind="props.actionUnavailable ? 'primary' : 'ghost'"
         compact
         :disabled="props.pending"
         @click="close"
       />
       <OperationsButton
+        v-if="!props.actionUnavailable"
         :label="props.pending ? 'Выполняем…' : copy.action"
         :kind="props.mode === 'reject' ? 'destructive' : 'primary'"
         compact
@@ -46,6 +55,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { getOperationsFormState } from "../../../shared/ui/operations/operations-form-state";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
@@ -62,22 +72,22 @@ const copy = computed(() =>
   props.mode === null ? null : ORDER_DIALOG_COPY[props.mode],
 );
 
-const showBody = computed(
-  () => props.mode === "reject" || Boolean(props.errorMessage),
+const formState = computed(() =>
+  getOperationsFormState(
+    props.mode === "issue" || props.reason.length > 0,
+    props.pending,
+  ),
 );
 
-const canSubmit = computed(() => {
-  if (props.pending || props.mode === null) {
-    return false;
-  }
-
-  if (props.mode === "issue") {
-    // Допустимость выдачи проверяет хранилище; общий запрет здесь относится к отказу.
-    return true;
-  }
-
-  return !props.commandsDisabled && props.reason.trim().length > 0;
-});
+// Хранилище проверяет, доступно ли действие для снимка заказа, и в диалоге выдачи, и при отклонении.
+const canSubmit = computed(
+  () =>
+    props.mode !== null &&
+    !props.actionUnavailable &&
+    !props.commandsDisabled &&
+    formState.value === "dirty" &&
+    (props.mode === "issue" || props.reason.trim().length > 0),
+);
 
 function close() {
   if (!props.pending) {
@@ -86,27 +96,20 @@ function close() {
 }
 
 function submit() {
-  if (!canSubmit.value) {
-    return;
+  if (canSubmit.value) {
+    emit("submit");
   }
-
-  if (props.mode === "reject") {
-    emit("reject", props.reason);
-
-    return;
-  }
-
-  emit("issue");
 }
 </script>
 
 <style scoped>
-/* Локальная типографика ошибки: общей шкалы текста в токенах приложения нет. */
-.order-dialog__error {
+.order-action-dialog__reason {
   margin: 0;
-  color: var(--color-danger);
   font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
+}
+.order-action-dialog__reason strong {
+  display: block;
 }
 </style>

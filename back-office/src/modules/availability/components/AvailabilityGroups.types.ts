@@ -1,10 +1,10 @@
 import type {
-  AvailabilityCommand,
   AvailabilityGroup,
+  AvailabilityPendingChange,
 } from "../availability.types";
 
 export interface AvailabilityGroupsProps {
   readonly groups: readonly AvailabilityGroup[];
-  readonly command: AvailabilityCommand | null;
+  readonly pendingChange: AvailabilityPendingChange | null;
   readonly disabled: boolean;
 }

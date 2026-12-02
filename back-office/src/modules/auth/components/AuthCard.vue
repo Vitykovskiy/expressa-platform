@@ -1,113 +1,89 @@
 <template>
-  <section
-    class="auth-card"
-    :aria-labelledby="isDenied ? 'denied-title' : 'auth-title'"
-  >
-    <template v-if="isDenied">
-      <div class="denied-icon"><img :src="deniedIcon" alt="" /></div>
-      <h1 id="denied-title" class="denied-title">Нет доступа</h1>
-      <p class="denied-copy">
-        Попросите администратора проверить доступ для этого номера или войдите с
-        другим номером.
-      </p>
-      <button
-        class="auth-button ghost denied-action"
-        type="button"
-        @click="emit('changeNumberRequested')"
-      >
-        <img :src="arrowIcon" alt="" />Изменить номер
-      </button>
-    </template>
-    <template v-else>
-      <p class="brand">Expressa Admin</p>
-      <h1 id="auth-title" class="title">
-        {{ isPhone ? "Вход для сотрудников" : "Подтверждение входа" }}
-      </h1>
-      <form class="entry-form" novalidate @submit.prevent="submitEntry">
-        <template v-if="isPhone">
-          <label class="field-label" for="auth-phone">Телефон</label>
-          <div class="phone-field">
-            <input
-              id="auth-phone"
-              class="auth-input phone-input"
-              type="tel"
-              inputmode="tel"
-              autocomplete="tel"
-              placeholder="+7 900 000-00-00"
-              :value="phone"
-              :aria-invalid="phoneInvalid"
-              :aria-describedby="phoneInvalid ? 'phone-error' : 'phone-help'"
-              @input="emitPhoneChange"
-              @beforeinput="handlePhoneDeletion"
-              @keydown.enter.prevent="submitEntry"
-            />
-            <img class="phone-icon" :src="phoneIcon" alt="" />
-          </div>
-          <p
-            v-if="phoneInvalid"
-            id="phone-error"
-            class="inline-error phone-error"
-            role="alert"
+  <section class="auth-card" aria-labelledby="auth-title">
+    <p class="brand">Expressa Admin</p>
+    <h1 id="auth-title" class="title">
+      {{ isPhone ? "Вход для сотрудников" : "Подтверждение входа" }}
+    </h1>
+    <form class="entry-form" novalidate @submit.prevent="submitEntry">
+      <template v-if="isPhone">
+        <label class="field-label" for="auth-phone">Телефон</label>
+        <div class="phone-field">
+          <input
+            id="auth-phone"
+            class="auth-input phone-input"
+            type="tel"
+            inputmode="tel"
+            autocomplete="tel"
+            placeholder="+7 900 000-00-00"
+            :value="phone"
+            :aria-invalid="phoneInvalid"
+            :aria-describedby="phoneInvalid ? 'phone-error' : 'phone-help'"
+            @input="emitPhoneChange"
+            @beforeinput="handlePhoneDeletion"
+            @keydown.enter.prevent="submitEntry"
+          />
+          <img class="phone-icon" :src="phoneIcon" alt="" />
+        </div>
+        <p
+          v-if="phoneInvalid"
+          id="phone-error"
+          class="inline-error phone-error"
+          role="alert"
+        >
+          <img :src="errorIcon" alt="" /><span
+            >Введите корректный номер телефона</span
           >
-            <img :src="errorIcon" alt="" /><span
-              >Введите корректный номер телефона</span
-            >
-          </p>
-          <button
-            class="auth-button primary"
-            type="submit"
-            :disabled="!canSend"
-          >
-            Отправить код
-          </button>
-          <p id="phone-help" class="phone-help">
-            Используйте номер, зарегистрированный<br />администратором
-          </p>
-        </template>
-        <template v-else>
-          <p class="sent-copy">Сообщение отправлено на {{ phone }}</p>
-          <div v-if="!isExpired" class="otp-field">
-            <label class="field-label" for="auth-code">Код из сообщения</label>
-            <input
-              id="auth-code"
-              ref="codeInput"
-              class="auth-input otp-input"
-              type="text"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="6"
-              placeholder="• • • •"
-              :value="code"
-              :aria-invalid="isInvalidCode"
-              :aria-describedby="isInvalidCode ? 'code-error' : undefined"
-              @input="emitCodeChange"
-            />
-          </div>
-          <p
-            v-if="showCodeError"
-            id="code-error"
-            class="inline-error code-error"
-            role="alert"
-          >
-            <img :src="errorIcon" alt="" /><span>{{ codeErrorMessage }}</span>
-          </p>
-          <button
-            class="auth-button primary"
-            type="submit"
-            :disabled="codeActionDisabled"
-          >
-            {{ codeActionLabel }}
-          </button>
-          <button
-            class="auth-button ghost change-number"
-            type="button"
-            @click="emit('changeNumberRequested')"
-          >
-            <img :src="arrowIcon" alt="" />Изменить номер
-          </button>
-        </template>
-      </form>
-    </template>
+        </p>
+        <button class="auth-button primary" type="submit" :disabled="!canSend">
+          Отправить код
+        </button>
+        <p id="phone-help" class="phone-help">
+          Используйте номер, зарегистрированный<br />администратором
+        </p>
+      </template>
+      <template v-else>
+        <p class="sent-copy">Номер: {{ phone }}</p>
+        <div v-if="!isExpired" class="otp-field">
+          <label class="field-label" for="auth-code">Код из сообщения</label>
+          <input
+            id="auth-code"
+            ref="codeInput"
+            class="auth-input otp-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            placeholder="• • • • • •"
+            :value="code"
+            :aria-invalid="isInvalidCode"
+            :aria-describedby="isInvalidCode ? 'code-error' : undefined"
+            @input="emitCodeChange"
+          />
+        </div>
+        <p
+          v-if="showCodeError"
+          id="code-error"
+          class="inline-error code-error"
+          role="alert"
+        >
+          <img :src="errorIcon" alt="" /><span>{{ codeErrorMessage }}</span>
+        </p>
+        <button
+          class="auth-button primary"
+          type="submit"
+          :disabled="codeActionDisabled"
+        >
+          {{ codeActionLabel }}
+        </button>
+        <button
+          class="auth-button ghost change-number"
+          type="button"
+          @click="emit('changeNumberRequested')"
+        >
+          <img :src="arrowIcon" alt="" />Изменить номер
+        </button>
+      </template>
+    </form>
   </section>
 </template>
 
@@ -115,7 +91,6 @@
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
 import { maskPhoneInput } from "../phone";
 import arrowIcon from "./assets/arrow-left.svg";
-import deniedIcon from "./assets/denied.svg";
 import errorIcon from "./assets/error.svg";
 import phoneIcon from "./assets/phone.svg";
 import type { AuthCardEmits, AuthCardProps } from "./AuthCard.types";
@@ -125,7 +100,6 @@ const emit = defineEmits<AuthCardEmits>();
 const codeInput = useTemplateRef<globalThis.HTMLInputElement>("codeInput");
 
 const isPhone = computed(() => props.step === "phone");
-const isDenied = computed(() => props.step === "denied");
 const isExpired = computed(() => props.step === "expired");
 const isInvalidCode = computed(() => props.step === "invalid-code");
 
@@ -417,37 +391,6 @@ onMounted(async () => {
 }
 .otp-field + .code-error {
   padding-top: 8px;
-}
-.denied-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin: 0 auto;
-  background: #ffebee;
-  border-radius: 50%;
-}
-.denied-title {
-  margin: 16px 0 0;
-  color: var(--color-foreground);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 25.5px;
-  letter-spacing: -0.4316px;
-  text-align: center;
-}
-.denied-copy {
-  min-height: 60px;
-  margin: 8px 0 0;
-  color: var(--color-foreground-muted);
-  font-size: 13px;
-  line-height: 21.125px;
-  letter-spacing: -0.0762px;
-  text-align: center;
-}
-.denied-action {
-  margin-top: 16px;
 }
 @media (max-width: 359px) {
   /* Для этой ширины нет макета; подсказка переносится без принудительного разрыва. */

@@ -1,4 +1,5 @@
-import type { AppSection, AppNavigationItem } from "./AppNavigation.types";
+import type { AppSection } from "../shared/navigation.types";
+import type { AppNavigationItem } from "./AppNavigation.types";
 
 export interface AppLayoutProps {
   readonly administrator: boolean;

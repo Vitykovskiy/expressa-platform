@@ -1,67 +1,88 @@
 <template>
   <main ref="desktopScroll" class="orders-page">
-    <header class="orders-page__header">
-      <h1 ref="heading" class="orders-page__heading" tabindex="-1">Заказы</h1>
-      <button
-        class="orders-page__refresh"
-        type="button"
-        aria-label="Обновить заказы"
-        :disabled="loading"
-        @click="emit('refresh')"
-      >
-        <img :src="ORDER_REFRESH_ICON" alt="" />
-      </button>
-    </header>
+    <OperationsPageHeader
+      ref="header"
+      class="orders-page__header"
+      title="Заказы"
+    >
+      <template #actions>
+        <button
+          v-if="!props.readFailure && !props.invalidAddress"
+          class="orders-page__refresh"
+          type="button"
+          aria-label="Обновить заказы"
+          title="Обновить заказы"
+          :disabled="loading || props.pendingOrderId !== null"
+          @click="emit('refresh')"
+        >
+          <img :src="REFRESH_ICON" alt="" />
+        </button>
+      </template>
+    </OperationsPageHeader>
     <div ref="mobileScroll" class="orders-page__scroll">
       <OperationsTabs
         class="orders-page__filters"
         :options="ORDER_FILTER_OPTIONS"
         :model-value="props.filter"
+        :disabled="props.pendingOrderId !== null || props.dialogSuspended"
         label="Стадии заказов"
         @update:model-value="selectFilter"
       />
       <div class="orders-page__content" :aria-busy="loading">
-        <slot name="feedback" />
-        <p v-if="showInitialLoading" class="orders-page__message" role="status">
-          Загружаем заказы…
-        </p>
-        <p
-          v-if="props.phase === 'error'"
-          class="orders-page__message orders-page__message--error"
-          role="alert"
-        >
-          {{ props.errorMessage }}
-        </p>
-        <OrderCard
-          v-if="props.selectedOrder"
-          class="orders-page__selected"
-          :order="props.selectedOrder"
-          :disabled="props.commandsDisabled"
-          :pending="props.selectedOrder.id === props.pendingOrderId"
-          expanded
-          @confirm="emit('confirm', $event)"
-          @reject="emit('reject', $event)"
-          @ready="emit('ready', $event)"
-          @issue="emit('issue', $event)"
-          @toggle-details="emit('toggleDetails', $event)"
+        <OperationsScreenState
+          v-if="props.invalidAddress"
+          title="Некорректная ссылка"
+          description="Вернитесь к заказам и откройте нужную карточку."
+          action-label="К заказам"
+          announce
+          @action="emit('returnToQueue')"
         />
-        <OperationsEmptyState
-          v-if="showEmptyQueue"
-          title="Заказов нет"
-          description="Активные заказы появятся здесь"
+        <OperationsSkeleton
+          v-else-if="showQueueSkeleton"
+          label="Загрузка заказов"
+          variant="cards"
+          :count="2"
         />
-        <OrdersQueue
-          v-else-if="props.orders.length > 0"
-          :orders="props.orders"
-          :disabled="queueCommandsDisabled"
-          :pending-order-id="props.pendingOrderId"
-          :expanded-order-id="props.expandedOrderId"
-          @confirm="emit('confirm', $event)"
-          @reject="emit('reject', $event)"
-          @ready="emit('ready', $event)"
-          @issue="emit('issue', $event)"
-          @toggle-details="emit('toggleDetails', $event)"
+        <OperationsScreenState
+          v-else-if="props.readFailure"
+          :read-failure="props.readFailure"
+          description="Не удалось загрузить заказы. Попробуйте ещё раз."
+          :action-disabled="loading || props.pendingOrderId !== null"
+          announce
+          @action="emit('refresh')"
         />
+        <template v-else>
+          <slot name="details" />
+          <OrderCard
+            v-if="props.selectedOrder"
+            :order="props.selectedOrder"
+            :disabled="props.commandsDisabled"
+            :pending="props.selectedOrder.id === props.pendingOrderId"
+            expanded
+            @confirm="emit('confirm', $event)"
+            @reject="emit('reject', $event)"
+            @ready="emit('ready', $event)"
+            @issue="emit('issue', $event)"
+            @toggle-details="emit('toggleDetails', $event)"
+          />
+          <OperationsScreenState
+            v-if="showEmptyQueue"
+            title="Заказов нет"
+            description="Активные заказы появятся здесь"
+          />
+          <OrdersQueue
+            v-else-if="props.orders.length > 0"
+            :orders="props.orders"
+            :disabled="props.commandsDisabled"
+            :pending-order-id="props.pendingOrderId"
+            :expanded-order-id="props.selectedOrderId"
+            @confirm="emit('confirm', $event)"
+            @reject="emit('reject', $event)"
+            @ready="emit('ready', $event)"
+            @issue="emit('issue', $event)"
+            @toggle-details="emit('toggleDetails', $event)"
+          />
+        </template>
       </div>
     </div>
   </main>
@@ -70,12 +91,15 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
 import OperationsTabs from "../../shared/ui/operations/OperationsTabs.vue";
-import OperationsEmptyState from "../../shared/ui/operations/OperationsEmptyState.vue";
+import { REFRESH_ICON } from "../../shared/ui/operations/OperationsScreenState.constants";
+import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
+import type { OperationsPageHeaderHandle } from "../../shared/ui/operations/OperationsPageHeader.types";
+import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
+import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
 import OrdersQueue from "./components/OrdersQueue.vue";
 import OrderCard from "./components/OrderCard.vue";
 import {
   ORDER_FILTER_OPTIONS,
-  ORDER_REFRESH_ICON,
   ORDER_MOBILE_QUERY,
 } from "./OrdersPage.constants";
 import type {
@@ -91,23 +115,19 @@ defineSlots<OrdersPageSlots>();
 
 const desktopScroll = useTemplateRef<globalThis.HTMLElement>("desktopScroll");
 const mobileScroll = useTemplateRef<globalThis.HTMLElement>("mobileScroll");
-const heading = useTemplateRef<globalThis.HTMLHeadingElement>("heading");
+const header = useTemplateRef<OperationsPageHeaderHandle>("header");
 
 const loading = computed(() => props.phase === "loading");
-
-const showInitialLoading = computed(
-  () => loading.value && props.orders.length === 0,
+const showQueueSkeleton = computed(
+  () =>
+    loading.value && props.readFailure !== "offline" && props.foregroundLoading,
 );
 
 const showEmptyQueue = computed(
   () =>
-    props.phase === "ready" &&
+    (props.phase === "ready" || loading.value) &&
     props.orders.length === 0 &&
-    props.selectedOrder === null,
-);
-
-const queueCommandsDisabled = computed(
-  () => props.commandsDisabled || props.phase !== "ready",
+    props.selectedOrderId === null,
 );
 
 function activeScrollElement() {
@@ -131,7 +151,27 @@ function restoreScroll(position: number) {
 }
 
 function focusHeading() {
-  heading.value?.focus({ preventScroll: true });
+  header.value?.focusHeading();
+}
+
+function revealOrder(orderId: string) {
+  const card = mobileScroll.value?.querySelector<globalThis.HTMLElement>(
+    `#${globalThis.CSS.escape(orderId)}`,
+  );
+
+  if (!card) {
+    return false;
+  }
+
+  card.focus({ preventScroll: true });
+
+  if (!card.matches(":focus")) {
+    return false;
+  }
+
+  card.scrollIntoView({ block: "start", inline: "nearest" });
+
+  return true;
 }
 
 function selectFilter(value: string) {
@@ -144,7 +184,7 @@ function selectFilter(value: string) {
   }
 }
 
-defineExpose({ captureScroll, restoreScroll, focusHeading });
+defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
 </script>
 
 <style scoped>
@@ -161,22 +201,18 @@ defineExpose({ captureScroll, restoreScroll, focusHeading });
   color: var(--color-foreground);
   font-family: Inter, sans-serif;
 }
-.orders-page__header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 16px;
-}
-.orders-page__heading {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 32px;
-  outline: none;
+@media (min-width: 768px) {
+  .orders-page__header {
+    padding-bottom: 16px;
+  }
 }
 .orders-page__refresh {
-  display: none;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-inline-end: -5px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -186,25 +222,17 @@ defineExpose({ captureScroll, restoreScroll, focusHeading });
   opacity: var(--opacity-disabled);
   cursor: default;
 }
+.orders-page__refresh:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
 .orders-page__scroll {
   min-width: 0;
 }
 .orders-page__content {
+  display: grid;
+  gap: 16px;
   padding-top: 16px;
-}
-.orders-page__selected {
-  margin-bottom: 16px;
-}
-.orders-page__message {
-  margin: 0;
-  padding: 48px 24px;
-  color: var(--color-foreground-muted);
-  font-size: 14px;
-  line-height: 20px;
-  text-align: center;
-}
-.orders-page__message--error {
-  color: var(--color-danger);
 }
 @media (max-width: 767px) {
   /* На узком экране прокручивается внутренний блок под шапкой и навигацией. */
@@ -214,18 +242,10 @@ defineExpose({ captureScroll, restoreScroll, focusHeading });
     overflow: hidden;
     background: var(--color-background);
   }
-  .orders-page__header {
-    flex-basis: 52px;
-    padding: 0 16px;
-    background: var(--color-surface);
-  }
-  .orders-page__heading {
-    font-size: 18px;
-    font-weight: 600;
-    line-height: 28px;
-  }
   .orders-page__refresh {
-    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -3px;
   }
   .orders-page__scroll {
     flex: 1;

@@ -217,6 +217,7 @@ function toDetailsDto(order: OrderDetails): BackofficeOrderDetailsDto {
     events: order.events.map((event) => ({
       actorId: event.actorId,
       actorLabel: event.actorLabel,
+      actorName: event.actorName ?? null,
       occurredAt: event.occurredAt.toISOString(),
       from: event.from,
       to: event.to,

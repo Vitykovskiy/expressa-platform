@@ -6,6 +6,7 @@
       class="operations-tabs__item"
       type="button"
       :aria-pressed="option.id === props.modelValue"
+      :disabled="props.disabled"
       @click="emit('update:modelValue', option.id)"
     >
       {{ option.label }}
@@ -53,5 +54,9 @@ const emit = defineEmits<OperationsTabsEmits>();
 .operations-tabs__item[aria-pressed="true"] {
   background: var(--color-primary);
   color: var(--color-on-primary);
+}
+.operations-tabs__item:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
 }
 </style>

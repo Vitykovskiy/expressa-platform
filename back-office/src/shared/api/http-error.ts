@@ -1,4 +1,9 @@
 import type { ApiHttpErrorDto } from "./http-error.types";
+import type { ApiResult } from "./request.types";
+
+export function isStaffAccessDenied(result: ApiResult): boolean {
+  return "status" in result && (result.status === 401 || result.status === 403);
+}
 
 export function parseApiHttpError(value: unknown): ApiHttpErrorDto | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {

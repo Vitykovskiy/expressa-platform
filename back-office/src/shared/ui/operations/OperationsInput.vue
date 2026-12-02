@@ -67,7 +67,8 @@ const nativeFieldAttributes = computed(() => ({
   required: props.required,
   autocomplete: props.autocomplete,
   autofocus: props.autofocus,
-  "aria-describedby": props["aria-describedby"],
+  "aria-invalid": props.invalid || undefined,
+  "aria-describedby": props.describedBy,
 }));
 
 const fieldClasses = computed(() => ({

@@ -57,24 +57,37 @@ export const ORDER_ACTION_ALLOWED_STAGES: Readonly<
   issue: ["READY"],
 };
 export const ORDER_MESSAGES = {
-  rejectionFailed: "Не удалось отклонить заказ. Попробуйте ещё раз.",
-  rejectionNoResponse: "Не удалось получить ответ.",
-  readFailed:
-    "Не удалось обновить заказы. Показаны последние полученные данные.",
+  readFailed: "Не удалось прочитать заказы.",
   detailFailed: "Не удалось загрузить заказ. Можно повторить чтение.",
   notFound: "Заказ не найден.",
   invalidAddress:
     "Неверный адрес заказа. Исправьте параметры number, stage или order.",
-  commandRejected:
-    "Изменение не выполнено. Проверьте заказ и повторите действие.",
-  conflict: "Заказ уже изменился. Загружаем его текущее состояние.",
-  unknown:
-    "Результат команды неизвестен. Команда не будет отправлена повторно. Проверьте текущее состояние заказа.",
-  checkingFailed:
-    "Не удалось проверить заказ. Команда остаётся заблокированной; повторите только чтение.",
-  reconciled:
-    "Показано текущее состояние заказа. Результат отправленной команды не подтверждён.",
-  confirmed: "Заказ обновлён.",
   missingName: "Без имени",
   missingPickup: "Время не задано",
 } as const;
+
+export const ORDER_WRITE_ERRORS = {
+  conflict: "Заказ уже изменился. Обновите список заказов.",
+  "not-found": "Заказ не найден. Обновите список заказов.",
+} as const;
+
+export const ORDER_ACTION_MESSAGES = {
+  accept: {
+    success: "Заказ подтверждён.",
+    error: "Не удалось подтвердить заказ. Попробуйте ещё раз.",
+  },
+  ready: {
+    success: "Заказ готов к выдаче.",
+    error: "Не удалось отметить готовность. Попробуйте ещё раз.",
+  },
+  issue: {
+    success: "Заказ выдан.",
+    error: "Не удалось выдать заказ. Попробуйте ещё раз.",
+  },
+  reject: {
+    success: "Заказ отклонён",
+    error: "Не удалось отклонить заказ. Попробуйте ещё раз.",
+  },
+} as const satisfies Readonly<
+  Record<OrderAction, { readonly success: string; readonly error: string }>
+>;

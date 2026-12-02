@@ -13,10 +13,10 @@ import type {
 import {
   SOURCE_ORDER_STAGES,
   ORDER_TIME_FORMAT,
-  ORDER_DATE_FORMAT,
+  STAFF_PHONE_LABEL,
 } from "./orders.presenter.constants";
 
-/** Получает проверенную модель заказа; состав и история берутся из его снимков. */
+/** Получает проверенную модель заказа и его сохранённый состав. */
 export function toOrderCard(order: OrderRecord): OrderCardModel {
   const pickup = order.pickupSlot;
   const rejection = order.rejection;
@@ -41,11 +41,9 @@ export function toOrderCard(order: OrderRecord): OrderCardModel {
 
 function toOrderDetails(order: OrderRecord): OrderCardDetails {
   const pickup = order.pickupSlot;
-  const rejection = order.rejection;
 
   return {
     phone: order.customerPhone,
-    createdAt: ORDER_DATE_FORMAT.format(new Date(order.createdAt)),
     pickup:
       pickup === null
         ? ORDER_MESSAGES.missingPickup
@@ -54,13 +52,8 @@ function toOrderDetails(order: OrderRecord): OrderCardDetails {
     lines: order.items.map((item, index) =>
       toCardLine(item, `${order.id}:${index}`),
     ),
-    events: order.events.map((event, index) =>
-      toCardEvent(event, `${order.id}:${index}`),
-    ),
-    rejection:
-      rejection === null
-        ? null
-        : `Отклонён: ${rejection.reason} · ${ORDER_DATE_FORMAT.format(new Date(rejection.at))} · ${rejection.actorId}`,
+    statuses: toCardStatuses(order),
+    rejectionReason: order.rejection?.reason ?? null,
   };
 }
 
@@ -77,15 +70,36 @@ function toCardLine(item: OrderSnapshotItem, key: string): OrderCardLine {
   };
 }
 
-function toCardEvent(event: OrderHistoryEvent, key: string): OrderCardEvent {
-  const occurredAt = ORDER_DATE_FORMAT.format(new Date(event.occurredAt));
-  const fromStage = ORDER_STAGE_LABELS[event.from];
-  const toStage = ORDER_STAGE_LABELS[event.to];
+function toCardStatuses(order: OrderRecord): OrderCardEvent[] {
+  const statuses = [
+    { key: "created", label: statusAt("Создан", order.createdAt) },
+    ...order.events.map(toCardEvent),
+  ];
+
+  if (order.rejection !== null) {
+    statuses.push({
+      key: "rejected",
+      label: statusAt("Отклонён", order.rejection.at),
+    });
+  }
+
+  return statuses;
+}
+
+function toCardEvent(event: OrderHistoryEvent, index: number): OrderCardEvent {
+  const stage = statusAt(ORDER_STAGE_LABELS[event.to], event.occurredAt);
+  const actor = event.actorName?.trim();
+  const hasName =
+    actor && actor !== event.actorId && !STAFF_PHONE_LABEL.test(actor);
 
   return {
-    key,
-    label: `${occurredAt} · ${fromStage} → ${toStage} · ${event.actorLabel}`,
+    key: `event:${index}`,
+    label: hasName ? `${stage}, ${actor}` : stage,
   };
+}
+
+function statusAt(label: string, timestamp: string): string {
+  return `${label} в ${ORDER_TIME_FORMAT.format(new Date(timestamp))}`;
 }
 
 function formatItemLabel(item: OrderSnapshotItem): string {

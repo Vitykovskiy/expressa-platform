@@ -190,6 +190,7 @@ function toAvailabilityDto(
       acceptsNewOrders: catalog.intake.acceptsNewOrders,
       updatedBy: catalog.intake.updatedBy,
       updatedByLabel: catalog.intake.updatedByLabel,
+      updatedByName: catalog.intake.updatedByName,
       updatedAt: catalog.intake.updatedAt,
     },
   };

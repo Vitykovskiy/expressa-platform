@@ -5,22 +5,24 @@
     tabindex="-1"
     aria-label="Пользователи"
   >
-    <header class="users-content__header">
-      <h1 class="users-content__title">Пользователи</h1>
-      <button
-        v-if="employeesSelected"
-        class="users-content__add"
-        type="button"
-        @click="requestCreate"
-      >
-        <img :src="USER_ASSETS.plus" alt="" />Добавить
-      </button>
-    </header>
+    <OperationsPageHeader class="users-content__header" title="Пользователи">
+      <template #actions>
+        <button
+          v-if="employeesSelected && !props.readFailure"
+          class="users-content__add"
+          type="button"
+          @click="requestCreate"
+        >
+          <img :src="USER_ASSETS.plus" alt="" />Добавить
+        </button>
+      </template>
+    </OperationsPageHeader>
     <OperationsTabs
       class="users-content__identity-tabs"
       label="Сотрудники и клиенты"
       :options="USERS_TABS"
       :model-value="props.tab"
+      :disabled="props.dialogSuspended"
       @update:model-value="selectTab"
     />
     <div class="users-content__search">
@@ -30,6 +32,7 @@
         hide-label
         placeholder="Фильтр по имени или телефону"
         :model-value="props.query"
+        :disabled="props.dialogSuspended"
         @update:model-value="emit('update:query', $event)"
       />
     </div>
@@ -39,22 +42,26 @@
       label="Роль и рабочий доступ сотрудника"
       :options="USERS_FILTERS"
       :model-value="props.filter"
+      :disabled="props.dialogSuspended"
       @update:model-value="selectFilter"
     />
     <div class="users-content__results" :aria-busy="props.loading">
-      <p v-if="props.loading" class="users-content__status" role="status">
-        {{ loadingMessage }}
-      </p>
-      <div v-if="props.error" class="users-content__failure" role="alert">
-        <p>{{ props.error }}</p>
-        <OperationsButton
-          label="Повторить"
-          kind="secondary"
-          @click="emit('retry')"
-        />
-      </div>
+      <OperationsSkeleton
+        v-if="props.loading && props.readFailure !== 'offline'"
+        :label="loadingMessage"
+        variant="rows"
+        :count="4"
+      />
+      <OperationsScreenState
+        v-else-if="props.readFailure"
+        :read-failure="props.readFailure"
+        :description="readFailureDescription"
+        :action-disabled="props.loading"
+        announce
+        @action="emit('retry')"
+      />
       <ul
-        v-if="hasEmployees"
+        v-else-if="hasEmployees"
         class="users-content__list"
         aria-label="Сотрудники"
       >
@@ -77,16 +84,16 @@
           :customer="customer"
         />
       </ul>
-      <div v-else-if="canShowEmpty" class="users-content__empty" role="status">
-        <img :src="USER_ASSETS.empty" alt="" />
-        <h2 class="users-content__empty-title">{{ emptyMessage.title }}</h2>
-        <p class="users-content__empty-description">
-          {{ emptyMessage.description }}
-        </p>
-      </div>
+      <OperationsScreenState
+        v-else
+        :icon="USER_ASSETS.empty"
+        :title="emptyMessage.title"
+        :description="emptyMessage.description"
+        announce
+      />
     </div>
     <button
-      v-if="employeesSelected"
+      v-if="employeesSelected && !props.readFailure"
       class="users-content__floating"
       type="button"
       aria-label="Добавить пользователя"
@@ -101,7 +108,9 @@
 import { computed, useTemplateRef } from "vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsTabs from "../../../shared/ui/operations/OperationsTabs.vue";
-import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
+import OperationsScreenState from "../../../shared/ui/operations/OperationsScreenState.vue";
+import OperationsSkeleton from "../../../shared/ui/operations/OperationsSkeleton.vue";
+import OperationsPageHeader from "../../../shared/ui/operations/OperationsPageHeader.vue";
 import { USER_ASSETS, USERS_FILTERS, USERS_TABS } from "./Users.constants";
 import UserRow from "./UserRow.vue";
 import CustomerRow from "./CustomerRow.vue";
@@ -123,20 +132,14 @@ const hasEmployees = computed(
 const hasCustomers = computed(
   () => !employeesSelected.value && props.customers.length > 0,
 );
-const hasUsers = computed(() => hasEmployees.value || hasCustomers.value);
-
-// Полученный список остаётся видимым при обновлении и ошибке чтения.
-const canShowEmpty = computed(() => !props.loading && props.error === null);
-
-const loadingMessage = computed(() => {
-  if (hasUsers.value) {
-    return "Обновляем список. Ниже — ранее полученные данные.";
-  }
-
-  return employeesSelected.value
-    ? "Загрузка сотрудников…"
-    : "Загрузка клиентов…";
-});
+const loadingMessage = computed(() =>
+  employeesSelected.value ? "Загрузка сотрудников" : "Загрузка клиентов",
+);
+const readFailureDescription = computed(() =>
+  employeesSelected.value
+    ? "Не удалось загрузить сотрудников. Попробуйте ещё раз."
+    : "Не удалось загрузить клиентов. Попробуйте ещё раз.",
+);
 
 const emptyMessage = computed(() => {
   if (props.query.trim().length > 0) {
@@ -195,18 +198,10 @@ function selectFilter(value: string) {
   color: var(--color-foreground);
   font-family: Inter, sans-serif;
 }
-.users-content__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 16px;
-}
-.users-content__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 32px;
+@media (min-width: 768px) {
+  .users-content__header {
+    padding-bottom: 16px;
+  }
 }
 .users-content__add {
   display: flex;
@@ -237,41 +232,13 @@ function selectFilter(value: string) {
   border-radius: 12px;
   background: var(--color-surface);
 }
-.users-content__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 48px 24px;
-  text-align: center;
-}
-.users-content__empty-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 28px;
-}
-.users-content__empty-description {
-  margin: 0;
-  color: var(--color-foreground-muted);
-  font-size: 14px;
-  line-height: 20px;
-}
-.users-content__status,
-.users-content__failure {
-  padding: 24px;
-  font-size: 14px;
-  line-height: 20px;
-}
-.users-content__failure {
-  color: var(--color-danger);
-}
 .users-content__floating {
   display: none;
 }
 @media (max-width: 767px) {
   .users-content {
     min-height: 100%;
+    max-width: none;
     padding: 0 0 96px;
     background: var(--color-background);
   }
@@ -279,15 +246,6 @@ function selectFilter(value: string) {
     position: sticky;
     z-index: 1;
     top: 0;
-    height: 52px;
-    align-items: center;
-    padding: 0 16px;
-    background: var(--color-surface);
-  }
-  .users-content__title {
-    font-size: 18px;
-    font-weight: 600;
-    line-height: 28px;
   }
   .users-content__add {
     display: none;

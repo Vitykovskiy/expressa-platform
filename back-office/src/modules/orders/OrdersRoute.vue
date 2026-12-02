@@ -4,91 +4,57 @@
     :orders="cards"
     :filter="filter"
     :phase="pagePhase"
-    :error-message="orders.readError"
+    :foreground-loading="orders.phase === 'idle' || !orders.backgroundLoading"
+    :read-failure="readFailure"
+    :invalid-address="orders.intent.kind === 'invalid'"
+    :dialog-suspended="dialogSuspended"
     :commands-disabled="orders.commandsDisabled"
-    :pending-order-id="pendingOrderId"
-    :expanded-order-id="orders.selectedOrderId"
+    :pending-order-id="orders.pendingOrderId"
+    :selected-order-id="orders.selectedOrderId"
     :selected-order="selectedCardOutsideQueue"
     @select-filter="selectFilter"
-    @refresh="orders.refresh"
+    @refresh="orders.refreshManually"
+    @return-to-queue="returnToQueue"
     @confirm="confirm"
     @ready="ready"
     @reject="openReject"
     @issue="openIssue"
     @toggle-details="toggleDetails"
   >
-    <template #feedback>
-      <div v-if="orders.phase === 'error'" class="orders-feedback">
-        <OperationsButton
-          label="Повторить чтение"
-          kind="secondary"
-          @click="orders.refresh"
-        />
-      </div>
-      <div v-if="orders.detailLoading" class="orders-feedback" role="status">
-        Загружаем выбранный заказ…
-      </div>
-      <div v-if="orders.detailMessage" class="orders-feedback">
-        <p class="orders-feedback__copy" role="alert">
-          {{ orders.detailMessage }}
-        </p>
-        <OperationsButton
-          label="Повторить чтение заказа"
-          kind="secondary"
-          @click="orders.loadSelectedOrder"
-        />
-      </div>
-      <section
-        v-if="commandRecovery"
-        class="orders-feedback"
-        aria-label="Проверка результата команды"
-      >
-        <p class="orders-feedback__copy">
-          Заказ #{{ commandRecovery.order.number }}
-        </p>
-        <p class="orders-feedback__copy" role="status">{{ orders.message }}</p>
-        <p v-if="checkedOrderState" class="orders-feedback__copy">
-          Текущее состояние: {{ checkedOrderState }}
-        </p>
-        <OperationsButton
-          v-if="commandRecovery.phase !== 'reconciled'"
-          label="Проверить состояние заказа"
-          kind="secondary"
-          :disabled="recoveryCheckDisabled"
-          @click="orders.checkCommand"
-        />
-        <OperationsButton
-          v-else
-          label="Завершить сверку"
-          kind="secondary"
-          @click="orders.finishReconciliation"
-        />
-      </section>
-      <p
-        v-else-if="showCommandNotice"
-        class="orders-feedback__copy orders-feedback__notice"
-        role="status"
-      >
-        {{ orders.message }}
-      </p>
+    <template #details>
+      <OperationsSkeleton
+        v-if="orders.detailLoading && orders.selectedOrder === null"
+        label="Загрузка заказа"
+        variant="cards"
+        :count="1"
+      />
+      <OperationsScreenState
+        v-else-if="orders.detailMessage === ORDER_MESSAGES.notFound"
+        title="Заказ не найден"
+        description="Проверьте ссылку или вернитесь к заказам."
+        action-label="К заказам"
+        announce
+        @action="returnToQueue"
+      />
+      <OperationsScreenState
+        v-else-if="orders.detailMessage"
+        read-failure="unavailable"
+        description="Не удалось загрузить заказ. Попробуйте ещё раз."
+        announce
+        @action="orders.loadSelectedOrder()"
+      />
     </template>
   </OrdersPage>
   <OrderActionDialog
     :mode="dialogMode"
     :reason="orders.dialog?.reason ?? ''"
-    :pending="orders.command?.phase === 'sending'"
+    :pending="orders.pendingOrderId !== null"
     :commands-disabled="orders.commandsDisabled"
-    :error-message="issueDialogError"
+    :action-unavailable="orders.dialogUnavailable"
     @update:reason="orders.updateReason"
-    @close="orders.closeDialog"
-    @reject="reject"
-    @issue="orders.submitDialog"
+    @close="closeDialog"
+    @submit="orders.submitDialog"
   />
-  <Teleport to="body">
-    <div v-if="orders.rejectionError" class="orders-rejection-toast">
-      <SourceToast type="error" :message="orders.rejectionError" />
-    </div>
-  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -97,18 +63,21 @@ import {
   nextTick,
   onMounted,
   onScopeDispose,
+  onWatcherCleanup,
+  shallowRef,
   useTemplateRef,
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useOrdersStore } from "./orders.store";
-import { ORDER_STAGE_LABELS } from "./orders.constants";
+import { ORDER_MESSAGES } from "./orders.constants";
 import type { OrderNavigationRequest } from "./orders.types";
 import { readOrdersIntent, ordersLocation } from "./orders-navigation";
 import { toOrderCard } from "./components/orders.presenter";
 import OrderActionDialog from "./components/OrderActionDialog.vue";
-import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
-import SourceToast from "../../shared/ui/SourceToast/SourceToast.vue";
+import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
+import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
+import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import OrdersPage from "./OrdersPage.vue";
 import {
   ORDER_FILTER_TO_VIEW,
@@ -126,18 +95,22 @@ const orders = useOrdersStore();
 const route = useRoute();
 const router = useRouter();
 const page = useTemplateRef<OrdersPageHandle>("page");
+const pendingLinkedOrder = shallowRef<string | null>(null);
+const needsRestore = shallowRef(true);
 let routeActive = true;
-let needsRestore = true;
 
 const cards = computed(() => orders.orders.map(toOrderCard));
 const filter = computed(() => ORDER_VIEW_TO_FILTER[orders.view]);
+const readFailure = useOperationsReadState(
+  () => orders.readError !== null || orders.dialogNeedsRefresh,
+  () => orders.readRevision,
+);
+const dialogSuspended = computed(
+  () => orders.dialogNeedsRefresh && orders.pendingOrderId === null,
+);
 
 const pagePhase = computed(() =>
   orders.phase === "idle" ? "loading" : orders.phase,
-);
-
-const pendingOrderId = computed(() =>
-  orders.command?.phase === "sending" ? orders.command.order.id : null,
 );
 
 const selectedCardOutsideQueue = computed(() => {
@@ -154,78 +127,43 @@ const selectedCardOutsideQueue = computed(() => {
   return toOrderCard(selected);
 });
 
-const commandRecovery = computed(() => {
-  const command = orders.command;
-
-  if (command === null) {
-    return null;
-  }
-
-  // Ошибка отклонения остаётся у формы и SourceToast, без отдельной сверки.
-  if (command.action === "reject" || command.phase === "sending") {
-    return null;
-  }
-
-  return command;
-});
-
-const recoveryCheckDisabled = computed(
-  () =>
-    commandRecovery.value?.phase === "checking" ||
-    orders.intent.kind === "invalid",
+const dialogMode = computed(() =>
+  orders.intent.kind === "valid" && !dialogSuspended.value
+    ? (orders.dialog?.mode ?? null)
+    : null,
 );
 
-const dialogMode = computed(() => {
-  if (commandRecovery.value !== null) {
-    return null;
+function closeDialog() {
+  if (!dialogSuspended.value) {
+    orders.closeDialog();
   }
-
-  if (orders.dialog === null || orders.intent.kind !== "valid") {
-    return null;
-  }
-
-  return orders.dialog.mode;
-});
-
-const issueDialogError = computed(() =>
-  orders.dialog?.mode === "issue" ? orders.dialog.error : null,
-);
-
-const showCommandNotice = computed(
-  () =>
-    Boolean(orders.message) &&
-    orders.phase !== "error" &&
-    orders.dialog === null,
-);
-
-const checkedOrderState = computed(() => {
-  const checked = orders.checkedOrder;
-
-  if (checked === null) {
-    return null;
-  }
-
-  if (checked.rejection !== null) {
-    return `Отклонён · ${checked.rejection.reason}`;
-  }
-
-  return ORDER_STAGE_LABELS[checked.stage];
-});
+}
 
 async function syncRoute() {
-  if (!routeActive) {
-    return;
+  let superseded = false;
+
+  onWatcherCleanup(() => {
+    superseded = true;
+  });
+
+  const nextIntent = readOrdersIntent(props.query);
+  const addressedOrder =
+    nextIntent.kind === "valid" ? nextIntent.orderId : null;
+
+  // Раскрытие из самой очереди уже меняет выбор до обновления адреса.
+  if (addressedOrder !== orders.selectedOrderId) {
+    pendingLinkedOrder.value = addressedOrder;
   }
 
-  await orders.activate(props.context, readOrdersIntent(props.query));
+  await orders.activate(props.context, nextIntent);
   await nextTick();
 
-  if (!routeActive || !needsRestore || page.value === null) {
+  if (superseded || !needsRestore.value || page.value === null) {
     return;
   }
 
   page.value.restoreScroll(orders.scrollPosition);
-  needsRestore = false;
+  needsRestore.value = false;
 }
 
 function navigate(request: OrderNavigationRequest | null) {
@@ -235,6 +173,10 @@ function navigate(request: OrderNavigationRequest | null) {
       .push(ordersLocation(route.query, route.hash, request))
       .catch(() => undefined);
   }
+}
+
+function returnToQueue() {
+  navigate({ number: null, stage: null, orderId: null });
 }
 
 async function selectFilter(selected: OrderFilter) {
@@ -250,6 +192,8 @@ async function selectFilter(selected: OrderFilter) {
 async function toggleDetails(id: string) {
   const selectionContext = props.context;
   const nextOrderId = orders.selectedOrderId === id ? null : id;
+
+  pendingLinkedOrder.value = null;
   const request = await orders.selectOrder(nextOrderId);
 
   if (props.context === selectionContext) {
@@ -271,11 +215,6 @@ function openReject(id: string) {
 
 function openIssue(id: string) {
   orders.openDialog(id, "issue");
-}
-
-function reject(reason: string) {
-  orders.updateReason(reason);
-  void orders.submitDialog();
 }
 
 function rememberAndDeactivate() {
@@ -301,6 +240,36 @@ watch(
 );
 
 watch(
+  [
+    pendingLinkedOrder,
+    needsRestore,
+    () => orders.phase,
+    () => orders.selectedOrder,
+    () => orders.dialog !== null,
+  ],
+  ([id, restoring, phase, selected, dialogOpen]) => {
+    if (restoring || dialogOpen || id === null || phase !== "ready") {
+      return;
+    }
+
+    if (selected?.id === id && page.value?.revealOrder(id)) {
+      pendingLinkedOrder.value = null;
+    }
+  },
+  { flush: "post" },
+);
+
+watch(
+  dialogSuspended,
+  (suspended) => {
+    if (suspended) {
+      page.value?.focusHeading();
+    }
+  },
+  { flush: "post" },
+);
+
+watch(
   () => orders.sessionExpired,
   (expired) => {
     if (expired && routeActive) {
@@ -320,45 +289,3 @@ onMounted(async () => {
 
 onScopeDispose(rememberAndDeactivate);
 </script>
-
-<style scoped>
-/* Локальное размещение уведомления над страницей: токены не задают слой и отступы. */
-.orders-rejection-toast {
-  position: fixed;
-  z-index: 2500;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-}
-
-@media (max-width: 767px) {
-  .orders-rejection-toast {
-    top: 16px;
-  }
-}
-
-/* Локальная геометрия блока обратной связи: общих токенов отступов нет. */
-.orders-feedback {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-surface);
-  background: var(--color-surface);
-}
-/* Типографика обратной связи не имеет общей шкалы в токенах приложения. */
-.orders-feedback__copy {
-  margin: 0;
-  color: var(--color-foreground-muted);
-  font-size: 14px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-.orders-feedback__notice {
-  margin-bottom: 16px;
-}
-</style>
