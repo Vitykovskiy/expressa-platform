@@ -40,9 +40,9 @@ Source-операции полного back-office:
 
 `SessionGuard` проверяет защищённую сессию; отдельные guards определяют роли. [Session guard](../../src/auth/transport/session.guard.ts). Ошибки нормализует [filter](../../src/platform/observability/unified-exception.filter.ts) в [HTTP DTO](../../src/platform/observability/http-error.dto.ts). Межконтурное описание — [модель ошибок](../../../docs/50-interfaces/Error-model-and-idempotency.md).
 
-Association push дополнительно повторяет текущую сессию, роль и блокировку
-в одной транзакции с решением и записью. Точные proof/version и роль
-CustomerOrBarista сохраняются; порядок блокировок и пределы доставки описаны
+Push association проверяет текущую сессию, рабочий доступ и блокировку
+в одной транзакции с решением и записью. Политика `CustomerOrStaff`,
+проверка proof/version, порядок блокировок и пределы доставки описаны
 в [Notifications](../30-domains/Notifications.md#атомарная-авторизация-association).
 Эта реализация и описание OpenAPI не являются доказательством всех конкурентных
 порядков или нативной доставки в браузер.

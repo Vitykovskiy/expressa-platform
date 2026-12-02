@@ -67,6 +67,8 @@ Git не восстанавливаются. Поставка — только d
 
 **roles:** All existing staff authorization remains server-owned. Orders/availability: barista|administrator. Catalog/users/settings: administrator only. Customer API remains customer-only. Do not make Administrator a push-barista subscriber by broadening roles.
 
+**Уточнение от 2 декабря 2026 года.** Обе рабочие роли могут включать уведомления о новых заказах. Разрешение определяется действующей рабочей сессией и включённым доступом сотрудника. [Текущий контракт](../../50-interfaces/Push-notifications.md).
+
 **errors:** Use current {code,message,details,requestId}, existing 400 validation,401 auth,403 role refusal,404 target absence,409 domain conflict,500 unexpected error conventions. New domain codes below must be represented in OpenAPI and mapped explicitly. Never infer successful mutation from failed/invalid body or blind refetch equality.
 
 **response:** UUID identities; ISO8601 timestamps; monetary values integer rubles as existing contracts, never float rounding. Read failure is distinct from []; nullable values are genuine explicit state.

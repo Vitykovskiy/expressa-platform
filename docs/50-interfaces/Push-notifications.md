@@ -13,11 +13,11 @@ scope: system
 
 # Push-уведомления и привязки
 
-Текущие маршруты: `GET /api/v2/push/public-key`, `POST /api/v2/push/subscriptions/inspect`, `PUT /api/v2/push/subscriptions/association`, `DELETE /api/v2/push/subscriptions/association`. Точные HTTP-схемы — [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/notifications/transport/push-subscriptions.controller.ts). Все маршруты требуют сессии; inspect и association доступны Customer и Barista, без Administrator. Точная роль-политика принадлежит [RolesGuard](../../backend/src/auth/transport/roles.guard.ts), а не машиночитаемой схеме OpenAPI. Описание операции поясняет доступ, но не заменяет серверную проверку.
+Текущие маршруты: `GET /api/v2/push/public-key`, `POST /api/v2/push/subscriptions/inspect`, `PUT /api/v2/push/subscriptions/association`, `DELETE /api/v2/push/subscriptions/association`. Точные HTTP-схемы — [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/notifications/transport/push-subscriptions.controller.ts). Все маршруты требуют сессии; inspect и association доступны в customer-контексте, включая вход до регистрации, и в staff-контексте сотрудника с включённым доступом. Точная роль-политика принадлежит [RolesGuard](../../backend/src/auth/transport/roles.guard.ts), а не машиночитаемой схеме OpenAPI. Описание операции поясняет доступ, но не заменяет серверную проверку.
 
 [Серверная нота](../../backend/docs/30-domains/Notifications.md) описывает proof/version,
-отказ Barista в любом чужом переносе, сохранённое поведение Customer и выбор
-получателей нового заказа только среди Barista. Текущая B05 реализация повторно проверяет роль, block/revoke и сессию
+отказ в переносе чужой подписки сотруднику, перенос клиентской подписки и выбор
+получателей нового заказа среди подписавшихся бариста и администраторов. Сервер повторно проверяет рабочий доступ, блокировку и сессию
 под транзакционными блокировками; уже выбранная внешняя асинхронная отправка
 не отзывается.
 
@@ -28,12 +28,12 @@ scope: system
 ## Staff frontend
 
 Текущие [владельцы staff](../../back-office/docs/10-architecture/staff-read-slice.md#уведомления-и-logout)
-реализуют Barista-only явное подключение и отключение своей связи. Открытие
+поддерживают явное подключение и отключение уведомлений для обеих рабочих ролей. Открытие
 dialog готовит worker и действительный public key без запроса разрешения,
 создания подписки или association. Новый клик «Включить уведомления» первым
 асинхронным действием запрашивает permission; затем native subscribe получает
 настоящую подписку. Только проверенный ответ association подтверждает связь.
-Чужая связь Barista не переносится и не удаляется.
+Сотрудник управляет только собственной подпиской.
 
 Неизвестная команда сохраняет исходные proof/version/identity в памяти без
 повтора. Inspect показывает текущую связь отдельно; завершение сверки не
@@ -64,7 +64,7 @@ WindowClient.navigate. Если scoped окно есть, но ownership пот�
 scoped окон. Worker restart, потеря сообщения и standalone reuse остаются
 возможными; exactly-once и гарантированное отдельное окно не обещаны.
 
-Серверные membership/user/session/endpoint locks и текущая проверка роли,
+Серверные membership/user/session/endpoint locks и текущая проверка рабочего доступа,
 block/revoke, proof/version описаны в
 [Notifications](../../backend/docs/30-domains/Notifications.md). Это текущая
 реализация B05; source-анализ блокировок не заменяет наблюдение конкурентного

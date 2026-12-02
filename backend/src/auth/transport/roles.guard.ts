@@ -7,6 +7,10 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import {
+  hasCustomerOrStaffAccess,
+  hasStaffAccess,
+} from "../domain/staff-access";
 import type { RolePolicy } from "../domain/auth.types";
 import type {
   AuthenticatedRequest,
@@ -53,24 +57,16 @@ export class RolesGuard implements CanActivate {
       return auth.context === "customer" && auth.customer !== null;
     }
 
-    const staff =
-      auth.context === "staff" &&
-      auth.employee !== null &&
-      auth.employee.accessEnabled;
-
-    if (policy === "CustomerOrBarista") {
-      return (
-        auth.context === "customer" ||
-        (staff && auth.employee?.role === "barista")
-      );
+    if (policy === "CustomerOrStaff") {
+      return hasCustomerOrStaffAccess(auth);
     }
 
     if (policy === "Staff") {
-      return staff;
+      return hasStaffAccess(auth);
     }
 
     if (policy === "Administrator") {
-      return staff && auth.employee?.role === "administrator";
+      return hasStaffAccess(auth) && auth.employee?.role === "administrator";
     }
 
     return false;

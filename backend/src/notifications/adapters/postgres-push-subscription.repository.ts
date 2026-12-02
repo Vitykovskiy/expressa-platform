@@ -9,6 +9,7 @@ import type {
   PushAssociationTransaction,
 } from "../application/push-association.types";
 import {
+  requirePushAssociationActor,
   PushAssociationUnauthorizedError,
   PushAssociationAccessDeniedError,
   PushAssociationConflictError,
@@ -32,7 +33,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     endpoint: string,
     operation: (repository: PushAssociationTransaction) => Promise<Result>,
   ): Promise<Result> {
-    this.requireActor(actor, actor.userId);
+    requirePushAssociationActor(actor, actor.userId);
     const client = await this.dependencies.pool.connect();
 
     try {
@@ -69,7 +70,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
       }
 
       const memberships = await client.query<DatabaseRow>(
-        "SELECT user_id, role, access_disabled_at FROM employees WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE",
+        "SELECT user_id, access_disabled_at FROM employees WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE",
         [userIds],
       );
       const employee = memberships.rows.find(
@@ -79,9 +80,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
       await this.lockAndAuthorizeSession(client, actor);
       if (
         actor.context === "staff" &&
-        (employee === undefined ||
-          employee.role !== "barista" ||
-          employee.access_disabled_at !== null)
+        (employee === undefined || employee.access_disabled_at !== null)
       ) {
         throw new PushAssociationAccessDeniedError();
       }
@@ -128,7 +127,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     actor?: PushAssociationActor,
   ): Promise<string | null> {
     return this.run(
-      this.requireActor(actor, command.userId),
+      requirePushAssociationActor(actor, command.userId),
       command.endpoint,
       (repository) => repository.createAssociation(command),
     );
@@ -140,7 +139,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     actor?: PushAssociationActor,
   ): Promise<string | null> {
     return this.run(
-      this.requireActor(actor, userId),
+      requirePushAssociationActor(actor, userId),
       subscription.endpoint,
       async (repository) => {
         const current = await repository.findByEndpoint(subscription.endpoint);
@@ -167,7 +166,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     actor?: PushAssociationActor,
   ): Promise<boolean> {
     return this.run(
-      this.requireActor(actor, subscription.userId),
+      requirePushAssociationActor(actor, subscription.userId),
       subscription.endpoint,
       (repository) => repository.deleteAssociation(subscription),
     );
@@ -186,7 +185,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
 
   async findForStaff(): Promise<readonly PushSubscription[]> {
     return this.find(
-      "WHERE push_subscriptions.context = 'staff' AND users.blocked_at IS NULL AND EXISTS (SELECT 1 FROM employees WHERE employees.user_id = users.id AND employees.role = 'barista' AND employees.access_disabled_at IS NULL)",
+      "WHERE push_subscriptions.context = 'staff' AND users.blocked_at IS NULL AND EXISTS (SELECT 1 FROM employees WHERE employees.user_id = users.id AND employees.access_disabled_at IS NULL)",
       [],
     );
   }
@@ -201,30 +200,6 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     );
 
     return result.rows.map(toSubscription);
-  }
-
-  private requireActor(
-    actor: PushAssociationActor | undefined,
-    userId: string,
-  ): PushAssociationActor {
-    if (
-      actor === undefined ||
-      actor.userId !== userId ||
-      actor.sessionId.trim() === ""
-    ) {
-      throw new PushAssociationUnauthorizedError();
-    }
-
-    if (
-      actor.context !== "customer" &&
-      (actor.context !== "staff" ||
-        actor.employee?.role !== "barista" ||
-        !actor.employee.accessEnabled)
-    ) {
-      throw new PushAssociationAccessDeniedError();
-    }
-
-    return actor;
   }
 
   private async lockAndAuthorizeSession(
