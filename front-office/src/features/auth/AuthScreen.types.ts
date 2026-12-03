@@ -23,6 +23,7 @@ export interface AuthScreenProps {
   resendRemainingSeconds: number;
   isLoading?: boolean;
   isResending?: boolean;
+  canResumeOtp?: boolean;
   contextDescription?: string;
   nameReadonly?: boolean;
 }

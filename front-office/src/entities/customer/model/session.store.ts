@@ -4,6 +4,7 @@ import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { ApiError } from "@/shared/api/client";
 import { isCurrentUserProfile } from "@/shared/api/auth.api";
+import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import type {
   AccessSession,
   CurrentUserProfile,
@@ -29,6 +30,13 @@ import type {
 export const useSessionStore = defineStore("session", {
   state: (): SessionState => ({ ...initialSessionState }),
   getters: {
+    otpExpiresAt(state): number | null {
+      const phoneKey = normalizeOtpPhone(state.pendingPhone ?? "");
+
+      return phoneKey === null
+        ? null
+        : (state.otpRequests[phoneKey]?.expiresAt ?? null);
+    },
     needsCustomerRegistration(): boolean {
       return this.currentProfile?.customer === null;
     },
@@ -140,8 +148,37 @@ export const useSessionStore = defineStore("session", {
         }
       }
     },
+    otpResendSeconds(phone: string, now: number): number {
+      const phoneKey = normalizeOtpPhone(phone);
+      const request =
+        phoneKey === null ? undefined : this.otpRequests[phoneKey];
+
+      return request
+        ? Math.max(0, Math.ceil((request.cooldownUntil - now) / 1000))
+        : 0;
+    },
+    hasUsableOtp(phone: string, now: number): boolean {
+      const phoneKey = normalizeOtpPhone(phone);
+      const expiresAt =
+        phoneKey === null ? null : this.otpRequests[phoneKey]?.expiresAt;
+
+      return expiresAt != null && now < expiresAt;
+    },
+    resumeOtp(phone: string): boolean {
+      const now = getSessionDependencies().now();
+
+      if (logoutPromises.has(this) || !this.hasUsableOtp(phone, now)) {
+        return false;
+      }
+
+      this.pendingPhone = phone;
+
+      return true;
+    },
     async requestOtp(phone: string): Promise<OtpRequestMetadata> {
-      if (logoutPromises.has(this)) {
+      const phoneKey = normalizeOtpPhone(phone);
+
+      if (phoneKey === null || logoutPromises.has(this)) {
         throw new Error(sessionMessages.operationFailed);
       }
 
@@ -152,7 +189,7 @@ export const useSessionStore = defineStore("session", {
 
       try {
         const metadata =
-          await getSessionDependencies().authApi.requestOtp(phone);
+          await getSessionDependencies().authApi.requestOtp(phoneKey);
 
         if (this.generation !== generation || this.otpRequestId !== requestId) {
           return metadata;
@@ -161,10 +198,13 @@ export const useSessionStore = defineStore("session", {
         const requestedAt = getSessionDependencies().now();
 
         this.pendingPhone = phone;
-        this.otpRequestMetadata = metadata;
-        this.otpRequestedAt = requestedAt;
-        this.otpExpiresAt = requestedAt + metadata.expiresInSeconds * 1000;
-        this.otpCooldownUntil = requestedAt + metadata.retryAfterSeconds * 1000;
+        this.otpRequests = {
+          ...this.otpRequests,
+          [phoneKey]: {
+            expiresAt: requestedAt + metadata.expiresInSeconds * 1000,
+            cooldownUntil: requestedAt + metadata.retryAfterSeconds * 1000,
+          },
+        };
 
         return metadata;
       } catch (error) {
@@ -179,8 +219,13 @@ export const useSessionStore = defineStore("session", {
         ) {
           const requestedAt = getSessionDependencies().now();
 
-          this.pendingPhone = phone;
-          this.otpCooldownUntil = requestedAt + error.retryAfterSeconds * 1000;
+          this.otpRequests = {
+            ...this.otpRequests,
+            [phoneKey]: {
+              expiresAt: this.otpRequests[phoneKey]?.expiresAt ?? null,
+              cooldownUntil: requestedAt + error.retryAfterSeconds * 1000,
+            },
+          };
         }
 
         this.errorMessage = getErrorMessage("requestOtp", error);
@@ -456,10 +501,7 @@ export const useSessionStore = defineStore("session", {
     clearOtpRequest(): void {
       this.otpRequestId += 1;
       this.pendingPhone = null;
-      this.otpRequestMetadata = null;
-      this.otpRequestedAt = null;
-      this.otpExpiresAt = null;
-      this.otpCooldownUntil = null;
+      this.otpRequests = {};
     },
   },
 });

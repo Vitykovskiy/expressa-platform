@@ -27,15 +27,21 @@
     </ui-text-field>
     <ui-btn
       block
-      class="auth-form__primary-button"
+      class="auth-form__primary-button auth-form__send-button"
       color="surface"
+      :class="{ 'auth-form__phone-button--waiting': phoneActionWaiting }"
       :disabled="!canSendCode || isLoading"
       :loading="isLoading"
       size="x-large"
       type="submit"
       @pointerdown="keepPhoneFocus"
     >
-      Получить код
+      <LoaderCircle
+        v-if="isLoading"
+        class="auth-form__send-spinner"
+        aria-hidden="true"
+      />
+      {{ phoneActionLabel }}
     </ui-btn>
   </form>
 
@@ -73,23 +79,22 @@
       Подтвердить
     </ui-btn>
     <div class="auth-form__resend">
-      <p
-        v-if="props.resendRemainingSeconds > 0"
-        aria-live="polite"
-        class="auth-form__cooldown"
-      >
-        Повторная отправка доступна через
-        {{ props.resendRemainingSeconds }} сек.
-      </p>
       <ui-btn
-        v-else
-        class="auth-form__ghost-button"
-        :disabled="isLoading"
-        variant="text"
+        block
+        class="auth-form__resend-button"
+        :class="{
+          'auth-form__resend-button--waiting': props.resendRemainingSeconds > 0,
+        }"
+        :disabled="isLoading || props.resendRemainingSeconds > 0"
         :loading="props.isResending"
         @click="resendCode"
       >
-        Отправить код ещё раз
+        <LoaderCircle
+          v-if="props.isResending"
+          class="auth-form__send-spinner"
+          aria-hidden="true"
+        />
+        {{ resendActionLabel }}
       </ui-btn>
     </div>
     <ui-btn
@@ -145,7 +150,8 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { ArrowLeft, Phone, UserRound } from "lucide-vue-next";
+import { ArrowLeft, LoaderCircle, Phone, UserRound } from "lucide-vue-next";
+import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiTextField from "@/shared/ui/customer/text-field/UiTextField.vue";
 import { authFormLimits } from "./AuthForm.constants";
@@ -154,10 +160,39 @@ import type { AuthFormEmits, AuthFormProps } from "./AuthForm.types";
 const props = defineProps<AuthFormProps>();
 const emit = defineEmits<AuthFormEmits>();
 
-const phoneDigits = computed(() => props.state.phone.replace(/\D/g, ""));
-const canSendCode = computed(
-  () => phoneDigits.value.length >= authFormLimits.phoneDigits,
+const phoneActionWaiting = computed(
+  () => !props.canResumeOtp && props.resendRemainingSeconds > 0,
 );
+const canSendCode = computed(
+  () =>
+    normalizeOtpPhone(props.state.phone) !== null && !phoneActionWaiting.value,
+);
+const phoneActionLabel = computed(() => {
+  if (isLoading.value) {
+    return "Отправляем…";
+  }
+
+  if (props.canResumeOtp) {
+    return "Ввести код";
+  }
+
+  if (phoneActionWaiting.value) {
+    return `Запросить код через ${props.resendRemainingSeconds} с`;
+  }
+
+  return "Получить код";
+});
+const resendActionLabel = computed(() => {
+  if (props.isResending) {
+    return "Отправляем…";
+  }
+
+  if (props.resendRemainingSeconds > 0) {
+    return `Отправить ещё раз через ${props.resendRemainingSeconds} с`;
+  }
+
+  return "Отправить код ещё раз";
+});
 const canVerifyOtp = computed(
   () => props.otp.length === authFormLimits.otpLength,
 );
@@ -175,11 +210,9 @@ function updateOtp(value: string) {
 }
 
 function formatPhone(value: string): string {
+  const normalized = normalizeOtpPhone(value);
   const digits = value.replace(/\D/g, "").slice(0, 11);
-  const localDigits = digits.startsWith("8") ? `7${digits.slice(1)}` : digits;
-  const number = localDigits.startsWith("7")
-    ? localDigits.slice(1)
-    : localDigits;
+  const number = normalized?.slice(2) ?? digits.replace(/^[78]/, "");
 
   if (number.length === 0) {
     return "";
@@ -260,6 +293,35 @@ function submitName() {
   font-weight: var(--customer-font-weight-black);
 }
 
+.auth-form__send-button,
+.auth-form__resend-button {
+  gap: var(--customer-space-3);
+}
+
+.auth-form__send-button[aria-busy="true"]:disabled,
+.auth-form__resend-button[aria-busy="true"]:disabled {
+  opacity: 1;
+}
+
+.auth-form__send-spinner {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  animation: auth-form-rotate 0.8s linear infinite;
+}
+
+@keyframes auth-form-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-form__send-spinner {
+    animation: none;
+  }
+}
+
 .auth-form__ghost-button {
   align-self: center;
   gap: var(--customer-space-3);
@@ -279,19 +341,26 @@ function submitName() {
   min-height: 2.75rem;
 }
 
+.auth-form__resend-button {
+  min-width: 0;
+  padding-inline: var(--customer-space-5);
+  color: var(--customer-text);
+  box-shadow: inset 0 0 0 1px var(--customer-color-text-muted-on-brand);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-bold);
+}
+
+.auth-form__phone-button--waiting:disabled,
+.auth-form__resend-button--waiting:disabled {
+  color: var(--customer-color-text-muted-on-brand);
+  background: var(--customer-surface-muted-on-brand);
+  box-shadow: none;
+  opacity: 1;
+}
+
 .auth-form__field :deep(input),
 .auth-form__field :deep(input::placeholder) {
   font-size: var(--customer-font-size-lg);
-}
-
-.auth-form__cooldown {
-  align-self: center;
-  margin: 0;
-  color: var(--customer-color-text-muted-on-brand);
-  font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-bold);
-  line-height: var(--customer-line-height-body);
-  text-align: center;
 }
 
 @media (max-height: 32rem) {

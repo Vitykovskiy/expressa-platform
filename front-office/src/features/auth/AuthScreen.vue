@@ -34,6 +34,7 @@
         :name-readonly="props.nameReadonly"
         :is-loading="props.isLoading"
         :is-resending="props.isResending"
+        :can-resume-otp="props.canResumeOtp"
         :otp="otp"
         :resend-remaining-seconds="resendRemainingSeconds"
         @back-to-phone="emit('backToPhone')"

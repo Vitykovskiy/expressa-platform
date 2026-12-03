@@ -16,6 +16,7 @@
             autocomplete="tel"
             placeholder="+7 900 000-00-00"
             :value="phone"
+            :readonly="sending"
             :aria-invalid="phoneInvalid"
             :aria-describedby="phoneErrorMessage ? 'phone-error' : 'phone-help'"
             @input="emitPhoneChange"
@@ -32,8 +33,13 @@
         >
           <img :src="errorIcon" alt="" /><span>{{ phoneErrorMessage }}</span>
         </p>
-        <button class="auth-button primary" type="submit" :disabled="!canSend">
-          Отправить код
+        <button
+          class="auth-button primary"
+          :class="{ sending }"
+          type="submit"
+          :disabled="!canSend"
+        >
+          {{ sendLabel }}
         </button>
         <p id="phone-help" class="phone-help">
           Используйте номер, зарегистрированный<br />администратором
@@ -41,7 +47,7 @@
       </template>
       <template v-else>
         <p class="sent-copy">Номер: {{ phone }}</p>
-        <div v-if="!isExpired && !isVerificationUncertain" class="otp-field">
+        <div v-if="!needsNewCode && !isVerificationUncertain" class="otp-field">
           <label class="field-label" for="auth-code">Код из сообщения</label>
           <input
             id="auth-code"
@@ -53,6 +59,7 @@
             maxlength="6"
             placeholder="• • • • • •"
             :value="code"
+            :readonly="sending"
             :aria-invalid="isInvalidCode"
             :aria-describedby="isInvalidCode ? 'code-error' : undefined"
             @input="emitCodeChange"
@@ -70,14 +77,26 @@
           v-if="!isVerificationUncertain"
           class="auth-button primary"
           type="submit"
+          :class="{ sending: needsNewCode && sending }"
           :disabled="codeActionDisabled"
         >
           {{ codeActionLabel }}
         </button>
         <button
+          v-if="!needsNewCode && !isVerificationUncertain"
+          class="auth-button resend"
+          :class="{ sending }"
+          type="button"
+          :disabled="!canSend"
+          @click="emit('sendRequested')"
+        >
+          {{ resendLabel }}
+        </button>
+        <button
           class="auth-button"
           :class="isVerificationUncertain ? 'primary' : 'ghost change-number'"
           type="button"
+          :disabled="sending"
           @click="emit('changeNumberRequested')"
         >
           <img v-if="!isVerificationUncertain" :src="arrowIcon" alt="" />
@@ -105,7 +124,9 @@ const { emitPhoneChange, handlePhoneDeletion } = usePhoneField((phone) =>
 const codeInput = useTemplateRef<globalThis.HTMLInputElement>("codeInput");
 
 const isPhone = computed(() => props.step === "phone");
-const isExpired = computed(() => props.step === "expired");
+const needsNewCode = computed(
+  () => props.step === "expired" || props.step === "exhausted",
+);
 const isInvalidCode = computed(() => props.step === "invalid-code");
 const isVerificationUncertain = computed(() => props.step === "uncertain");
 
@@ -116,6 +137,8 @@ const codeErrorMessage = computed(() => {
   switch (props.step) {
     case "expired":
       return "Срок действия кода истёк.";
+    case "exhausted":
+      return "Попытки ввода закончились. Запросите новый код.";
     case "invalid-code":
       return "Неверный код. Проверьте цифры в сообщении.";
     case "uncertain":
@@ -126,11 +149,25 @@ const codeErrorMessage = computed(() => {
   }
 });
 
+function sendActionLabel(idleLabel: string) {
+  if (props.sending) {
+    return "Отправляем…";
+  }
+
+  if (props.resendSeconds > 0) {
+    return `Отправить ещё раз через ${props.resendSeconds}\u00a0с`;
+  }
+
+  return idleLabel;
+}
+
+const sendLabel = computed(() => sendActionLabel("Отправить код"));
+const resendLabel = computed(() => sendActionLabel("Отправить код ещё раз"));
 const codeActionLabel = computed(() =>
-  isExpired.value ? "Получить новый код" : "Подтвердить",
+  needsNewCode.value ? sendActionLabel("Получить новый код") : "Подтвердить",
 );
 const codeActionDisabled = computed(() =>
-  isExpired.value ? !props.canSend : !props.canConfirm,
+  needsNewCode.value ? !props.canSend : !props.canConfirm,
 );
 
 function emitCodeChange(event: globalThis.Event) {
@@ -152,7 +189,7 @@ function submitEntry() {
     return;
   }
 
-  if (isExpired.value) {
+  if (needsNewCode.value) {
     emit("sendRequested");
 
     return;
@@ -266,13 +303,45 @@ onMounted(async () => {
   color: var(--color-on-primary);
   background: var(--color-primary);
 }
-.primary:disabled {
+.auth-button:disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
 }
 .ghost {
   color: var(--color-foreground-muted);
   background: transparent;
+}
+.resend {
+  margin-top: 8px;
+  color: var(--color-primary);
+  border: 1px solid currentColor;
+  background: transparent;
+}
+.resend:disabled:not(.sending) {
+  color: var(--color-foreground-muted);
+  border-color: var(--color-border);
+  opacity: 1;
+}
+.auth-button.sending {
+  opacity: 1;
+}
+.sending::before {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  content: "";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sending::before {
+    animation: auth-send-spin 0.75s linear infinite;
+  }
+}
+@keyframes auth-send-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 .change-number {
   margin-top: 4px;
@@ -331,6 +400,9 @@ onMounted(async () => {
   padding-top: 8px;
 }
 @media (max-width: 359px) {
+  .auth-button {
+    font-size: 13px;
+  }
   /* Для этой ширины нет макета; подсказка переносится без принудительного разрыва. */
   .phone-help br {
     display: none;

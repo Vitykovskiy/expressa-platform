@@ -2,6 +2,7 @@
   <AuthScreen
     :state="authState"
     :is-loading="isLoading"
+    :can-resume-otp="canResumeOtp"
     :context-description="contextDescription"
     otp=""
     :resend-remaining-seconds="resendRemainingSeconds"
@@ -17,7 +18,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
@@ -43,15 +44,12 @@ const resendTimer = setInterval(
   1000,
 );
 const contextDescription = computed(() => getContextDescription());
-const resendRemainingSeconds = computed(() => {
-  const cooldownUntil = sessionStore.otpCooldownUntil;
-
-  if (cooldownUntil === null) {
-    return 0;
-  }
-
-  return Math.max(0, Math.ceil((cooldownUntil - now.value) / 1000));
-});
+const canResumeOtp = computed(() =>
+  sessionStore.hasUsableOtp(phone.value, now.value),
+);
+const resendRemainingSeconds = computed(() =>
+  sessionStore.otpResendSeconds(phone.value, now.value),
+);
 
 onBeforeUnmount(() => {
   pageActive = false;
@@ -71,37 +69,44 @@ function updatePhone(value: string): void {
 }
 
 async function requestOtp(): Promise<void> {
-  if (isLoading.value || resendRemainingSeconds.value > 0) {
+  if (isLoading.value) {
     return;
   }
 
-  isLoading.value = true;
+  now.value = getSessionDependencies().now();
   const generation = sessionStore.generation;
 
   try {
-    await sessionStore.requestOtp(phone.value);
+    if (!sessionStore.resumeOtp(phone.value)) {
+      if (resendRemainingSeconds.value > 0) {
+        return;
+      }
+
+      isLoading.value = true;
+      await sessionStore.requestOtp(phone.value);
+    }
+
     if (!pageActive || sessionStore.generation !== generation) {
       return;
     }
 
-    const destination = { path: authPhoneRoute.code, query: returnToQuery() };
-
-    if (isProfileAuth) {
-      await router.replace(destination);
-    } else {
-      await router.push(destination);
-    }
+    await openCodePage();
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
-      notify(
-        getCustomerErrorMessage(
-          error,
-          "Не удалось отправить код. Попробуйте ещё раз.",
-        ),
-      );
+      notify(getOtpRequestErrorMessage(error));
     }
   } finally {
     isLoading.value = false;
+  }
+}
+
+async function openCodePage(): Promise<void> {
+  const destination = { path: authPhoneRoute.code, query: returnToQuery() };
+
+  if (isProfileAuth) {
+    await router.replace(destination);
+  } else {
+    await router.push(destination);
   }
 }
 

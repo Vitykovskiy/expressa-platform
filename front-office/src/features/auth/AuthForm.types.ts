@@ -6,6 +6,7 @@ export interface AuthFormProps {
   resendRemainingSeconds: number;
   isLoading?: boolean;
   isResending?: boolean;
+  canResumeOtp?: boolean;
   nameReadonly?: boolean;
 }
 

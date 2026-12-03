@@ -8,6 +8,8 @@
       :code="code"
       :phone-invalid="phoneInvalid"
       :phone-error="phoneError"
+      :sending="sending"
+      :resend-seconds="resendSeconds"
       :can-send="canSend"
       :can-confirm="canConfirm"
       @phone-changed="setPhone"
@@ -46,6 +48,8 @@ const {
   phoneInvalid,
   phoneError,
   pending,
+  sending,
+  resendSeconds,
   canSend,
   canConfirm,
   setPhone,
@@ -65,7 +69,7 @@ async function focusActiveEntry() {
   await nextTick();
 
   // За время обновления DOM KeepAlive мог скрыть вход; фокус остаётся в рабочем разделе.
-  if (!isPageActive || entry.value === null) {
+  if (!isPageActive || sending.value || entry.value === null) {
     return;
   }
 
@@ -95,7 +99,7 @@ onDeactivated(() => {
   isPageActive = false;
 });
 
-watch([showPending, step], focusActiveEntry, {
+watch([showPending, step, phoneError, sending], focusActiveEntry, {
   flush: "post",
 });
 </script>

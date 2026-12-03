@@ -20,6 +20,7 @@ import { useSessionStore } from "@/entities/customer/model/session.store";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
@@ -41,27 +42,9 @@ const resendTimer = setInterval(
   () => (now.value = getSessionDependencies().now()),
   1000,
 );
-const resendRemainingSeconds = computed(() => {
-  const cooldownUntil = sessionStore.otpCooldownUntil;
-
-  if (cooldownUntil !== null) {
-    return Math.max(0, Math.ceil((cooldownUntil - now.value) / 1000));
-  }
-
-  const metadata = sessionStore.otpRequestMetadata;
-  const requestedAt = sessionStore.otpRequestedAt;
-
-  if (metadata === null || requestedAt === null) {
-    return 0;
-  }
-
-  return Math.max(
-    0,
-    Math.ceil(
-      (requestedAt + metadata.retryAfterSeconds * 1000 - now.value) / 1000,
-    ),
-  );
-});
+const resendRemainingSeconds = computed(() =>
+  sessionStore.otpResendSeconds(sessionStore.pendingPhone ?? "", now.value),
+);
 
 onBeforeUnmount(() => {
   pageActive = false;
@@ -155,12 +138,7 @@ async function resendOtp(): Promise<void> {
     now.value = getSessionDependencies().now();
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
-      notify(
-        getCustomerErrorMessage(
-          error,
-          "Не удалось отправить код. Попробуйте ещё раз.",
-        ),
-      );
+      notify(getOtpRequestErrorMessage(error));
     }
   } finally {
     isLoading.value = false;
