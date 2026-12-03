@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
+import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
@@ -33,9 +33,17 @@ const phone = shallowRef(sessionStore.pendingPhone ?? "");
 const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
 
-if (route.query.reason === authPhoneRoute.expiredQuery) {
-  notify("Срок действия кода истёк. Запросите новый код.");
-}
+watch(
+  () =>
+    route.path === authPhoneRoute.phone &&
+    route.query.reason === authPhoneRoute.expiredQuery,
+  (isOtpExpired) => {
+    if (isOtpExpired) {
+      notify("Срок действия кода истёк. Запросите новый код.");
+    }
+  },
+  { immediate: true },
+);
 
 let pageActive = true;
 const now = shallowRef(getSessionDependencies().now());

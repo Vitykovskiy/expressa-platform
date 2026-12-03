@@ -186,7 +186,7 @@ function itemKey(item: OrderItem): string {
   white-space: nowrap;
 }
 .order-card--created .order-card__stage {
-  color: var(--customer-color-warning);
+  color: var(--customer-color-warning-text);
   background: var(--customer-color-warning-surface);
 }
 .order-card--accepted .order-card__stage,

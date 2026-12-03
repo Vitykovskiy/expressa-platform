@@ -13,6 +13,7 @@ import { routePaths } from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { getSafeAuthReturnTo } from "../shared/lib/auth-return";
+import { authPhoneRoute } from "../pages/AuthPhonePage.constants";
 import type { CustomerNavigationGuard } from "./router.types";
 
 export const router = createRouter({
@@ -110,18 +111,22 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
     };
   }
 
-  if (
-    destinationPath === routePaths.authCode &&
-    (sessionStore.pendingPhone === null ||
-      sessionStore.otpExpiresAt === null ||
-      getSessionDependencies().now() >= sessionStore.otpExpiresAt)
-  ) {
-    const returnTo = getSafeAuthReturnTo(to.query.returnTo);
+  if (destinationPath === routePaths.authCode) {
+    const expiresAt = sessionStore.otpExpiresAt;
+    const isOtpExpired =
+      expiresAt !== null && getSessionDependencies().now() >= expiresAt;
 
-    return {
-      path: routePaths.authPhone,
-      query: returnTo === undefined ? {} : { returnTo },
-    };
+    if (expiresAt === null || isOtpExpired) {
+      const returnTo = getSafeAuthReturnTo(to.query.returnTo);
+
+      return {
+        path: routePaths.authPhone,
+        query: {
+          returnTo,
+          reason: isOtpExpired ? authPhoneRoute.expiredQuery : undefined,
+        },
+      };
+    }
   }
 
   if (!to.meta.requiresCustomer) {
