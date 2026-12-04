@@ -54,7 +54,7 @@
             }
           },
           "503": {
-            "description": "",
+            "description": "Delivery could not be completed or confirmed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4727,7 +4727,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "contact": {}
   },
   "tags": [],

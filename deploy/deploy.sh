@@ -21,7 +21,7 @@ set -a
 # shellcheck disable=SC1090
 source "$runtime_file"
 set +a
-[[ "${DELIVERY_BOOTSTRAP_ADMIN_PHONE:-}" =~ ^\+7[0-9]{10}$ && "${DELIVERY_AUTH_DEVELOPMENT_OTP:-}" =~ ^[0-9]{6}$ ]] || fail 'development bootstrap settings are invalid'
+[[ "${DELIVERY_AUTH_DEVELOPMENT_OTP:-}" =~ ^[0-9]{6}$ ]] || fail 'development OTP is invalid'
 [[ "${DELIVERY_VAPID_SUBJECT:-}" && "${DELIVERY_VAPID_PUBLIC_KEY:-}" && "${DELIVERY_VAPID_PRIVATE_KEY:-}" ]] || fail 'VAPID settings are required'
 [[ "${POSTGRES_PASSWORD:-}" && "${AUTH_ACCESS_TOKEN_SECRET:-}" && "${AUTH_OTP_PEPPER:-}" && "${CORS_ORIGINS:-}" ]] || fail 'runtime settings are required'
 [[ "${BACKEND_IMAGE:-}" =~ @sha256:[a-f0-9]{64}$ && "${FRONT_IMAGE:-}" =~ @sha256:[a-f0-9]{64}$ && "${BACK_IMAGE:-}" =~ @sha256:[a-f0-9]{64}$ ]] || fail 'image digest is invalid'
@@ -29,7 +29,9 @@ set +a
 export DEPLOY_ENV=development NODE_ENV=development COMPOSE_PROJECT_NAME=expressa-development
 export POSTGRES_DB="${POSTGRES_DB:-expressa}" POSTGRES_USER="${POSTGRES_USER:-expressa}"
 export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
-export BOOTSTRAP_ADMIN_PHONE="$DELIVERY_BOOTSTRAP_ADMIN_PHONE" AUTH_DEVELOPMENT_OTP="$DELIVERY_AUTH_DEVELOPMENT_OTP"
+export BOOTSTRAP_ADMIN_PHONE="${DELIVERY_BOOTSTRAP_ADMIN_PHONE:-}" AUTH_DEVELOPMENT_OTP="$DELIVERY_AUTH_DEVELOPMENT_OTP"
+export ADMIN_1_NAME="${DELIVERY_ADMIN_1_NAME:-}" ADMIN_1_PHONE="${DELIVERY_ADMIN_1_PHONE:-}"
+export ADMIN_2_NAME="${DELIVERY_ADMIN_2_NAME:-}" ADMIN_2_PHONE="${DELIVERY_ADMIN_2_PHONE:-}"
 export VAPID_SUBJECT="$DELIVERY_VAPID_SUBJECT" VAPID_PUBLIC_KEY="$DELIVERY_VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$DELIVERY_VAPID_PRIVATE_KEY"
 export AUTH_SMS_PROVIDER="${DELIVERY_AUTH_SMS_PROVIDER:-}" SMS_PILOT_API_KEY="${DELIVERY_SMS_PILOT_API_KEY:-}" SMS_PILOT_TEST_PHONE="${DELIVERY_SMS_PILOT_TEST_PHONE:-}"
 compose() { docker compose --file "$compose_file" "$@"; }
@@ -66,7 +68,7 @@ postgres_id="$(compose ps -q postgres)"
 wait_for_health "$postgres_id" postgres
 compose pull
 # Validate the candidate's runtime configuration before stopping services and resetting data.
-compose run --rm --no-deps -T backend -e 'require("./dist/src/platform/config/environment.js").validateEnvironment(process.env)'
+compose run --rm --no-deps -T backend -e 'require("./dist/src/platform/config/environment.js").validateDevelopmentDeliveryEnvironment(process.env)'
 compose stop backend front back
 reset_development_database
 compose run --rm --no-deps backend dist/scripts/initialize-database.js

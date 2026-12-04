@@ -2,7 +2,6 @@ import type { DeliveryEnvironment } from "../platform/config/environment.types";
 
 export type AuthModuleConfiguration = {
   allowedOrigins: readonly string[];
-  bootstrapAdminPhone: string | undefined;
   developmentOtp: string | undefined;
   environment: DeliveryEnvironment;
   jwtSecret: string;

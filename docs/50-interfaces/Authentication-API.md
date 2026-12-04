@@ -49,6 +49,9 @@ Verify создаёт новый аккаунт только в customer-кон�
 `429 AUTH_RATE_LIMITED`; недоступность delivery/session — `503 SERVICE_UNAVAILABLE`.
 Ошибки имеют форму `{code,message,details,requestId}`; `429` содержит целочисленный
 `Retry-After` в секундах с фактическим остатком соответствующего ограничения.
+Для `otp/request` контролируемый сбой выдачи даёт нейтральный `503 SERVICE_UNAVAILABLE`.
+Ответ `503` не содержит срока повторной отправки или причины отказа.
+Подтверждение полученного кода доступно во время ограничения выдачи.
 
 Verify/refresh выдают host-only `expressa_refresh` с `HttpOnly`, `SameSite=Strict`,
 path `/api/v2/auth` и `Secure` вне local. Refresh ротирует cookie, сохраняя

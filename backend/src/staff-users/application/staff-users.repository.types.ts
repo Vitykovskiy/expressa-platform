@@ -66,6 +66,7 @@ export interface StaffUsersTransaction {
   findOrCreateForOperations(
     phoneE164: string,
     role: UserRole,
+    name?: string | null,
   ): Promise<OperationsUserCreation>;
   countActiveAdministrators(): Promise<number>;
   create(details: StaffUserDetails): Promise<StaffUser>;

@@ -38,10 +38,6 @@ export async function requestOtp(
     return { kind: "invalid-phone" };
   }
 
-  if (response.status === 503 && error?.code === "SERVICE_UNAVAILABLE") {
-    return { kind: "unavailable" };
-  }
-
   return { kind: "uncertain" };
 }
 

@@ -1,5 +1,6 @@
 import {
   SmsDeliveryError,
+  type SmsRecipientPolicy,
   type SmsSender,
 } from "../application/sms-sender.types";
 import { otpLifetimeMs } from "../domain/otp-policy.constants";
@@ -13,15 +14,16 @@ import {
 export class SmsPilotSender implements SmsSender {
   constructor(
     private readonly apiKey: string,
-    private readonly allowedPhones: readonly string[] | undefined,
+    private readonly recipientPolicy: SmsRecipientPolicy | undefined,
     private readonly fetchImplementation: typeof fetch = fetch,
   ) {}
 
+  canSendTo(phone: RussianPhone): boolean | Promise<boolean> {
+    return this.recipientPolicy?.(phone) ?? true;
+  }
+
   async send(phone: RussianPhone, code: string): Promise<void> {
-    if (
-      this.allowedPhones !== undefined &&
-      !this.allowedPhones.includes(phone)
-    ) {
+    if (!(await this.canSendTo(phone))) {
       throw new SmsDeliveryError("rejected");
     }
 
@@ -43,14 +45,18 @@ export class SmsPilotSender implements SmsSender {
         signal,
       });
 
-      if (!response.ok) {
-        throw new SmsDeliveryError("rejected");
+      if (response.status >= 500) {
+        throw new SmsDeliveryError("transport");
       }
 
       const body: unknown = await response.json();
 
-      if (!isAcceptedSmsPilotResponse(body, recipient)) {
+      if (isRejectedSmsPilotResponse(body)) {
         throw new SmsDeliveryError("rejected");
+      }
+
+      if (!response.ok || !isAcceptedSmsPilotResponse(body, recipient)) {
+        throw new SmsDeliveryError("transport");
       }
     } catch (error) {
       if (error instanceof SmsDeliveryError) {
@@ -61,13 +67,29 @@ export class SmsPilotSender implements SmsSender {
         throw new SmsDeliveryError("timeout");
       }
 
-      if (error instanceof SyntaxError) {
-        throw new SmsDeliveryError("rejected");
-      }
-
       throw new SmsDeliveryError("transport");
     }
   }
+}
+
+function isRejectedSmsPilotResponse(body: unknown): boolean {
+  if (!isRecord(body) || !isRecord(body.error)) {
+    return false;
+  }
+
+  if ("send" in body || "server_packet_id" in body || "server_id" in body) {
+    return false;
+  }
+
+  const { code, description } = body.error;
+
+  if (typeof description !== "string" || description.trim() === "") {
+    return false;
+  }
+
+  return typeof code === "string"
+    ? /^[1-9]\d*$/.test(code)
+    : typeof code === "number" && Number.isSafeInteger(code) && code > 0;
 }
 
 function isAcceptedSmsPilotResponse(body: unknown, recipient: string): boolean {

@@ -1,6 +1,9 @@
 import { Pool, type PoolClient } from "pg";
 import { normalizeModifierDefaults } from "../src/catalog/domain/modifier-option-defaults";
-import { validateEnvironment } from "../src/platform/config/environment";
+import {
+  getBootstrapAdministrators,
+  validateEnvironment,
+} from "../src/platform/config/environment";
 import {
   catalogSeed,
   customerMenuCatalogSeed,
@@ -219,10 +222,8 @@ async function main(): Promise<void> {
       ),
       operatingSettingsSeed.slotCapacity,
     ]);
-    const phone = process.env.BOOTSTRAP_ADMIN_PHONE;
-
-    if (phone !== undefined && phone !== "") {
-      await upsertOperationsAccount(pool, phone, "administrator");
+    for (const { phone, name } of getBootstrapAdministrators(process.env)) {
+      await upsertOperationsAccount(pool, phone, "administrator", name);
     }
 
     if (process.env.NODE_ENV === "development") {

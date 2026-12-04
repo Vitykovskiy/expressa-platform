@@ -31,6 +31,17 @@ export class RequestOtpUseCase {
   async execute(phone: string, sourceId: string): Promise<RequestOtpResult> {
     const phoneE164 = normalizeRussianPhone(phone);
     const now = this.clock.now();
+
+    if ((await this.smsSender.canSendTo?.(phoneE164)) === false) {
+      await this.repository.recordRejectedOtpRequest(sourceId, now);
+      Logger.warn(
+        "OTP delivery unavailable before send",
+        RequestOtpUseCase.name,
+      );
+
+      throw new OtpDeliveryUnavailableError();
+    }
+
     const challengeId = randomUUID();
     const code = this.codeGenerator.generate();
     const expiresAt = new Date(now.getTime() + otpLifetimeMs);
@@ -58,6 +69,12 @@ export class RequestOtpUseCase {
         `OTP delivery failed: ${deliveryKind}`,
         RequestOtpUseCase.name,
       );
+
+      if (deliveryKind !== "rejected") {
+        // Провайдер мог принять отправку. Код остаётся доступным для проверки.
+        throw new OtpDeliveryUnavailableError();
+      }
+
       try {
         await this.repository.invalidateOtpChallenge(
           challengeId,

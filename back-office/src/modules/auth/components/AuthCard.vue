@@ -18,35 +18,16 @@
             :value="phone"
             :readonly="sending"
             :aria-invalid="phoneInvalid"
-            :aria-describedby="phoneErrorMessage ? 'phone-error' : 'phone-help'"
+            :aria-describedby="phoneDescription"
             @input="emitPhoneChange"
             @beforeinput="handlePhoneDeletion"
             @keydown.enter.prevent="submitEntry"
           />
           <img class="phone-icon" :src="phoneIcon" alt="" />
         </div>
-        <p
-          v-if="phoneErrorMessage"
-          id="phone-error"
-          class="inline-error phone-error"
-          role="alert"
-        >
-          <img :src="errorIcon" alt="" /><span>{{ phoneErrorMessage }}</span>
-        </p>
-        <button
-          class="auth-button primary"
-          :class="{ sending }"
-          type="submit"
-          :disabled="!canSend"
-        >
-          {{ sendLabel }}
-        </button>
-        <p id="phone-help" class="phone-help">
-          Используйте номер, зарегистрированный<br />администратором
-        </p>
       </template>
       <template v-else>
-        <p class="sent-copy">Номер: {{ phone }}</p>
+        <p class="sent-copy">{{ phone }}</p>
         <div v-if="!needsNewCode && !isVerificationUncertain" class="otp-field">
           <label class="field-label" for="auth-code">Код из сообщения</label>
           <input
@@ -73,21 +54,65 @@
         >
           <img :src="errorIcon" alt="" /><span>{{ codeErrorMessage }}</span>
         </p>
+      </template>
+      <p
+        v-if="requestNotice"
+        id="request-notice"
+        class="request-feedback"
+        :class="{ 'inline-error': isRequestError }"
+        :role="isRequestError ? 'alert' : 'status'"
+      >
+        <img v-if="isRequestError" :src="errorIcon" alt="" />
+        <span>{{ requestNotice.message }}</span>
+      </p>
+      <p v-if="showCooldown" id="resend-wait" class="request-feedback">
+        Повторная отправка через {{ resendWait }}
+      </p>
+      <button
+        v-if="offersExistingCode"
+        class="auth-button primary"
+        type="submit"
+        :disabled="sending"
+      >
+        Ввести код из СМС
+      </button>
+      <template v-if="isPhone">
         <button
-          v-if="!isVerificationUncertain"
+          class="auth-button"
+          :class="{
+            sending,
+            resend: offersExistingCode,
+            primary: !offersExistingCode,
+          }"
+          :type="offersExistingCode ? 'button' : 'submit'"
+          :disabled="!canSend"
+          :aria-describedby="showCooldown ? 'resend-wait' : undefined"
+          @click="requestFromPhoneButton"
+        >
+          {{ sendLabel }}
+        </button>
+        <p v-if="showPhoneHelp" id="phone-help" class="phone-help">
+          Используйте номер, зарегистрированный<br />администратором
+        </p>
+      </template>
+      <template v-else>
+        <button
+          v-if="!isVerificationUncertain && !offersExistingCode"
           class="auth-button primary"
           type="submit"
           :class="{ sending: needsNewCode && sending }"
           :disabled="codeActionDisabled"
+          :aria-describedby="describeCodeAction"
         >
           {{ codeActionLabel }}
         </button>
         <button
-          v-if="!needsNewCode && !isVerificationUncertain"
+          v-if="showResendButton"
           class="auth-button resend"
           :class="{ sending }"
           type="button"
           :disabled="!canSend"
+          :aria-describedby="showCooldown ? 'resend-wait' : undefined"
           @click="emit('sendRequested')"
         >
           {{ resendLabel }}
@@ -129,11 +154,46 @@ const needsNewCode = computed(
 );
 const isInvalidCode = computed(() => props.step === "invalid-code");
 const isVerificationUncertain = computed(() => props.step === "uncertain");
-
-const phoneErrorMessage = computed(() =>
-  props.phoneInvalid ? "Введите корректный номер телефона" : props.phoneError,
+const showResendButton = computed(
+  () =>
+    !isVerificationUncertain.value &&
+    (!needsNewCode.value || props.offersExistingCode),
 );
+
+const showCooldown = computed(
+  () => props.resendSeconds > 0 && !isVerificationUncertain.value,
+);
+const requestNotice = computed(() => {
+  if (isPhone.value && props.phoneInvalid) {
+    return { type: "error", message: "Введите корректный номер телефона" };
+  }
+
+  if (isPhone.value && props.phoneError) {
+    return { type: "error", message: props.phoneError };
+  }
+
+  return props.sendNotice;
+});
+const isRequestError = computed(() => requestNotice.value?.type === "error");
+const showPhoneHelp = computed(
+  () => !requestNotice.value && !showCooldown.value,
+);
+const phoneDescription = computed(() => {
+  if (showPhoneHelp.value) {
+    return "phone-help";
+  }
+
+  if (requestNotice.value && showCooldown.value) {
+    return "request-notice resend-wait";
+  }
+
+  return requestNotice.value ? "request-notice" : "resend-wait";
+});
 const codeErrorMessage = computed(() => {
+  if (props.offersExistingCode) {
+    return "";
+  }
+
   switch (props.step) {
     case "expired":
       return "Срок действия кода истёк.";
@@ -149,25 +209,45 @@ const codeErrorMessage = computed(() => {
   }
 });
 
+const resendWait = computed(() => {
+  const hours = Math.floor(props.resendSeconds / 3_600);
+  const minutes = Math.floor((props.resendSeconds % 3_600) / 60);
+  const seconds = props.resendSeconds % 60;
+  const units = [];
+
+  if (hours > 0) {
+    units.push(`${hours}\u00a0ч`);
+  }
+
+  if (minutes > 0) {
+    units.push(`${minutes}\u00a0мин`);
+  }
+
+  if (seconds > 0) {
+    units.push(`${seconds}\u00a0с`);
+  }
+
+  return units.join(" ");
+});
+
 function sendActionLabel(idleLabel: string) {
-  if (props.sending) {
-    return "Отправляем…";
-  }
-
-  if (props.resendSeconds > 0) {
-    return `Отправить ещё раз через ${props.resendSeconds}\u00a0с`;
-  }
-
-  return idleLabel;
+  return props.sending ? "Отправляем…" : idleLabel;
 }
 
-const sendLabel = computed(() => sendActionLabel("Отправить код"));
+const sendLabel = computed(() =>
+  sendActionLabel(
+    props.offersExistingCode ? "Отправить код ещё раз" : "Отправить код",
+  ),
+);
 const resendLabel = computed(() => sendActionLabel("Отправить код ещё раз"));
 const codeActionLabel = computed(() =>
   needsNewCode.value ? sendActionLabel("Получить новый код") : "Подтвердить",
 );
 const codeActionDisabled = computed(() =>
   needsNewCode.value ? !props.canSend : !props.canConfirm,
+);
+const describeCodeAction = computed(() =>
+  needsNewCode.value && showCooldown.value ? "resend-wait" : undefined,
 );
 
 function emitCodeChange(event: globalThis.Event) {
@@ -179,6 +259,12 @@ function emitCodeChange(event: globalThis.Event) {
 }
 
 function submitEntry() {
+  if (props.offersExistingCode) {
+    emit("existingCodeRequested");
+
+    return;
+  }
+
   if (isPhone.value) {
     if (props.canSend) {
       emit("sendRequested");
@@ -196,6 +282,12 @@ function submitEntry() {
   }
 
   emit("confirmRequested");
+}
+
+function requestFromPhoneButton() {
+  if (props.offersExistingCode) {
+    emit("sendRequested");
+  }
 }
 
 onMounted(async () => {
@@ -390,8 +482,13 @@ onMounted(async () => {
   flex-shrink: 0;
   margin-top: 2px;
 }
-.phone-error {
-  margin-top: 8px;
+.request-feedback {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.request-feedback:not(.inline-error) {
+  color: var(--color-foreground-muted);
 }
 .code-error {
   min-height: 38px;

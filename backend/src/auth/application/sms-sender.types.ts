@@ -1,6 +1,9 @@
 import type { RussianPhone } from "../domain/phone.types";
 
 export type SmsDeliveryFailureKind = "timeout" | "transport" | "rejected";
+export type SmsRecipientPolicy = (
+  phone: RussianPhone,
+) => boolean | Promise<boolean>;
 
 export class SmsDeliveryError extends Error {
   constructor(readonly kind: SmsDeliveryFailureKind) {
@@ -9,5 +12,7 @@ export class SmsDeliveryError extends Error {
 }
 
 export interface SmsSender {
+  /** Returns false only for a locally known recipient refusal before any send. */
+  canSendTo?(phone: RussianPhone): boolean | Promise<boolean>;
   send(phone: RussianPhone, code: string): Promise<void>;
 }

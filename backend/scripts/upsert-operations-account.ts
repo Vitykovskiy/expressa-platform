@@ -11,6 +11,7 @@ export async function upsertOperationsAccount(
   pool: Pool,
   phone: string,
   role: UserRole,
+  name: string | null = null,
 ): Promise<void> {
   const users = new PostgresStaffUsersRepository(() => pool);
 
@@ -18,6 +19,7 @@ export async function upsertOperationsAccount(
     const { created, user } = await repository.findOrCreateForOperations(
       phone,
       role,
+      name,
     );
 
     if (!created && isAccountRoleNoop(user, role)) {

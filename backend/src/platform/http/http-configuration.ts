@@ -17,7 +17,7 @@ export function isApiDocumentationEnabled(
 export function createOpenApiDocument(app: INestApplication) {
   const configuration = new DocumentBuilder()
     .setTitle("Expressa API")
-    .setVersion("1.0.0")
+    .setVersion("2.0.0")
     .addBearerAuth(undefined, bearerSecuritySchemeName)
     .addCookieAuth(
       refreshCookieSecuritySchemeName,
@@ -36,6 +36,7 @@ export function configureHttp(
   app.enableCors({
     credentials: true,
     origin: getCorsOrigins(process.env),
+    exposedHeaders: ["Retry-After"],
   });
   app.setGlobalPrefix(apiPrefix, {
     exclude: apiPrefixExclusions,

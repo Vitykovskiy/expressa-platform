@@ -8,6 +8,8 @@
       :code="code"
       :phone-invalid="phoneInvalid"
       :phone-error="phoneError"
+      :send-notice="sendNotice"
+      :offers-existing-code="offersExistingCode"
       :sending="sending"
       :resend-seconds="resendSeconds"
       :can-send="canSend"
@@ -15,6 +17,7 @@
       @phone-changed="setPhone"
       @code-changed="setCode"
       @send-requested="sendCode"
+      @existing-code-requested="enterExistingCode"
       @confirm-requested="confirmCode"
       @change-number-requested="changeNumber"
       @invalid-phone-submitted="rejectPhone"
@@ -46,6 +49,8 @@ const {
   code,
   phoneInvalid,
   phoneError,
+  sendNotice,
+  offersExistingCode,
   pending,
   sending,
   resendSeconds,
@@ -54,6 +59,7 @@ const {
   setPhone,
   setCode,
   rejectPhone,
+  enterExistingCode,
   sendCode,
   confirmCode,
   changeNumber,
@@ -69,7 +75,12 @@ async function focusActiveEntry() {
     return;
   }
 
-  if (step.value === "phone" && phoneError.value !== "") {
+  const hasPhoneFeedback =
+    phoneError.value !== "" ||
+    sendNotice.value !== null ||
+    offersExistingCode.value;
+
+  if (step.value === "phone" && hasPhoneFeedback) {
     entry.value.focus({ preventScroll: true });
 
     return;

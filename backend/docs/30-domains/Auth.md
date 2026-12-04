@@ -57,6 +57,10 @@ Employees/customers-проекции отделены
 [staff controller](../../src/staff-users/transport/staff-users.controller.ts).
 
 Текущие v2 OTP/refresh/logout/me остаются опубликованными.
+`RequestOtpUseCase` проверяет известное локальное ограничение провайдера до
+создания challenge. Репозиторий учитывает такой запрос только в лимите
+проверенного источника. [Правила выдачи OTP](../../../docs/30-domain/Identity-and-access.md#otp-и-ограничения-выдачи).
+
 Logout controller/use case/repository сохраняют
 [ADR-009](../../../docs/20-architecture/ADR/ADR-009-explicit-logout-push-contract.md),
 с контекстным уточнением активной ветки по ADR-017. Поведение публикации,

@@ -8,6 +8,7 @@ import {
 } from "vue";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { STAFF_SESSION_EXPIRED_MESSAGE } from "../../shared/ui/SourceToast/SourceToast.constants";
+import type { ToastContent } from "../../shared/ui/SourceToast/SourceToast.types";
 import { useSessionStore } from "../session/session.store";
 import { requestOtp } from "./auth.api";
 import {
@@ -16,7 +17,7 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_PATTERN,
 } from "./useAuthEntry.constants";
-import type { AuthStep } from "./useAuthEntry.types";
+import type { AuthStep, LocallyIssuedCode } from "./useAuthEntry.types";
 import {
   canMaskPhoneInput,
   displayPhone,
@@ -31,13 +32,14 @@ export function useAuthEntry() {
   const requestedPhone = shallowRef("");
   const code = shallowRef("");
   const phoneInvalid = shallowRef(false);
+  const sendNotice = shallowRef<ToastContent | null>(null);
+  const codeMayBeAvailable = shallowRef(false);
   const pending = shallowRef(false);
   const sending = shallowRef(false);
   const retryDeadlines = shallowReactive(new Map<string, number>());
   const clockMs = shallowRef(Date.now());
   let cooldownTimer: ReturnType<typeof setInterval> | undefined;
-  let rejectedAttempts = 0;
-  let issuedRetryDeadline: number | undefined;
+  let locallyIssuedCode: LocallyIssuedCode | null = null;
   let activeOtpRequest: AbortController | null = null;
   let disposed = false;
   // После попытки выхода прежний шаг входа больше не нужен.
@@ -55,6 +57,13 @@ export function useAuthEntry() {
       : Math.max(0, Math.ceil((deadline - clockMs.value) / COOLDOWN_SECOND_MS));
   });
   const busy = computed(() => pending.value || sending.value);
+  const offersExistingCode = computed(
+    () =>
+      codeMayBeAvailable.value &&
+      (step.value === "phone" ||
+        step.value === "expired" ||
+        step.value === "exhausted"),
+  );
   const visiblePhone = computed(() =>
     step.value === "phone" || requestedPhone.value === ""
       ? phone.value
@@ -81,17 +90,14 @@ export function useAuthEntry() {
     notice.show("error", message, "auth");
   }
 
-  function reportSendError(message: string) {
-    notice.show(
-      "error",
-      message,
-      step.value === "phone" ? "auth-phone" : "auth",
-    );
-  }
-
   function setPhone(value: string) {
     if (value !== phone.value) {
       notice.clear("auth-phone");
+      sendNotice.value = null;
+    }
+
+    if (normalizePhone(value) !== normalizedPhone.value) {
+      codeMayBeAvailable.value = false;
     }
 
     phone.value = value;
@@ -143,6 +149,21 @@ export function useAuthEntry() {
     cooldownTimer ??= setInterval(updateCooldowns, COOLDOWN_SECOND_MS);
   }
 
+  function enterExistingCode() {
+    const number = targetPhone.value;
+
+    if (!number || busy.value || !offersExistingCode.value) {
+      return;
+    }
+
+    requestedPhone.value = number;
+    code.value = "";
+    codeMayBeAvailable.value = false;
+    locallyIssuedCode = null;
+    sendNotice.value = null;
+    step.value = "otp";
+  }
+
   async function sendCode() {
     const number = targetPhone.value;
 
@@ -160,6 +181,7 @@ export function useAuthEntry() {
 
     notice.clear("auth");
     notice.clear("auth-phone");
+    sendNotice.value = null;
     activeOtpRequest = controller;
     sending.value = true;
 
@@ -175,33 +197,42 @@ export function useAuthEntry() {
 
     switch (outcome.kind) {
       case "sent":
+        codeMayBeAvailable.value = false;
         requestedPhone.value = number;
         code.value = "";
         step.value = "otp";
         imposeCooldown(number, outcome.retryAfterSeconds);
-        issuedRetryDeadline = retryDeadlines.get(number);
-        rejectedAttempts = 0;
+        locallyIssuedCode = {
+          rejectedAttempts: 0,
+          retryDeadline: retryDeadlines.get(number),
+        };
 
         return;
       case "rate-limited":
-        if (outcome.retryAfterSeconds !== null) {
-          imposeCooldown(number, outcome.retryAfterSeconds);
-        }
+        codeMayBeAvailable.value = true;
 
-        reportSendError(AUTH_MESSAGES.cooldown);
+        if (
+          outcome.retryAfterSeconds !== null &&
+          outcome.retryAfterSeconds > 0
+        ) {
+          imposeCooldown(number, outcome.retryAfterSeconds);
+        } else {
+          sendNotice.value = { type: "info", message: AUTH_MESSAGES.cooldown };
+        }
 
         return;
       case "invalid-phone":
+        resetEntry();
         phoneInvalid.value = true;
-        step.value = "phone";
-
-        return;
-      case "unavailable":
-        reportSendError(AUTH_MESSAGES.sendUnavailable);
 
         return;
       case "uncertain":
-        reportSendError(AUTH_MESSAGES.sendUncertain);
+        codeMayBeAvailable.value = true;
+        locallyIssuedCode = null;
+        sendNotice.value = {
+          type: "info",
+          message: AUTH_MESSAGES.sendUncertain,
+        };
 
         return;
       case "cancelled":
@@ -214,9 +245,15 @@ export function useAuthEntry() {
   }
 
   function rejectCode() {
-    rejectedAttempts += 1;
+    if (locallyIssuedCode === null) {
+      step.value = "invalid-code";
 
-    if (rejectedAttempts < OTP_MAX_ATTEMPTS) {
+      return;
+    }
+
+    locallyIssuedCode.rejectedAttempts += 1;
+
+    if (locallyIssuedCode.rejectedAttempts < OTP_MAX_ATTEMPTS) {
       step.value = "invalid-code";
 
       return;
@@ -225,11 +262,13 @@ export function useAuthEntry() {
     const number = requestedPhone.value;
 
     // Снимаем ожидание выдачи этого кода, сохраняя более поздний Retry-After.
-    if (retryDeadlines.get(number) === issuedRetryDeadline) {
+    if (retryDeadlines.get(number) === locallyIssuedCode.retryDeadline) {
       retryDeadlines.delete(number);
     }
 
     code.value = "";
+    codeMayBeAvailable.value = false;
+    locallyIssuedCode = null;
     step.value = "exhausted";
   }
 
@@ -239,6 +278,7 @@ export function useAuthEntry() {
     }
 
     notice.clear("auth");
+    sendNotice.value = null;
 
     if (step.value === "invalid-code") {
       step.value = "otp";
@@ -271,6 +311,8 @@ export function useAuthEntry() {
         return;
       case "expired-code":
         code.value = "";
+        codeMayBeAvailable.value = false;
+        locallyIssuedCode = null;
         step.value = "expired";
 
         return;
@@ -301,8 +343,9 @@ export function useAuthEntry() {
     code.value = "";
     requestedPhone.value = "";
     phoneInvalid.value = false;
-    rejectedAttempts = 0;
-    issuedRetryDeadline = undefined;
+    codeMayBeAvailable.value = false;
+    sendNotice.value = null;
+    locallyIssuedCode = null;
   }
 
   async function changeNumber() {
@@ -363,6 +406,8 @@ export function useAuthEntry() {
     code: readonly(code),
     phoneInvalid: readonly(phoneInvalid),
     phoneError,
+    sendNotice: readonly(sendNotice),
+    offersExistingCode,
     pending: readonly(pending),
     sending: readonly(sending),
     resendSeconds,
@@ -371,6 +416,7 @@ export function useAuthEntry() {
     setPhone,
     setCode,
     rejectPhone,
+    enterExistingCode,
     sendCode,
     confirmCode,
     changeNumber,

@@ -1,5 +1,6 @@
 import { otpCodePattern } from "../../auth/domain/otp-policy.constants";
 import {
+  bootstrapAdminSlots,
   deliveryEnvironments,
   developmentEnvironments,
   localEnvironment,
@@ -7,7 +8,10 @@ import {
   smsPilotEmulatorApiKey,
   smsPilotProvider,
 } from "./environment.constants";
-import type { DeliveryEnvironment } from "./environment.types";
+import type {
+  BootstrapAdministrator,
+  DeliveryEnvironment,
+} from "./environment.types";
 
 function requireEnvironmentVariable(
   environment: NodeJS.ProcessEnv,
@@ -70,13 +74,62 @@ export function validateEnvironment(
   validateVapidConfiguration(environment);
   getCorsOrigins(environment);
   validateEnvironmentSpecificVariables(environment, nodeEnvironment);
-  const phone = environment.BOOTSTRAP_ADMIN_PHONE;
-
-  if (phone !== undefined && phone.trim() && !phonePattern.test(phone)) {
-    throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
-  }
 
   return environment;
+}
+
+export function validateDevelopmentDeliveryEnvironment(
+  environment: NodeJS.ProcessEnv,
+): void {
+  validateEnvironment(environment);
+
+  if (
+    getBootstrapAdministrators(environment).length !==
+    bootstrapAdminSlots.length
+  ) {
+    throw new Error("Development delivery requires both named administrators");
+  }
+}
+
+export function getBootstrapAdministrators(
+  environment: NodeJS.ProcessEnv,
+): BootstrapAdministrator[] {
+  const administrators: BootstrapAdministrator[] = [];
+
+  for (const slot of bootstrapAdminSlots) {
+    const name = environment[slot.name]?.trim();
+    const phone = environment[slot.phone]?.trim();
+
+    if (!name && !phone) {
+      continue;
+    }
+
+    if (!name) {
+      throw new Error(`Invalid environment variable: ${slot.name}`);
+    }
+
+    if (
+      !phone ||
+      !phonePattern.test(phone) ||
+      administrators.some((administrator) => administrator.phone === phone)
+    ) {
+      throw new Error(`Invalid environment variable: ${slot.phone}`);
+    }
+
+    administrators.push({ name, phone });
+  }
+
+  if (administrators.length > 0 || !environment.BOOTSTRAP_ADMIN_PHONE?.trim()) {
+    return administrators;
+  }
+
+  const phone = requireEnvironmentVariable(
+    environment,
+    "BOOTSTRAP_ADMIN_PHONE",
+    phonePattern,
+  );
+
+  return [{ phone, name: null }];
 }
 
 function validateVapidConfiguration(environment: NodeJS.ProcessEnv): void {
@@ -127,10 +180,11 @@ function validateEnvironmentSpecificVariables(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
 ): void {
+  const administrators = getBootstrapAdministrators(environment);
   const smsProvider = environment.AUTH_SMS_PROVIDER;
 
   if (smsProvider === smsPilotProvider) {
-    validateSmsPilotConfiguration(environment, nodeEnvironment);
+    validateSmsPilotConfiguration(environment, nodeEnvironment, administrators);
 
     return;
   }
@@ -186,6 +240,7 @@ function validateEnvironmentSpecificVariables(
 function validateSmsPilotConfiguration(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
+  administrators: readonly BootstrapAdministrator[],
 ): void {
   if (nodeEnvironment === "staging") {
     throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
@@ -212,12 +267,11 @@ function validateSmsPilotConfiguration(
   );
 
   if (nodeEnvironment === "development") {
-    const adminPhone = requireEnvironmentVariable(
-      environment,
-      "BOOTSTRAP_ADMIN_PHONE",
-    );
+    if (administrators.length === 0) {
+      throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
+    }
 
-    if (adminPhone === testPhone) {
+    if (administrators.some(({ phone }) => phone === testPhone)) {
       throw new Error("Invalid environment variable: SMS_PILOT_TEST_PHONE");
     }
   }

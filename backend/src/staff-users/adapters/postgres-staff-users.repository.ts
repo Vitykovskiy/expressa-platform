@@ -205,12 +205,13 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
   async findOrCreateForOperations(
     phoneE164: string,
     role: UserRole,
+    name: string | null = null,
   ): Promise<OperationsUserCreation> {
     const accountContext = accountContextForRole(role);
     const inserted = await this.client.query<DatabaseRow>(
-      `INSERT INTO users(phone_e164, account_context) VALUES ($1, $2)
+      `INSERT INTO users(phone_e164, account_context, name) VALUES ($1, $2, $3)
        ON CONFLICT (phone_e164, account_context) DO NOTHING RETURNING id`,
-      [phoneE164, accountContext],
+      [phoneE164, accountContext, name],
     );
     const account = await this.client.query<DatabaseRow>(
       "SELECT id FROM users WHERE phone_e164 = $1 AND account_context = $2 FOR UPDATE",

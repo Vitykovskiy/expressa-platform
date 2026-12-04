@@ -51,6 +51,8 @@ export type SessionLogout =
   { status: "revoked"; session: AuthSession } | { status: "unavailable" };
 
 export interface AuthRepository {
+  hasActiveStaffAccess(phoneE164: string): Promise<boolean>;
+  recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void>;
   findOpenOtpChallenge(phoneE164: string): Promise<StoredOtpChallenge | null>;
   reserveOtpChallenge(
     phoneE164: string,

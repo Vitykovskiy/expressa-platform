@@ -36,9 +36,8 @@ scope: backend
 фиксируются в собственных транзакционных границах. [Catalog runner](../../src/catalog/adapters/postgres-catalog-command.runner.ts),
 [Order unit of work](../../src/orders/adapters/postgres-order-unit-of-work.ts).
 
-Seed детерминированно создаёт каноничное меню и bootstrap administrator при
-`BOOTSTRAP_ADMIN_PHONE`. Повторный seed после инициализации сохраняет этот
-каноничный набор. Staging и production не входят в поддерживаемую поставку.
+Seed детерминированно создаёт каноничное меню и предустановленных администраторов.
+Staging и production не входят в поддерживаемую поставку.
 
 В `product_price_choices.portion_label` хранится непустая текстовая подпись до
 120 символов. Частичный уникальный индекс исключает совпадение нормализованных
@@ -107,9 +106,10 @@ transfer/hydration и seed/CLI. Lock order, rechecks и совместный rol
 
 ## Bootstrap и существующая CLI
 
-Seed сохраняет детерминированный каталог и создаёт для
-`BOOTSTRAP_ADMIN_PHONE` staff-аккаунт и employee с ролью administrator.
-У bootstrap-аккаунта допустимо пустое имя `null`.
+Seed создаёт staff-аккаунт и employee с ролью `administrator` для каждого
+[настроенного номера](../../../docs/70-deployment/Environments.md#предустановленные-администраторы).
+Имя из пары применяется при создании аккаунта. При резервном
+`BOOTSTRAP_ADMIN_PHONE` имя нового аккаунта остаётся `null`.
 
 Из `backend` существующая команда
 `npm run staff -- upsert --phone +7XXXXXXXXXX --role barista|administrator|customer`

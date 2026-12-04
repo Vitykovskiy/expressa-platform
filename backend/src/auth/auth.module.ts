@@ -1,7 +1,10 @@
 import type { AuthRepository } from "./application/auth-repository.types";
 import type { OtpCodeGenerator } from "./application/otp-code-generator.types";
 import type { AuthCrypto } from "./application/auth-crypto.types";
-import type { SmsSender } from "./application/sms-sender.types";
+import type {
+  SmsRecipientPolicy,
+  SmsSender,
+} from "./application/sms-sender.types";
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DatabaseModule } from "../platform/database/database.module";
@@ -106,9 +109,9 @@ import { SessionGuard } from "./transport/session.guard";
     },
     {
       provide: smsSenderPort,
-      inject: [ConfigService],
-      useFactory: (configuration: ConfigService) =>
-        createSmsSender(getAuthConfiguration(configuration)),
+      inject: [ConfigService, authRepositoryPort],
+      useFactory: (configuration: ConfigService, repository: AuthRepository) =>
+        createSmsSender(getAuthConfiguration(configuration), repository),
     },
     {
       provide: RequestOtpUseCase,
@@ -235,14 +238,20 @@ function createOtpCodeGenerator(configuration: AuthModuleConfiguration) {
   return new SecureOtpCodeGenerator();
 }
 
-function createSmsSender(configuration: AuthModuleConfiguration) {
+function createSmsSender(
+  configuration: AuthModuleConfiguration,
+  repository: AuthRepository,
+) {
   if (configuration.smsProvider === smsPilotProvider) {
     const key = requireConfigurationValue(
       configuration.smsPilotApiKey,
       "SMS_PILOT_API_KEY",
     );
 
-    return new SmsPilotSender(key, getSmsPilotAllowedPhones(configuration));
+    return new SmsPilotSender(
+      key,
+      getSmsPilotRecipientPolicy(configuration, repository),
+    );
   }
 
   if (
@@ -270,9 +279,10 @@ function createSmsSender(configuration: AuthModuleConfiguration) {
   });
 }
 
-function getSmsPilotAllowedPhones(
+function getSmsPilotRecipientPolicy(
   configuration: AuthModuleConfiguration,
-): readonly string[] | undefined {
+  repository: AuthRepository,
+): SmsRecipientPolicy | undefined {
   if (configuration.environment === "production") {
     return undefined;
   }
@@ -283,15 +293,11 @@ function getSmsPilotAllowedPhones(
   );
 
   if (configuration.environment === "development") {
-    const adminPhone = requireConfigurationValue(
-      configuration.bootstrapAdminPhone,
-      "BOOTSTRAP_ADMIN_PHONE",
-    );
-
-    return [testPhone, adminPhone];
+    return (phone) =>
+      phone === testPhone || repository.hasActiveStaffAccess(phone);
   }
 
-  return [testPhone];
+  return (phone) => phone === testPhone;
 }
 
 function getAuthConfiguration(
@@ -310,7 +316,6 @@ function getAuthConfiguration(
     allowedOrigins: getCorsOrigins({
       CORS_ORIGINS: configuration.get<string>("CORS_ORIGINS"),
     }),
-    bootstrapAdminPhone: configuration.get<string>("BOOTSTRAP_ADMIN_PHONE"),
     developmentOtp: configuration.get<string>("AUTH_DEVELOPMENT_OTP"),
     environment,
     jwtSecret: requireConfigurationValue(

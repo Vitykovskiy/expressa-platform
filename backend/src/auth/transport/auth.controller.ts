@@ -10,6 +10,7 @@ import {
   Post,
   Req,
   Res,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
@@ -91,6 +92,7 @@ export class AuthController {
   @ApiResponse({
     status: HttpStatus.SERVICE_UNAVAILABLE,
     type: ApiHttpErrorDto,
+    description: "Delivery could not be completed or confirmed.",
   })
   async requestCode(
     @Body() body: RequestOtpDto,
@@ -109,6 +111,10 @@ export class AuthController {
         // Retry-After передаёт фактический остаток ограничения в секундах.
         // Репозиторий рассчитывает его по времени отправки или по окну квоты.
         response.header("Retry-After", String(error.retryAfterSeconds));
+      }
+
+      if (error instanceof OtpDeliveryUnavailableError) {
+        throw new ServiceUnavailableException();
       }
 
       throwSafeAuthError(error);
@@ -438,10 +444,7 @@ function throwSafeAuthError(error: unknown): never {
     );
   }
 
-  if (
-    error instanceof OtpDeliveryUnavailableError ||
-    error instanceof SessionCreationUnavailableError
-  ) {
+  if (error instanceof SessionCreationUnavailableError) {
     throw new HttpException(
       authErrorResponses.serviceUnavailable,
       HttpStatus.SERVICE_UNAVAILABLE,

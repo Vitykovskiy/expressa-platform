@@ -18,6 +18,7 @@ import {
 } from "./account-membership.constants";
 import { readAccountMemberships, readAuthContext } from "./account-membership";
 import type { AuthContext } from "../domain/auth.types";
+import { OtpRateLimitedError } from "../domain/auth.errors";
 import {
   otpMaxAttempts,
   otpResendIntervalMs,
@@ -29,11 +30,6 @@ import {
 import type { DatabaseRow } from "./postgres-auth.repository.types";
 
 class SessionIdConflictError extends Error {}
-class OtpSecurityThrottleExceededError extends Error {
-  constructor(readonly retryAfterSeconds: number) {
-    super("OTP security throttle exceeded.");
-  }
-}
 
 async function reserveOtpSecurityThrottle(
   client: PoolClient,
@@ -46,8 +42,19 @@ async function reserveOtpSecurityThrottle(
     ["source", sourceId, otpSecuritySourceLimit],
     ["provider", "sms", otpSecurityProviderLimit],
   ] as const) {
-    const result = await client.query<DatabaseRow>(
-      `INSERT INTO auth_otp_security_throttles
+    await reserveOtpThrottleBucket(client, scope, key, limit, now);
+  }
+}
+
+async function reserveOtpThrottleBucket(
+  client: PoolClient,
+  scope: "phone" | "source" | "provider",
+  key: string,
+  limit: number,
+  now: Date,
+): Promise<void> {
+  const result = await client.query<DatabaseRow>(
+    `INSERT INTO auth_otp_security_throttles
          (scope, throttle_key, window_started_at, attempts)
        VALUES ($1, $2, $3, 1)
        ON CONFLICT (scope, throttle_key) DO UPDATE
@@ -58,35 +65,53 @@ async function reserveOtpSecurityThrottle(
              WHEN auth_otp_security_throttles.window_started_at <= $3 - ($4 * interval '1 millisecond')
              THEN 1 ELSE auth_otp_security_throttles.attempts + 1 END
        RETURNING window_started_at, attempts`,
-      [scope, key, now, otpSecurityWindowMs],
-    );
-    const row = result.rows[0];
+    [scope, key, now, otpSecurityWindowMs],
+  );
+  const row = result.rows[0];
 
-    if (row === undefined) {
-      throw new Error("Missing throttle result.");
-    }
+  if (row === undefined) {
+    throw new Error("Missing throttle result.");
+  }
 
-    const attempts = Number(row.attempts);
+  const attempts = Number(row.attempts);
 
-    if (attempts > limit) {
-      const windowStartedAt = readDate(row, "window_started_at");
+  if (attempts > limit) {
+    const windowStartedAt = readDate(row, "window_started_at");
+    const remainingMs =
+      otpSecurityWindowMs - (now.getTime() - windowStartedAt.getTime());
 
-      throw new OtpSecurityThrottleExceededError(
-        Math.max(
-          1,
-          Math.ceil(
-            (otpSecurityWindowMs -
-              (now.getTime() - windowStartedAt.getTime())) /
-              1_000,
-          ),
-        ),
-      );
-    }
+    throw new OtpRateLimitedError(Math.max(1, Math.ceil(remainingMs / 1_000)));
   }
 }
 
 export class PostgresAuthRepository implements AuthRepository {
   constructor(private readonly pool: Pool) {}
+
+  async hasActiveStaffAccess(phoneE164: string): Promise<boolean> {
+    const result = await this.pool.query<{ allowed: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM users
+         JOIN employees ON employees.user_id = users.id
+         WHERE users.phone_e164 = $1 AND users.account_context = 'staff'
+           AND users.blocked_at IS NULL AND employees.access_disabled_at IS NULL
+       ) AS allowed`,
+      [phoneE164],
+    );
+
+    return result.rows[0]?.allowed === true;
+  }
+
+  async recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void> {
+    await this.withTransaction((client) =>
+      reserveOtpThrottleBucket(
+        client,
+        "source",
+        sourceId,
+        otpSecuritySourceLimit,
+        now,
+      ),
+    );
+  }
 
   async findOpenOtpChallenge(
     phoneE164: string,
@@ -169,7 +194,7 @@ export class PostgresAuthRepository implements AuthRepository {
         };
       });
     } catch (error) {
-      if (error instanceof OtpSecurityThrottleExceededError) {
+      if (error instanceof OtpRateLimitedError) {
         return {
           status: "rate_limited",
           retryAfterSeconds: error.retryAfterSeconds,
