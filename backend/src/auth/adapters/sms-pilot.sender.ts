@@ -19,7 +19,11 @@ export class SmsPilotSender implements SmsSender {
   ) {}
 
   canSendTo(phone: RussianPhone): boolean | Promise<boolean> {
-    return this.recipientPolicy?.(phone) ?? true;
+    return this.recipientPolicy?.canSendTo(phone) ?? true;
+  }
+
+  concealsOutcomeFor(phone: RussianPhone): boolean {
+    return this.recipientPolicy?.concealsOutcomeFor?.(phone) ?? false;
   }
 
   async send(phone: RussianPhone, code: string): Promise<void> {

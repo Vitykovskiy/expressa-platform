@@ -11,6 +11,7 @@ import {
   otpResendIntervalMs,
 } from "../domain/otp-policy.constants";
 import { normalizeRussianPhone } from "../domain/phone";
+import type { RussianPhone } from "../domain/phone.types";
 import type { RequestOtpResult } from "./request-otp.use-case.types";
 
 export class OtpDeliveryUnavailableError extends Error {
@@ -30,6 +31,31 @@ export class RequestOtpUseCase {
 
   async execute(phone: string, sourceId: string): Promise<RequestOtpResult> {
     const phoneE164 = normalizeRussianPhone(phone);
+
+    try {
+      await this.requestDelivery(phoneE164, sourceId);
+    } catch (error) {
+      if (
+        !this.smsSender.concealsOutcomeFor?.(phoneE164) ||
+        !(
+          error instanceof OtpDeliveryUnavailableError ||
+          error instanceof OtpRateLimitedError
+        )
+      ) {
+        throw error;
+      }
+    }
+
+    return {
+      retryAfterSeconds: otpResendIntervalMs / 1_000,
+      expiresInSeconds: otpLifetimeMs / 1_000,
+    };
+  }
+
+  private async requestDelivery(
+    phoneE164: RussianPhone,
+    sourceId: string,
+  ): Promise<void> {
     const now = this.clock.now();
 
     if ((await this.smsSender.canSendTo?.(phoneE164)) === false) {
@@ -90,10 +116,5 @@ export class RequestOtpUseCase {
 
       throw new OtpDeliveryUnavailableError();
     }
-
-    return {
-      retryAfterSeconds: otpResendIntervalMs / 1_000,
-      expiresInSeconds: otpLifetimeMs / 1_000,
-    };
   }
 }

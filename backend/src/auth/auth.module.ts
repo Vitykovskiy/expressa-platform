@@ -293,11 +293,14 @@ function getSmsPilotRecipientPolicy(
   );
 
   if (configuration.environment === "development") {
-    return (phone) =>
-      phone === testPhone || repository.hasActiveStaffAccess(phone);
+    return {
+      canSendTo: (phone) =>
+        phone === testPhone || repository.hasActiveStaffAccess(phone),
+      concealsOutcomeFor: (phone) => phone !== testPhone,
+    };
   }
 
-  return (phone) => phone === testPhone;
+  return { canSendTo: (phone) => phone === testPhone };
 }
 
 function getAuthConfiguration(
