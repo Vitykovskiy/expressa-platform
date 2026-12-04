@@ -1,7 +1,6 @@
 export interface OrderActionDialogCopy {
   readonly title: string;
   readonly description: string;
-  readonly action: string;
 }
 
 export interface OrderActionDialogProps {

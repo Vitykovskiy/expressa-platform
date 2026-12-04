@@ -90,9 +90,7 @@ export async function readIdentity(
     kind: "identity",
     identity: {
       id: dto.id,
-      phone: dto.phoneE164,
       context: dto.context,
-      customer: dto.customer,
       employee: dto.employee,
     },
   };
@@ -100,7 +98,7 @@ export async function readIdentity(
 
 export async function endSession(
   signal: AbortSignal,
-  pushSubscription: LogoutPushProof | null = null,
+  pushSubscription: LogoutPushProof | null,
 ): Promise<boolean> {
   const response = await requestApi(SESSION_ENDPOINTS.logout, {
     method: "POST",
@@ -186,15 +184,6 @@ function isCurrentUser(value: unknown): value is CurrentUserDto {
     typeof value.phoneE164 !== "string" ||
     !/^\+7\d{10}$/.test(value.phoneE164)
   ) {
-    return false;
-  }
-
-  if (!(
-    "role" in value &&
-    (value.role === "customer" ||
-      value.role === "barista" ||
-      value.role === "administrator")
-  )) {
     return false;
   }
 

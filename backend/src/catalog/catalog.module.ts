@@ -1,8 +1,10 @@
 import { Module } from "@nestjs/common";
-import type { Pool } from "pg";
 import { AuthModule } from "../auth/auth.module";
 import { DatabaseModule } from "../platform/database/database.module";
-import { DatabaseService } from "../platform/database/database.service";
+import {
+  createPoolProxy,
+  DatabaseService,
+} from "../platform/database/database.service";
 import { PostgresAdminCatalogRepository } from "./adapters/postgres-admin-catalog.repository";
 import { PostgresCatalogCommandRunner } from "./adapters/postgres-catalog-command.runner";
 import { PostgresCategoriesRepository } from "./adapters/postgres-categories.repository";
@@ -182,15 +184,3 @@ import { SourceMenuController } from "./transport/source-menu.controller";
   ],
 })
 export class CatalogModule {}
-
-function createPoolProxy(database: DatabaseService): Pool {
-  return new Proxy({} as Pool, {
-    get: (_target, property) => {
-      const value = database.connectionPool[property as keyof Pool];
-
-      return typeof value === "function"
-        ? value.bind(database.connectionPool)
-        : value;
-    },
-  });
-}

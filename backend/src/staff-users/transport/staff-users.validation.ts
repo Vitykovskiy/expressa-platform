@@ -1,5 +1,8 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
+import { userRoles } from "../../auth/domain/auth.constants";
 import type { StaffRole, UserRole } from "../../auth/domain/auth.types";
+import type { CurrentAuth } from "../../auth/transport/current-auth.decorator.types";
+import type { UserCommandContext } from "../application/staff-users.repository.types";
 import type {
   StaffUserDetails,
   StaffUserFilter,
@@ -10,6 +13,22 @@ import {
   userIdPattern,
   userPhonePattern,
 } from "./staff-users.validation.constants";
+import type { StaffUsersRequestContext } from "./staff-users.controller.types";
+
+export function readUserCommandContext(
+  auth: CurrentAuth,
+  request: StaffUsersRequestContext,
+  missingRequestIdMessage = "Missing request identifier.",
+): UserCommandContext {
+  const { userId: actorId, sessionId } = auth;
+  const { requestId } = request;
+
+  if (typeof requestId !== "string" || requestId.trim() === "") {
+    throw new Error(missingRequestIdMessage);
+  }
+
+  return { actorId, sessionId, requestId };
+}
 
 export function invalidUserField(path: string): HttpException {
   return new HttpException(
@@ -31,15 +50,13 @@ export function parseUserId(value: unknown): string {
 }
 
 export function parseUserRole(value: unknown): UserRole {
-  if (!(
-    value === "customer" ||
-    value === "barista" ||
-    value === "administrator"
-  )) {
+  const role = userRoles.find((role) => role === value);
+
+  if (role === undefined) {
     throw invalidUserField("role");
   }
 
-  return value;
+  return role;
 }
 
 export function parseCreateUser(body: unknown): StaffUserDetails {

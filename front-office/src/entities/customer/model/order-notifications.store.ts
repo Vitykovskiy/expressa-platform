@@ -9,7 +9,7 @@ import { initialOrderNotificationsState } from "./order-notifications.store.cons
 import { getOrderNotificationsDependencies } from "./order-notifications.store.dependencies";
 import type { OrderNotificationsState } from "./order-notifications.store.types";
 
-const operationLocks = new WeakMap<object, Promise<void>>();
+const operationLocks = new WeakSet<object>();
 
 export const useOrderNotificationsStore = defineStore("order-notifications", {
   state: (): OrderNotificationsState => ({ ...initialOrderNotificationsState }),
@@ -38,33 +38,23 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         return;
       }
 
+      const unavailable = getPushUnavailableState();
+
+      if (unavailable !== null) {
+        this.association = null;
+        this.version = null;
+        this.subscription = null;
+        this.state = unavailable;
+
+        return;
+      }
+
       const snapshot = this.snapshot();
-
-      if (!supportsPush()) {
-        if (this.owns(snapshot)) {
-          this.association = null;
-          this.version = null;
-          this.subscription = null;
-          this.state = "unsupported";
-        }
-
-        return;
-      }
-
-      if (Notification.permission === "denied") {
-        if (this.owns(snapshot)) {
-          this.association = null;
-          this.version = null;
-          this.subscription = null;
-          this.state = "denied";
-        }
-
-        return;
-      }
 
       this.operation = "inspect";
       this.state = "checking";
-      const work = (async () => {
+
+      return runWithOperationLock(this, async () => {
         try {
           if (snapshot.accessToken !== null && snapshot.accountId !== null) {
             const dependencies = getOrderNotificationsDependencies();
@@ -102,13 +92,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             return;
           }
 
-          const dependencies = getOrderNotificationsDependencies();
-          const inspection = await dependencies.readProtected((accessToken) =>
-            createPushApi(dependencies.apiClient).inspectSubscription(
-              accessToken,
-              subscription,
-            ),
-          );
+          const inspection = await inspectPushSubscription(subscription);
 
           if (!this.owns(snapshot)) {
             return;
@@ -134,14 +118,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             this.operation = null;
           }
         }
-      })();
-
-      operationLocks.set(this, work);
-      try {
-        await work;
-      } finally {
-        operationLocks.delete(this);
-      }
+      });
     },
     async readLogoutPushSubscription(): Promise<LogoutPushSubscription | null> {
       if (!supportsPush()) {
@@ -150,34 +127,8 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       return getBrowserSubscription();
     },
-    async enable(transfer = false): Promise<void> {
-      if (
-        this.operation !== null ||
-        this.accessToken === null ||
-        this.accountId === null
-      ) {
-        return;
-      }
-
-      if (operationLocks.has(this)) {
-        return;
-      }
-
-      if (!supportsPush()) {
-        this.state = "unsupported";
-
-        return;
-      }
-
-      if (Notification.permission === "denied") {
-        this.state = "denied";
-
-        return;
-      }
-
-      if (navigator.serviceWorker.controller === null) {
-        this.state = "failed_enable";
-
+    async enable(): Promise<void> {
+      if (this.operation !== null || operationLocks.has(this)) {
         return;
       }
 
@@ -188,8 +139,25 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         return;
       }
 
-      this.operation = transfer ? "transfer" : "enable";
-      const work = (async () => {
+      const unavailable = getPushUnavailableState();
+
+      if (unavailable !== null) {
+        this.state = unavailable;
+
+        return;
+      }
+
+      if (navigator.serviceWorker.controller === null) {
+        this.state = "failed_enable";
+
+        return;
+      }
+
+      const action = snapshot.association === "other" ? "transfer" : "enable";
+
+      this.operation = action;
+
+      return runWithOperationLock(this, async () => {
         let subscription: PushSubscriptionRequest | null = null;
 
         try {
@@ -212,19 +180,19 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             accessToken,
             snapshot.publicKey,
           );
-          if (!this.owns(snapshot) || subscription === null) {
+          if (!this.owns(snapshot)) {
             return;
           }
 
           const response = await createPushApi(
             getOrderNotificationsDependencies().apiClient,
           ).associateSubscription(accessToken, {
-            action: transfer ? "transfer" : "enable",
-            expectedVersion: transfer ? snapshot.version : null,
+            action,
+            expectedVersion: action === "transfer" ? snapshot.version : null,
             subscription,
           });
 
-          if (!this.owns(snapshot) || subscription === null) {
+          if (!this.owns(snapshot)) {
             return;
           }
 
@@ -244,21 +212,14 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           }
 
           try {
-            const currentSubscription = subscription;
-            const dependencies = getOrderNotificationsDependencies();
-            const inspection = await dependencies.readProtected((token) =>
-              createPushApi(dependencies.apiClient).inspectSubscription(
-                token,
-                currentSubscription,
-              ),
-            );
+            const inspection = await inspectPushSubscription(subscription);
 
             if (!this.owns(snapshot)) {
               return;
             }
 
             this.association = inspection.association;
-            this.subscription = currentSubscription;
+            this.subscription = subscription;
             this.version = inspection.version;
 
             if (inspection.association === "current") {
@@ -278,21 +239,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             this.operation = null;
           }
         }
-      })();
-
-      operationLocks.set(this, work);
-      try {
-        await work;
-      } finally {
-        operationLocks.delete(this);
-      }
+      });
     },
     async disable(): Promise<void> {
-      if (this.operation !== null || this.subscription === null) {
-        return;
-      }
-
-      if (operationLocks.has(this)) {
+      if (this.operation !== null || operationLocks.has(this)) {
         return;
       }
 
@@ -304,7 +254,8 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
       }
 
       this.operation = "disable";
-      const work = (async () => {
+
+      return runWithOperationLock(this, async () => {
         let serverStopped = false;
         let localStopped: boolean;
 
@@ -361,14 +312,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         this.version = null;
         this.state = this.accountId === null ? "anonymous_off" : "off_current";
         this.operation = null;
-      })();
-
-      operationLocks.set(this, work);
-      try {
-        await work;
-      } finally {
-        operationLocks.delete(this);
-      }
+      });
     },
     snapshot() {
       return {
@@ -396,11 +340,44 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
   },
 });
 
+async function runWithOperationLock(
+  store: object,
+  operation: () => Promise<void>,
+): Promise<void> {
+  const work = operation();
+
+  operationLocks.add(store);
+  try {
+    await work;
+  } finally {
+    operationLocks.delete(store);
+  }
+}
+
 function supportsPush(): boolean {
   return (
     "Notification" in window &&
     "serviceWorker" in navigator &&
     "PushManager" in window
+  );
+}
+
+function getPushUnavailableState(): "unsupported" | "denied" | null {
+  if (!supportsPush()) {
+    return "unsupported";
+  }
+
+  return Notification.permission === "denied" ? "denied" : null;
+}
+
+function inspectPushSubscription(subscription: PushSubscriptionRequest) {
+  const dependencies = getOrderNotificationsDependencies();
+
+  return dependencies.readProtected((token) =>
+    createPushApi(dependencies.apiClient).inspectSubscription(
+      token,
+      subscription,
+    ),
   );
 }
 

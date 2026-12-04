@@ -1,5 +1,6 @@
 import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
 import type { UsersTab } from "../users.types";
+import type { UserRowEmits } from "./UserRow.types";
 import type {
   EmployeePresentation,
   UsersFilter,
@@ -17,18 +18,14 @@ export interface UsersContentProps {
   readonly dialogSuspended: boolean;
 }
 
-export interface UsersContentEmits {
+export interface UsersContentEmits extends UserRowEmits {
   "update:tab": [value: UsersTab];
   "update:query": [value: string];
   "update:filter": [value: UsersFilter];
   create: [trigger: globalThis.HTMLButtonElement];
-  role: [
-    user: EmployeePresentation,
-    trigger: globalThis.HTMLButtonElement | null,
-  ];
-  access: [
-    user: EmployeePresentation,
-    trigger: globalThis.HTMLButtonElement | null,
-  ];
   retry: [];
+}
+
+export interface UsersContentHandle {
+  focusDirectory(): void;
 }

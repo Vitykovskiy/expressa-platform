@@ -16,13 +16,14 @@ export function maskMinuteTime(event: globalThis.Event): string | null {
     : digits;
 
   if (raw !== formatted) {
+    const beforeCaret = raw.slice(0, caret);
     const digitsBeforeCaret = Math.min(
       digits.length,
-      raw.slice(0, caret).replace(/\D/g, "").length,
+      beforeCaret.replace(/\D/g, "").length,
     );
     const afterColon =
       digitsBeforeCaret > 2 ||
-      (digitsBeforeCaret === 2 && raw.slice(0, caret).includes(":"));
+      (digitsBeforeCaret === 2 && beforeCaret.includes(":"));
     const nextCaret = digitsBeforeCaret + (hasMinutes && afterColon ? 1 : 0);
 
     input.value = formatted;

@@ -1,5 +1,3 @@
-import type { serviceTimeZone } from "../../shared/service-time.constants";
-
 export interface DailyHours {
   readonly opensAt: string;
   readonly closesAt: string;
@@ -8,12 +6,6 @@ export interface DailyHours {
 export interface SettingsInput {
   readonly weeklyHours: readonly DailyHours[];
   readonly slotCapacity: number;
-}
-
-export interface OperatingSettings extends SettingsInput {
-  readonly slotMinutes: 10;
-  readonly timeZone: typeof serviceTimeZone;
-  readonly updatedAt: string | null;
 }
 
 export interface SettingsDraft {
@@ -27,11 +19,11 @@ export interface SettingsContext {
 }
 
 export type SettingsReadOutcome =
-  | { readonly kind: "loaded"; readonly settings: OperatingSettings }
+  | { readonly kind: "loaded"; readonly settings: SettingsInput }
   | { readonly kind: "failed" | "cancelled" | "session-expired" };
 
 export type SettingsSaveOutcome =
-  | { readonly kind: "confirmed"; readonly settings: OperatingSettings }
+  | { readonly kind: "confirmed"; readonly settings: SettingsInput }
   | { readonly kind: "rejected" }
   | { readonly kind: "failed" }
   | { readonly kind: "session-expired" };

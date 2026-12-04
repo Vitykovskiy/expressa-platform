@@ -1,7 +1,6 @@
 import { CategoryAdminError } from "../domain/category-admin.policy";
 import type { CatalogValidationFields } from "../domain/catalog-validation.types";
 import type {
-  CategoryModifierGroupsAuditEvent,
   CategoryModifiersUnitOfWork,
   ReplaceCategoryModifierGroupsCommand,
 } from "./category-modifiers.repository.types";
@@ -55,10 +54,14 @@ export class ManageCategoryModifiersUseCase {
 
           return { before, after };
         },
-        (repository, result) =>
-          repository.writeAudit(
-            createAuditEvent(command, result.before, result.after),
-          ),
+        (repository, { before, after }) =>
+          repository.writeAudit({
+            actorId: command.actorId,
+            requestId: command.requestId,
+            categoryId: command.categoryId,
+            before,
+            after,
+          }),
       )
       .then((result) => result.after);
   }
@@ -70,18 +73,4 @@ function assertUniqueGroupIds(groupIds: readonly string[]): void {
       { path: "groupIds", reason: "Must not contain duplicates" },
     ]);
   }
-}
-
-function createAuditEvent(
-  command: ReplaceCategoryModifierGroupsCommand,
-  before: CategoryModifierGroupsAuditEvent["before"],
-  after: CategoryModifierGroupsAuditEvent["after"],
-): CategoryModifierGroupsAuditEvent {
-  return {
-    actorId: command.actorId,
-    requestId: command.requestId,
-    categoryId: command.categoryId,
-    before,
-    after,
-  };
 }

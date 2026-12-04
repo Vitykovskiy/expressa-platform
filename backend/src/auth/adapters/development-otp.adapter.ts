@@ -1,17 +1,14 @@
 import type { OtpCodeGenerator } from "../application/otp-code-generator.types";
 import type { SmsSender } from "../application/sms-sender.types";
-import {
-  developmentEnvironments,
-  otpCodePattern,
-} from "./development-otp.adapter.constants";
-import type { DevelopmentEnvironment } from "./development-otp.adapter.types";
+import { developmentEnvironments } from "../../platform/config/environment.constants";
+import { otpCodePattern } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
 
 export class DevelopmentOtpAdapter implements OtpCodeGenerator, SmsSender {
   private readonly code: string;
 
   constructor(environment: string, code: string | undefined) {
-    if (!isDevelopmentEnvironment(environment)) {
+    if (!developmentEnvironments.some((value) => value === environment)) {
       throw new Error(
         "Development OTP adapter is unavailable in this environment.",
       );
@@ -32,10 +29,4 @@ export class DevelopmentOtpAdapter implements OtpCodeGenerator, SmsSender {
     void phone;
     void code;
   }
-}
-
-function isDevelopmentEnvironment(
-  value: string,
-): value is DevelopmentEnvironment {
-  return developmentEnvironments.some((environment) => environment === value);
 }

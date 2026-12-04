@@ -7,9 +7,8 @@
       :cart-count="props.cartCount"
       :categories="props.categories"
       :is-authenticated="props.isAuthenticated"
-      :is-logout-pending="props.isLogoutPending"
       :selected-category-id="props.selectedCategoryId"
-      @navigate="handleNavigate"
+      @navigate="emit('navigate', $event)"
       @select-category="emit('selectCategory', $event)"
       @open-account="emit('openAccount')"
     />
@@ -25,15 +24,12 @@ import { useTemplateRef } from "vue";
 import ShellNavigation from "./ShellNavigation.vue";
 import type {
   AccountNavigationHandle,
-  ShellNavigationDestination,
+  ShellNavigationEmits,
+  ShellNavigationProps,
 } from "./ShellNavigation.types";
-import type {
-  CustomerShellEmits,
-  CustomerShellProps,
-} from "./CustomerShell.types";
 
-const props = defineProps<CustomerShellProps>();
-const emit = defineEmits<CustomerShellEmits>();
+const props = defineProps<ShellNavigationProps>();
+const emit = defineEmits<ShellNavigationEmits>();
 const navigation = useTemplateRef<AccountNavigationHandle>("navigation");
 
 defineExpose<AccountNavigationHandle>({ getAccountTrigger });
@@ -41,26 +37,6 @@ defineExpose<AccountNavigationHandle>({ getAccountTrigger });
 defineSlots<{
   default(): unknown;
 }>();
-
-function handleNavigate(destination: ShellNavigationDestination): void {
-  emit("navigate", destination);
-
-  if (destination === "menu") {
-    emit("goMenu");
-  }
-
-  if (destination === "auth") {
-    emit("openAuth");
-  }
-
-  if (destination === "cart") {
-    emit("openCart");
-  }
-
-  if (destination === "orders") {
-    emit("openOrders");
-  }
-}
 
 function getAccountTrigger(): HTMLElement | null {
   return navigation.value?.getAccountTrigger() ?? null;

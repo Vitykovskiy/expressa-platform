@@ -39,6 +39,10 @@ import {
   ManageAvailabilityUseCase,
 } from "../application/manage-availability.use-case";
 import { ManageServiceIntakeUseCase } from "../application/manage-service-intake.use-case";
+import {
+  assertCatalogUuid,
+  requireCatalogRequestId,
+} from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 import {
   AvailabilityResponseDto,
@@ -94,7 +98,7 @@ export class BackofficeAvailabilityController {
     @Req() request: AvailabilityRequestContext,
   ): Promise<AvailabilityUpdateResponseDto> {
     assertAvailabilityType(type);
-    assertUuid(id, "id");
+    assertCatalogUuid(id, "id");
     assertBoolean(body?.isAvailable, "isAvailable");
     try {
       return (await this.manageAvailability.execute({
@@ -102,7 +106,7 @@ export class BackofficeAvailabilityController {
         id,
         isAvailable: body.isAvailable,
         actorId: auth.userId,
-        requestId: requestId(request),
+        requestId: requireCatalogRequestId(request.requestId),
       })) as AvailabilityUpdateResponseDto;
     } catch (error) {
       throwAvailabilityError(error);
@@ -123,7 +127,7 @@ export class BackofficeAvailabilityController {
     return this.manageServiceIntake.execute({
       acceptsNewOrders: body.acceptsNewOrders,
       actorId: auth.userId,
-      requestId: requestId(request),
+      requestId: requireCatalogRequestId(request.requestId),
     });
   }
 }
@@ -157,11 +161,6 @@ function toAvailabilityDto(
       sortOrder: choice.sortOrder,
       isAvailable: choice.isAvailable,
     })),
-    productModifierGroups: catalog.productModifierGroups.map((assignment) => ({
-      productId: assignment.productId,
-      groupId: assignment.groupId,
-      sortOrder: assignment.sortOrder,
-    })),
     modifierGroups: catalog.modifierGroups.map((group) => ({
       id: group.id,
       name: group.name,
@@ -186,13 +185,7 @@ function toAvailabilityDto(
         sortOrder: assignment.sortOrder,
       }),
     ),
-    intake: {
-      acceptsNewOrders: catalog.intake.acceptsNewOrders,
-      updatedBy: catalog.intake.updatedBy,
-      updatedByLabel: catalog.intake.updatedByLabel,
-      updatedByName: catalog.intake.updatedByName,
-      updatedAt: catalog.intake.updatedAt,
-    },
+    intake: catalog.intake,
   };
 }
 
@@ -210,24 +203,6 @@ function assertBoolean(value: unknown, path: string): asserts value is boolean {
   if (typeof value !== "boolean") {
     throw validationError([{ path, reason: "Must be a boolean" }]);
   }
-}
-
-function assertUuid(value: string, path: string): void {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  ) {
-    throw validationError([{ path, reason: "Must be a UUID" }]);
-  }
-}
-
-function requestId(request: AvailabilityRequestContext): string {
-  if (typeof request.requestId !== "string" || request.requestId === "") {
-    throw validationError([{ path: "requestId", reason: "Must be present" }]);
-  }
-
-  return request.requestId;
 }
 
 function throwAvailabilityError(error: unknown): never {

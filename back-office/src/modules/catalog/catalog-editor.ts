@@ -114,62 +114,47 @@ export function useCatalogEditor() {
       editor.value.draft.categoryId.startsWith("group:"),
   );
 
-  function available() {
-    return (
-      catalog.data !== null && !busy.value && !catalog.loading && !catalog.stale
-    );
+  function editableCatalog() {
+    return busy.value || catalog.loading || catalog.stale ? null : catalog.data;
   }
 
   function openCategory(id: string | null, group = false) {
-    if (!available()) {
-      return;
-    }
-
-    const data = catalog.data;
+    const data = editableCatalog();
 
     if (data === null) {
       return;
     }
 
     const records = group ? data.modifierGroups : data.categories;
-    const record = id === null ? null : records.find((row) => row.id === id);
+    const record =
+      id === null ? undefined : records.find((row) => row.id === id);
+
+    if (id !== null && record === undefined) {
+      return;
+    }
 
     const links =
       id === null || group
         ? []
         : data.categoryModifierGroups.filter((row) => row.categoryId === id);
     const originalGroups = links.map((row) => row.groupId);
-    let target: CatalogTarget;
-
-    if (id === null) {
-      target = {
-        kind: group ? "new-group" : "new-category",
-        name: "Новая категория",
-      };
-    } else {
-      if (record === null || record === undefined) {
-        return;
-      }
-
-      target = { kind: group ? "group" : "category", id, name: record.name };
-    }
+    const target: CatalogTarget =
+      id === null
+        ? { kind: group ? "new-group" : "new-category" }
+        : { kind: group ? "group" : "category", id };
 
     let summary: string | null = null;
 
-    if (id !== null) {
-      if (group) {
-        const count = data.modifierOptions.filter(
-          (row) => row.groupId === id,
-        ).length;
+    if (id !== null && group) {
+      const count = data.modifierOptions.filter(
+        (row) => row.groupId === id,
+      ).length;
 
-        summary = `${count} опций в группе`;
-      } else {
-        const count = data.products.filter(
-          (row) => row.categoryId === id,
-        ).length;
+      summary = `${count} опций в группе`;
+    } else if (id !== null) {
+      const count = data.products.filter((row) => row.categoryId === id).length;
 
-        summary = `${count} товаров в категории`;
-      }
+      summary = `${count} товаров в категории`;
     }
 
     const draft: CatalogCategoryDraft = {
@@ -177,9 +162,9 @@ export function useCatalogEditor() {
       isOptionGroup: group,
       optionGroupIds: originalGroups,
       singleSelection:
-        group &&
-        data.modifierGroups.find((row) => row.id === id)?.selectionType ===
-          "single",
+        record !== undefined &&
+        "selectionType" in record &&
+        record.selectionType === "single",
     };
 
     editor.value = {
@@ -193,30 +178,26 @@ export function useCatalogEditor() {
   }
 
   function openProduct(target: CatalogItemIdentity | null) {
-    if (!available()) {
-      return;
-    }
-
-    const data = catalog.data;
+    const data = editableCatalog();
 
     if (data === null) {
       return;
     }
 
-    const empty: CatalogProductDraft = {
-      categoryId: "",
-      name: "",
-      hasSizes: false,
-      price: "",
-      choices: createChoiceDrafts([]),
-    };
-
     if (target === null) {
+      const draft: CatalogProductDraft = {
+        categoryId: "",
+        name: "",
+        hasSizes: false,
+        price: "",
+        choices: createChoiceDrafts([]),
+      };
+
       editor.value = {
         kind: "product",
-        target: { kind: "new-product", name: "Новый товар" },
-        draft: empty,
-        initialDraft: empty,
+        target: { kind: "new-product" },
+        draft,
+        initialDraft: draft,
         originalChoices: [],
         summary: null,
       };
@@ -233,7 +214,6 @@ export function useCatalogEditor() {
       const choices = createChoiceDrafts(product.priceChoices);
 
       const draft: CatalogProductDraft = {
-        ...empty,
         categoryId: `category:${product.categoryId}`,
         name: product.name,
         hasSizes: product.price === null,
@@ -243,7 +223,7 @@ export function useCatalogEditor() {
 
       editor.value = {
         kind: "product",
-        target: { kind: "product", id: product.id, name: product.name },
+        target: { kind: "product", id: product.id },
         draft,
         initialDraft: draft,
         originalChoices: product.priceChoices.map((choice) => ({
@@ -265,15 +245,16 @@ export function useCatalogEditor() {
       );
 
       const draft: CatalogProductDraft = {
-        ...empty,
         categoryId: `group:${option.groupId}`,
         name: option.name,
+        hasSizes: false,
         price: String(option.priceDelta),
+        choices: createChoiceDrafts([]),
       };
 
       editor.value = {
         kind: "product",
-        target: { kind: "option", id: option.id, name: option.name },
+        target: { kind: "option", id: option.id },
         draft,
         initialDraft: draft,
         originalChoices: [],
@@ -355,11 +336,8 @@ export function useCatalogEditor() {
     if (current.draft.isOptionGroup) {
       return {
         action: "save-group",
-        values: { singleSelection: current.draft.singleSelection },
-        target:
-          id === null
-            ? { kind: "new-group", name }
-            : { kind: "group", id, name: current.target.name },
+        singleSelection: current.draft.singleSelection,
+        target: id === null ? { kind: "new-group" } : { kind: "group", id },
         name,
       };
     }
@@ -372,10 +350,7 @@ export function useCatalogEditor() {
 
     return {
       action: "save-category",
-      target:
-        id === null
-          ? { kind: "new-category", name }
-          : { kind: "category", id, name: current.target.name },
+      target: id === null ? { kind: "new-category" } : { kind: "category", id },
       name,
       association:
         id !== null && !groupsChanged
@@ -404,10 +379,7 @@ export function useCatalogEditor() {
 
       return {
         action: "save-option",
-        target:
-          id === null
-            ? { kind: "new-option", name }
-            : { kind: "option", id, name: current.target.name },
+        target: id === null ? { kind: "new-option" } : { kind: "option", id },
         groupId: parentId,
         name,
         amount,
@@ -420,8 +392,8 @@ export function useCatalogEditor() {
 
     const target =
       id === null
-        ? { kind: "new-product" as const, name }
-        : { kind: "product" as const, id, name: current.target.name };
+        ? { kind: "new-product" as const }
+        : { kind: "product" as const, id };
 
     if (!current.draft.hasSizes) {
       const amount = parseCatalogMoney(current.draft.price);
@@ -485,7 +457,6 @@ export function useCatalogEditor() {
           command,
           title: "Убрать группы опций?",
           description: `Из категории будут убраны группы: ${names}.`,
-          destructive: true,
         };
 
         return;
@@ -514,7 +485,6 @@ export function useCatalogEditor() {
           command,
           title: "Сохранить изменения товара?",
           description: `Будут удалены ценовые опции: ${removed.map((choice) => choice.label).join(", ")}. ${consequence}`,
-          destructive: true,
         };
 
         return;
@@ -537,8 +507,7 @@ export function useCatalogEditor() {
       version,
       command: { action: "archive", target },
       title: "Удалить из меню?",
-      description: `«${target.name}» будет удалён из меню. Данные ранее оформленных заказов сохранятся.`,
-      destructive: true,
+      description: `«${current.initialDraft.name}» будет удалён из меню. Данные ранее оформленных заказов сохранятся.`,
     };
   }
 

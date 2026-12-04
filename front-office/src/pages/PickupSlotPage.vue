@@ -43,6 +43,7 @@ import {
 import { serviceTimeZone } from "@/shared/lib/service-time.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { usePickupSelection } from "@/features/checkout/usePickupSelection";
+import { automaticPickupSelection } from "@/features/checkout/usePickupSelection.constants";
 
 const client = inject(apiClientKey);
 
@@ -93,7 +94,7 @@ const intakeClosed = computed(
 );
 const selection = computed(() =>
   hasLockedAttempt.value
-    ? (checkout.attempt?.request.pickupSlotStart ?? "automatic")
+    ? (checkout.attempt?.request.pickupSlotStart ?? automaticPickupSelection)
     : pickup.selection.value,
 );
 const choices = computed(() => {
@@ -102,7 +103,7 @@ const choices = computed(() => {
   if (
     !hasLockedAttempt.value ||
     selectedStart === null ||
-    selectedStart === "automatic"
+    selectedStart === automaticPickupSelection
   ) {
     return pickup.choices.value;
   }
@@ -131,7 +132,7 @@ const dayLabel = computed(() => {
   if (
     hasLockedAttempt.value &&
     selectedStart !== null &&
-    selectedStart !== "automatic" &&
+    selectedStart !== automaticPickupSelection &&
     getServiceDay(Date.parse(selectedStart)) !== pickup.currentServiceDay.value
   ) {
     return new Date(selectedStart).toLocaleDateString("ru-RU", {
@@ -158,6 +159,11 @@ const canSubmit = computed(
         checkout.errorCode !== checkoutErrorCodes.itemUnavailable &&
         !intakeClosed.value)),
 );
+const hasPickupConflict = computed(
+  () =>
+    checkout.errorCode === checkoutErrorCodes.pickupUnavailable ||
+    checkout.errorCode === checkoutErrorCodes.capacityUnavailable,
+);
 
 onMounted(async () => {
   if (cart.items.length === 0) {
@@ -174,10 +180,7 @@ onMounted(async () => {
     return;
   }
 
-  if (
-    checkout.errorCode === checkoutErrorCodes.pickupUnavailable ||
-    checkout.errorCode === checkoutErrorCodes.capacityUnavailable
-  ) {
+  if (hasPickupConflict.value) {
     await pickup.recoverConflict(checkout.rejectedPickupSlotStart);
 
     return;
@@ -242,8 +245,6 @@ async function submit(): Promise<void> {
       (category) => category.products,
     );
 
-    cart.discardRetiredOptions();
-
     if (cart.hasOversizedPosition) {
       await router.push("/cart");
       notify(checkoutMessages.reducePositionQuantity, "warning");
@@ -265,24 +266,14 @@ async function submit(): Promise<void> {
 
   const requestedStart = selection.value;
 
-  if (pendingRetry.value) {
-    await checkout.retry(session.accessToken, owner.id);
-  } else {
-    const submission = {
-      accessToken: session.accessToken,
-      customerId: owner.id,
-      cartItems: cart.items,
-      ...(requestedStart === "automatic" || requestedStart === null
-        ? {}
-        : { pickupSlotStart: requestedStart }),
-    };
-
-    if (checkout.status === checkoutStatuses.reconfirmationRequired) {
-      await checkout.reconfirm(submission);
-    } else {
-      await checkout.confirm(submission);
-    }
-  }
+  await checkout.submit({
+    accessToken: session.accessToken,
+    customerId: owner.id,
+    cartItems: cart.items,
+    ...(requestedStart === automaticPickupSelection || requestedStart === null
+      ? {}
+      : { pickupSlotStart: requestedStart }),
+  });
 
   if (session.currentUser?.id !== owner.id) {
     return;
@@ -305,10 +296,7 @@ async function submit(): Promise<void> {
     return;
   }
 
-  if (
-    checkout.errorCode === checkoutErrorCodes.pickupUnavailable ||
-    checkout.errorCode === checkoutErrorCodes.capacityUnavailable
-  ) {
+  if (hasPickupConflict.value) {
     const conflictMessage = checkout.errorMessage;
 
     await pickup.recoverConflict(requestedStart);

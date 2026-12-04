@@ -29,16 +29,15 @@ scope: backend
   имя, регистрация, авторизация, рабочий/global block, lock order,
   аудит, отзыв и контекст push.
 - [Authentication API](../../../docs/50-interfaces/Authentication-API.md): auth v2,
-  обязательные nullable memberships/context, legacy scalar projection, новые
-  employees/customers v3, сохранённые users-команды, ошибки и публикация.
+  обязательный контекст OTP и участия в профиле, employees/customers v3,
+  команды аккаунтов, ошибки и публикация.
 - [PostgreSQL](../40-data/PostgreSQL-and-migrations.md): точные целевые таблицы/FK,
   одноразовая инициализация, bootstrap и существующая CLI.
 
 Transport вызывает application/domain; SQL остаётся в persistence adapters.
 Auth, registration, staff transactions, guards, notification hydration/transfer
-и CLI используют согласованную модель; authoritative `users.role` и `user_role`
-удалены из текущей схемы и runtime SQL-потребителей. Проекцию старого role
-строит только response boundary. Новый guard не доверяет ей.
+и CLI используют контекст аккаунта и участия. Проверка прав читает рабочую
+роль из участия сотрудника.
 
 У customer-контекста v2 push inspect/association/delete остаются доступными
 до завершения регистрации. Customer-список и заказы требуют завершённого

@@ -2,6 +2,7 @@ import { ApiProperty } from "@nestjs/swagger";
 import {
   minuteTimePattern,
   serviceTimeZone,
+  slotCapacityMaximum,
   weekLength,
 } from "../domain/operating-settings.constants";
 import type {
@@ -27,7 +28,7 @@ export class OperatingSettingsInputDto implements OperatingSettingsInput {
   })
   weeklyHours!: DailyHoursDto[];
 
-  @ApiProperty({ type: "integer", minimum: 1, maximum: 2147483647 })
+  @ApiProperty({ type: "integer", minimum: 1, maximum: slotCapacityMaximum })
   slotCapacity!: number;
 }
 // prettier-ignore

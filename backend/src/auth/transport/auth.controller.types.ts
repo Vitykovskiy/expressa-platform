@@ -20,7 +20,7 @@ export type AuthErrorResponse = {
 
 export type AuthRequest = Request & { requestId?: string };
 
-export type AuthHeaderResponse = AuthCookieResponse & {
+export type AuthHeaderResponse = {
   header(name: string, value: string): unknown;
 };
 

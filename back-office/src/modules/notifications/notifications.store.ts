@@ -371,10 +371,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
 
     if (outcome.kind === "confirmed") {
-      inspection.value = {
-        association: outcome.value === null ? "none" : "current",
-        version: outcome.value,
-      };
+      inspection.value = outcome.value;
       notice.show(
         "success",
         PUSH_MESSAGES.changed[command.action],

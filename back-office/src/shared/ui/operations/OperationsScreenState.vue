@@ -29,9 +29,7 @@
       :src="props.icon ?? DEFAULT_SCREEN_STATE_ICON"
       alt=""
     />
-    <component :is="props.heading ?? 'h2'" class="screen-state__title">
-      {{ title }}
-    </component>
+    <h2 class="screen-state__title">{{ title }}</h2>
     <p class="screen-state__description">{{ description }}</p>
     <OperationsButton
       v-if="actionLabel"

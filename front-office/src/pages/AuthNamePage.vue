@@ -17,7 +17,7 @@ import {
   customerRegistrationMessages,
 } from "@/features/auth/customer-registration.context.constants";
 import { routePaths } from "@/shared/config/customer-routes.constants";
-import type { AuthState } from "@/entities/customer/model/customer.types";
+import type { AuthState } from "@/features/auth/AuthForm.types";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
@@ -41,8 +41,6 @@ const authState = computed<AuthState>(() => ({
   step: "register",
   name: name.value,
   phone: registration.phone.value,
-  verified: true,
-  errorMessage: "",
 }));
 
 watch([registration.accountId, registration.generation], () => {

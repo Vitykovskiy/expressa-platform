@@ -19,9 +19,3 @@ export function getSessionDependencies(): SessionDependencies {
 
   return dependencies;
 }
-
-export function setSessionDependencies(
-  nextDependencies: SessionDependencies,
-): void {
-  dependencies = nextDependencies;
-}

@@ -1,4 +1,3 @@
-import type { OrderV3ItemDto } from "./order-v3.dto.types";
 import { SourceOrderActionsUseCase } from "../application/source-order-actions.use-case";
 import type { SourceOrderCommand } from "../application/source-order-actions.types";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
@@ -35,11 +34,11 @@ import { Roles } from "../../auth/transport/roles.decorator";
 import { RolesGuard } from "../../auth/transport/roles.guard";
 import { SessionGuard } from "../../auth/transport/session.guard";
 import { GetOrdersUseCase } from "../application/get-orders.use-case";
+import { orderStages } from "../domain/order-lifecycle.constants";
 import {
   OrderStageConflictError,
   OrderNotFoundError,
 } from "../domain/order-lifecycle.errors";
-import type { OrderSnapshotItem } from "../domain/order.types";
 import {
   BackofficeOrderV3ResponseDto,
   BackofficeOrdersV3QueryDto,
@@ -47,6 +46,15 @@ import {
   SourceOrderRejectDto,
 } from "./backoffice-orders-v3.dto";
 import type { BackofficeOrderV3Dto } from "./backoffice-orders-v3.dto.types";
+import {
+  toBackofficeOrderEventDto,
+  toOrderV3ItemDto,
+} from "./order-response.mapper";
+import {
+  assertBackofficeOrderId,
+  throwBackofficeOrderValidationError,
+  isOrderRequestObject,
+} from "./order-request.validation";
 
 @ApiTags("backoffice-orders-v3")
 @Controller("api/v3/backoffice/orders")
@@ -101,7 +109,7 @@ export class BackofficeOrdersV3Controller {
   async details(
     @Param("orderId") orderId: string,
   ): Promise<BackofficeOrderV3Dto> {
-    assertUuid(orderId);
+    assertBackofficeOrderId(orderId);
     try {
       const order = await this.getOrders.details(orderId);
 
@@ -127,8 +135,8 @@ export class BackofficeOrdersV3Controller {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: SourceOrderRequest,
   ): Promise<BackofficeOrderV3Dto> {
-    if (!isRecord(body) || Object.keys(body).length !== 0) {
-      invalid();
+    if (!isOrderRequestObject(body) || Object.keys(body).length !== 0) {
+      throwBackofficeOrderValidationError();
     }
 
     return this.applyAction({
@@ -156,12 +164,12 @@ export class BackofficeOrdersV3Controller {
     @Req() request: SourceOrderRequest,
   ): Promise<BackofficeOrderV3Dto> {
     if (
-      !isRecord(body) ||
+      !isOrderRequestObject(body) ||
       typeof body.reason !== "string" ||
       body.reason.trim() === "" ||
       Object.keys(body).some((key) => key !== "reason")
     ) {
-      invalid();
+      throwBackofficeOrderValidationError();
     }
 
     return this.applyAction({
@@ -177,7 +185,7 @@ export class BackofficeOrdersV3Controller {
   private async applyAction(
     command: SourceOrderCommand,
   ): Promise<BackofficeOrderV3Dto> {
-    assertUuid(command.orderId);
+    assertBackofficeOrderId(command.orderId);
     try {
       return toStaffDto(await this.sourceActions.execute(command));
     } catch (error) {
@@ -200,20 +208,17 @@ export class BackofficeOrdersV3Controller {
 
 function assertQuery(query: BackofficeOrdersV3QueryDto): void {
   if (
-    !isRecord(query) ||
+    !isOrderRequestObject(query) ||
     Object.keys(query).some((key) => !["stage", "number", "view"].includes(key))
   ) {
-    invalid();
+    throwBackofficeOrderValidationError();
   }
 
   if (
     query.stage !== undefined &&
-    (typeof query.stage !== "string" ||
-      !["CREATED", "ACCEPTED", "PREPARING", "READY", "ISSUED"].includes(
-        query.stage,
-      ))
+    !orderStages.some((stage) => stage === query.stage)
   ) {
-    invalid();
+    throwBackofficeOrderValidationError();
   }
 
   if (
@@ -222,7 +227,7 @@ function assertQuery(query: BackofficeOrdersV3QueryDto): void {
       query.number.trim() === "" ||
       query.number.length > 64)
   ) {
-    invalid();
+    throwBackofficeOrderValidationError();
   }
 
   if (
@@ -230,25 +235,11 @@ function assertQuery(query: BackofficeOrdersV3QueryDto): void {
     (typeof query.view !== "string" ||
       !["all", "new", "confirmed", "ready"].includes(query.view))
   ) {
-    invalid();
+    throwBackofficeOrderValidationError();
   }
 
   if (query.stage !== undefined && query.view !== undefined) {
-    invalid();
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function assertUuid(value: string): void {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  ) {
-    invalid();
+    throwBackofficeOrderValidationError();
   }
 }
 
@@ -272,38 +263,7 @@ function toStaffDto(order: OrderDetails): BackofficeOrderV3Dto {
     stage: order.stage,
     customer: { ...order.customer, name: order.customer.name ?? null },
     ...toOrderMetadataDto(order),
-    snapshot: order.snapshot.map(toItem),
-    events: order.events.map((event) => ({
-      actorId: event.actorId,
-      actorLabel: event.actorLabel,
-      actorName: event.actorName ?? null,
-      occurredAt: event.occurredAt.toISOString(),
-      from: event.from,
-      to: event.to,
-    })),
-  };
-}
-
-function invalid(): never {
-  throw new HttpException(
-    {
-      code: "VALIDATION_ERROR",
-      message: "Параметры запроса недопустимы.",
-      details: null,
-    },
-    HttpStatus.BAD_REQUEST,
-  );
-}
-
-function toItem(item: OrderSnapshotItem): OrderV3ItemDto {
-  return {
-    productId: item.productId,
-    priceChoiceId: item.priceChoiceId,
-    productName: item.productName,
-    portionLabel: item.portionLabel,
-    quantity: item.quantity,
-    unitTotal: item.unitTotal,
-    lineTotal: item.lineTotal,
-    modifiers: item.modifiers.map((modifier) => ({ ...modifier })),
+    snapshot: order.snapshot.map(toOrderV3ItemDto),
+    events: order.events.map(toBackofficeOrderEventDto),
   };
 }

@@ -14,7 +14,7 @@
           type="button"
           class="menu-root__category-card"
           :aria-label="`Открыть категорию ${category.name}`"
-          @click="selectCategory(category.id)"
+          @click="emit('selectCategory', category.id)"
         >
           <span class="menu-root__category-info">
             <span class="menu-root__category-name">{{ category.name }}</span>
@@ -39,10 +39,6 @@ import type {
 defineProps<MenuRootScreenProps>();
 
 const emit = defineEmits<MenuRootScreenEmits>();
-
-function selectCategory(categoryId: string): void {
-  emit("selectCategory", categoryId);
-}
 </script>
 
 <style scoped lang="scss">
@@ -112,11 +108,6 @@ function selectCategory(categoryId: string): void {
   font-weight: var(--customer-font-weight-black);
   line-height: var(--customer-line-height-compact);
   overflow-wrap: anywhere;
-}
-.menu-root__category-count {
-  color: var(--customer-color-text-muted-on-surface);
-  font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-semibold);
 }
 .menu-root__category-arrow {
   display: grid;

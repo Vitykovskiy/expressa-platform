@@ -86,13 +86,6 @@ const online = provideOnlineStatus();
 
 const route = useRoute();
 const router = useRouter();
-const navigationQuery = computed(() => {
-  const query = { ...route.query };
-
-  delete query.section;
-
-  return query;
-});
 const restorePhase = shallowRef<"checking" | "settled" | "failed">("checking");
 const loggingOut = shallowRef(false);
 const isLogin = computed(() => route.name === "login");
@@ -180,7 +173,7 @@ const noticeReturn = computed(() => {
 
   const href = {
     name: source.section,
-    query: navigationQuery.value,
+    query: route.query,
     hash: route.hash,
   };
   const title = router.resolve(href).meta.title;
@@ -295,26 +288,22 @@ async function bindNativeIntent() {
 
   const worker = await currentIntentWorker();
 
-  if (worker === null) {
-    return;
-  }
-
-  if (epoch !== bindingEpoch || sessionKey.value !== ownerKey || disposed) {
+  if (worker === null || !bindingRequestIsCurrent(epoch, ownerKey)) {
     return;
   }
 
   const lifetime = globalThis.crypto.randomUUID();
   const accepted = await requestNativeIntent(worker, "claim", lifetime);
 
-  if (!accepted) {
-    return;
-  }
-
-  if (epoch !== bindingEpoch || sessionKey.value !== ownerKey || disposed) {
+  if (!accepted || !bindingRequestIsCurrent(epoch, ownerKey)) {
     return;
   }
 
   intentBinding = { ownerKey, lifetime, worker };
+}
+
+function bindingRequestIsCurrent(epoch: number, ownerKey: string): boolean {
+  return epoch === bindingEpoch && sessionKey.value === ownerKey && !disposed;
 }
 
 async function receiveNotification(event: globalThis.MessageEvent<unknown>) {
@@ -324,8 +313,7 @@ async function receiveNotification(event: globalThis.MessageEvent<unknown>) {
     binding === null ||
     event.origin !== globalThis.location.origin ||
     event.source !== binding.worker ||
-    globalThis.navigator.serviceWorker.controller !== binding.worker ||
-    binding.ownerKey !== sessionKey.value
+    !isCurrentIntentBinding(binding)
   ) {
     return;
   }
@@ -456,7 +444,7 @@ async function openNotification(noticeId: string | number) {
   try {
     await router.push({
       name: "orders",
-      query: { ...navigationQuery.value, order: intent.orderId },
+      query: { ...route.query, order: intent.orderId },
       hash: route.hash,
     });
   } catch {

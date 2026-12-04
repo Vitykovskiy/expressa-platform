@@ -2,10 +2,10 @@ import type { AuthCrypto } from "./auth-crypto.types";
 import type { AuthRepository } from "./auth-repository.types";
 import type { Clock } from "./clock.types";
 import { AccessDeniedError } from "../domain/auth.errors";
+import { readRefreshTokenSessionId } from "./refresh-token";
 import type {
   RefreshedSession,
   RefreshSessionConfiguration,
-  RefreshTokenParts,
 } from "./refresh-session.use-case.types";
 
 export class RefreshSessionUseCase {
@@ -17,7 +17,12 @@ export class RefreshSessionUseCase {
   ) {}
 
   async execute(refreshToken: string): Promise<RefreshedSession> {
-    const parsedToken = parseRefreshToken(refreshToken);
+    const sessionId = readRefreshTokenSessionId(refreshToken);
+
+    if (sessionId === null) {
+      throw new AccessDeniedError();
+    }
+
     const expectedHash = this.crypto.hashRefreshToken(refreshToken);
 
     if (expectedHash === null) {
@@ -25,7 +30,7 @@ export class RefreshSessionUseCase {
     }
 
     const nextSecret = this.crypto.generateRefreshSecret();
-    const nextRefreshToken = `${parsedToken.sessionId}.${nextSecret}`;
+    const nextRefreshToken = `${sessionId}.${nextSecret}`;
     const nextHash = this.crypto.hashRefreshToken(nextRefreshToken);
 
     if (nextHash === null) {
@@ -34,7 +39,7 @@ export class RefreshSessionUseCase {
 
     const now = this.clock.now();
     const result = await this.repository.rotateSession(
-      parsedToken.sessionId,
+      sessionId,
       expectedHash,
       nextHash,
       now,
@@ -58,27 +63,4 @@ export class RefreshSessionUseCase {
       user: result.user,
     };
   }
-}
-
-function parseRefreshToken(value: string): RefreshTokenParts {
-  const parts = value.split(".");
-  const [sessionId, secret] = parts;
-
-  if (
-    parts.length !== 2 ||
-    sessionId === undefined ||
-    secret === undefined ||
-    !isUuid(sessionId) ||
-    secret === ""
-  ) {
-    throw new AccessDeniedError();
-  }
-
-  return { sessionId, secret };
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
 }

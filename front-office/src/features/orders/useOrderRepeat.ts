@@ -6,7 +6,6 @@ import type {
   CartItem,
   ConfiguredCartItemDraft,
 } from "@/entities/customer/model/customer.types";
-import { isRetiredModifierOption } from "@/entities/customer/model/retired-modifier-options";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { toCartItemDraft } from "@/features/menu/product-configuration";
 import { apiClientKey } from "@/shared/api/client";
@@ -17,6 +16,7 @@ import {
   type PublicMenuProduct,
 } from "@/shared/api/public-menu.api";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import { isOrderIssued } from "./order-status";
 
 export function useOrderRepeat() {
   const router = useRouter();
@@ -46,8 +46,7 @@ export function useOrderRepeat() {
     if (
       pendingOrderId.value !== null ||
       confirmationOpen.value ||
-      order.stage !== "ISSUED" ||
-      order.rejection != null ||
+      !isOrderIssued(order) ||
       apiClient === undefined
     ) {
       return;
@@ -154,16 +153,12 @@ function createRepeatItems(
       continue;
     }
 
-    const originalModifiers = item.modifiers.filter(
-      ({ modifierOptionId, priceDelta }) =>
-        !isRetiredModifierOption(modifierOptionId, priceDelta),
-    );
     const draft = toCartItemDraft({
       product,
       quantity: item.quantity,
       selectedModifierGroups: product.modifierGroups.map((group) => ({
         groupId: group.id,
-        optionIds: originalModifiers
+        optionIds: item.modifiers
           .filter((modifier) =>
             group.options.some(
               (option) => option.id === modifier.modifierOptionId,
@@ -174,10 +169,7 @@ function createRepeatItems(
       selectedPriceChoiceId: item.priceChoiceId,
     });
 
-    if (
-      draft === null ||
-      !doesDraftPreserveModifiers(draft, originalModifiers)
-    ) {
+    if (draft === null || !doesDraftPreserveModifiers(draft, item.modifiers)) {
       continue;
     }
 

@@ -33,7 +33,3 @@ export const authErrorResponses = {
     message: "Bad request",
   },
 } as const;
-
-// Экспорт сохранён для существующих потребителей; ответ 429 использует точное
-// оставшееся время из репозитория вместо максимума, заданного политикой.
-export const otpRetryAfterSeconds = "60";

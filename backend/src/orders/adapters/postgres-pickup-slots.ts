@@ -3,21 +3,19 @@ import { operatingSettingsProjection } from "../../service-settings/adapters/pos
 import { acceptsNewOrdersSettingKey } from "../../catalog/domain/catalog.constants";
 import type { CustomerPickupSlots } from "../application/pickup-slots.types";
 import { pickupSlotMilliseconds } from "../domain/order-metadata.constants";
-import type {
-  DatabaseRow,
-  TransactionClient,
-} from "./postgres-order-unit-of-work.types";
+import type { TransactionClient } from "./postgres-order-unit-of-work.types";
+import type { OrderRow } from "./order-row.types";
 
 /** Вызывающий владеет транзакцией; при бронировании настройки блокируются перед чтением текущего времени. */
 export async function readPickupCandidates(
   client: TransactionClient,
   options: { lockSettings: boolean },
 ): Promise<CustomerPickupSlots> {
-  const settings = await client.query<DatabaseRow>(
+  const settings = await client.query<OrderRow>(
     `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1${options.lockSettings ? " FOR UPDATE" : ""}`,
   );
   const operating = readOperatingSettings(settings.rows);
-  const boundaries = await client.query<DatabaseRow>(
+  const boundaries = await client.query<OrderRow>(
     `WITH clock AS (
        SELECT clock_timestamp() AS now
      ), business_day AS (
@@ -60,7 +58,7 @@ export async function readPickupCandidates(
     throw new Error("Invalid PostgreSQL pickup bounds");
   }
 
-  const intake = await client.query<DatabaseRow>(
+  const intake = await client.query<OrderRow>(
     "SELECT value FROM service_settings WHERE key = $1",
     [acceptsNewOrdersSettingKey],
   );
@@ -69,7 +67,7 @@ export async function readPickupCandidates(
     throw new Error("Invalid PostgreSQL intake setting");
   }
 
-  const candidates = await client.query<DatabaseRow>(
+  const candidates = await client.query<OrderRow>(
     `SELECT candidate AS starts_at,
        (SELECT count(*) FROM orders WHERE rejected_at IS NULL AND stage <> 'ISSUED' AND pickup_slot_start = candidate) < $3 AS available
      FROM generate_series($1::timestamptz, $2::timestamptz - interval '10 minutes', interval '10 minutes') AS candidate

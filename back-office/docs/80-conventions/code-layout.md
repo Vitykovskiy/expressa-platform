@@ -56,8 +56,8 @@ router.ts сопоставляет пять named paths с конкретным�
 Layout получает готовые navigation props, RouterLink сохраняет native anchors.
 App владеет afterEach/onError и native/background-переходами; OrdersRoute —
 своими named pushes. Orders-navigation валидирует normalized business query,
-без URL origin и выбора страниц. Неизвестный application path redirect orders
-с пустыми query/hash; обычный `/` сохраняет query/hash без section.
+без URL origin и выбора страниц. Неизвестный application path ведёт на orders
+с пустыми query и hash. Переход с `/` сохраняет query и hash.
 
 ## Ресурсы
 

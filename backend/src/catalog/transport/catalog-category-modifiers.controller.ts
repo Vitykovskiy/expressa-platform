@@ -44,6 +44,11 @@ import type {
   CategoryModifierGroupDto,
   CategoryModifierGroupsRequestContext,
 } from "./catalog-category-modifiers.controller.dto.types";
+import {
+  assertCatalogUuid,
+  isCatalogUuid,
+  requireCatalogRequestId,
+} from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 
 @ApiTags(catalogCategoryModifiersApiTag)
@@ -79,9 +84,7 @@ export class CatalogCategoryModifiersController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: CategoryModifierGroupsRequestContext,
   ): Promise<CategoryModifierGroupResponseDto[]> {
-    if (!isUuid(categoryId)) {
-      throw validationError([{ path: "categoryId", reason: "Must be a UUID" }]);
-    }
+    assertCatalogUuid(categoryId, "categoryId");
 
     if (!Array.isArray(body?.groupIds)) {
       throw validationError([
@@ -89,7 +92,7 @@ export class CatalogCategoryModifiersController {
       ]);
     }
 
-    if (body.groupIds.some((groupId) => !isUuid(groupId))) {
+    if (body.groupIds.some((groupId) => !isCatalogUuid(groupId))) {
       throw validationError([
         { path: "groupIds", reason: "Must contain UUIDs" },
       ]);
@@ -101,11 +104,7 @@ export class CatalogCategoryModifiersController {
       ]);
     }
 
-    const requestId = request.requestId;
-
-    if (typeof requestId !== "string" || requestId === "") {
-      throw validationError([{ path: "requestId", reason: "Must be present" }]);
-    }
+    const requestId = requireCatalogRequestId(request.requestId);
 
     try {
       const groups = await this.manageCategoryModifiers.replace({
@@ -134,15 +133,6 @@ export class CatalogCategoryModifiersController {
       throw error;
     }
   }
-}
-
-function isUuid(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  );
 }
 
 function toCategoryModifierGroupDto(

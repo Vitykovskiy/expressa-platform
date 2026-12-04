@@ -21,6 +21,7 @@ import OrderRepeatDialog from "@/features/orders/OrderRepeatDialog.vue";
 import OrdersHistoryScreen from "@/features/orders/OrdersHistoryScreen.vue";
 import type { OrdersHistoryScreenProps } from "@/features/orders/OrdersHistoryScreen.types";
 import { isOrderTerminal } from "@/features/orders/order-status";
+import { orderStatusPollingIntervalMs } from "@/features/orders/order-status.constants";
 import { useOrderRepeat } from "@/features/orders/useOrderRepeat";
 import { apiClientKey } from "@/shared/api/client";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
@@ -28,6 +29,8 @@ import { createOrdersApi, type CustomerOrder } from "@/shared/api/orders.api";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const apiClient = inject(apiClientKey);
+const ordersApi =
+  apiClient === undefined ? undefined : createOrdersApi(apiClient);
 const router = useRouter();
 const sessionStore = useSessionStore();
 const { notify } = useCustomerNotifications();
@@ -91,7 +94,7 @@ async function loadPage(cursor?: string): Promise<void> {
   if (
     loading.value ||
     activeRefreshPending.value ||
-    apiClient === undefined ||
+    ordersApi === undefined ||
     sessionStore.accessToken === null
   ) {
     return;
@@ -104,8 +107,7 @@ async function loadPage(cursor?: string): Promise<void> {
 
   try {
     const page = await sessionStore.readProtected(
-      (accessToken) =>
-        createOrdersApi(apiClient).listOrders(accessToken, cursor),
+      (accessToken) => ordersApi.listOrders(accessToken, cursor),
       () => ownsProtectedRead(owner),
       clearHistory,
     );
@@ -144,7 +146,10 @@ function syncPolling(): void {
   }
 
   if (pollingTimer === null) {
-    pollingTimer = setInterval(() => void refreshActiveOrders(), 10_000);
+    pollingTimer = setInterval(
+      () => void refreshActiveOrders(),
+      orderStatusPollingIntervalMs,
+    );
   }
 }
 
@@ -177,7 +182,7 @@ async function refreshActiveOrders(): Promise<void> {
   if (
     loading.value ||
     activeRefreshPending.value ||
-    apiClient === undefined ||
+    ordersApi === undefined ||
     sessionStore.accessToken === null ||
     document.hidden
   ) {
@@ -198,11 +203,10 @@ async function refreshActiveOrders(): Promise<void> {
 
   activeRefreshPending.value = true;
   try {
-    const api = createOrdersApi(apiClient);
     const refreshed = await Promise.all(
       activeOrders.map((order) =>
         sessionStore.readProtected(
-          (accessToken) => api.getOrder(accessToken, order.id),
+          (accessToken) => ordersApi.getOrder(accessToken, order.id),
           () => ownsProtectedRead(owner),
           clearHistory,
         ),

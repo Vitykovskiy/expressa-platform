@@ -38,7 +38,6 @@ import {
 import UsersPage from "./UsersPage.vue";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import { useUsersStore } from "./users.store";
-import type { EmployeePresentation } from "./components/Users.types";
 import type { UsersRouteProps, UsersRouteEmits } from "./UsersRoute.types";
 
 const props = defineProps<UsersRouteProps>();
@@ -50,7 +49,7 @@ const loading = computed(
   () => users.phase === "loading" || users.phase === "idle",
 );
 const readFailure = useOperationsReadState(
-  () => users.readError !== null,
+  () => users.readFailed,
   () => users.readRevision,
 );
 
@@ -81,12 +80,12 @@ function deactivateDirectory() {
   users.deactivate();
 }
 
-function openRole(user: EmployeePresentation) {
-  users.openUser(user, "role");
+function openRole(userId: string) {
+  users.openUser(userId, "role");
 }
 
-function openAccess(user: EmployeePresentation) {
-  users.openUser(user, "access");
+function openAccess(userId: string) {
+  users.openUser(userId, "access");
 }
 
 watch(() => props.session, activateDirectory, { immediate: true });

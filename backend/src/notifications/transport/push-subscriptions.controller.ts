@@ -27,12 +27,13 @@ import { RolesGuard } from "../../auth/transport/roles.guard";
 import { Roles } from "../../auth/transport/roles.decorator";
 import { SessionGuard } from "../../auth/transport/session.guard";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
-import { ManagePushSubscriptionUseCase } from "../application/manage-push-subscription.use-case";
 import {
+  ManagePushSubscriptionUseCase,
   PushAssociationUnauthorizedError,
   PushAssociationAccessDeniedError,
   PushAssociationConflictError,
 } from "../application/manage-push-subscription.use-case";
+import type { PushSubscriptionProof } from "../domain/push-subscription-proof.types";
 import {
   PushPublicKeyDto,
   PushAssociationRequestDto,
@@ -43,11 +44,10 @@ import {
 } from "./push-subscriptions.dto";
 import type {
   PushPublicKeyDto as PushPublicKeyResponse,
-  PushAssociationRequestDto as PushAssociationRequest,
-  PushAssociationDeleteRequestDto as PushAssociationDeleteRequest,
+  PushAssociationRequest,
+  PushAssociationDeleteRequest,
   PushAssociationResponseDto as PushAssociationResponse,
   PushSubscriptionInspectionDto as PushSubscriptionInspection,
-  PushSubscriptionDto as PushSubscriptionRequest,
 } from "./push-subscriptions.dto.types";
 
 @ApiTags("Push")
@@ -87,14 +87,10 @@ export class PushSubscriptionsController {
     @Body() body: unknown,
     @CurrentAuth() auth: CurrentAuthData,
   ): Promise<PushSubscriptionInspection> {
-    const subscription = parseSubscription(body);
+    const proof = parseSubscriptionProof(body);
 
     try {
-      return await this.subscriptions.inspect(
-        auth.userId,
-        toCommand(auth.userId, subscription),
-        auth,
-      );
+      return await this.subscriptions.inspect(auth.userId, proof, auth);
     } catch (error) {
       rethrowAssociationConflict(error);
     }
@@ -121,7 +117,7 @@ export class PushSubscriptionsController {
     try {
       return await this.subscriptions.associate(
         auth.userId,
-        toCommand(auth.userId, request.subscription),
+        request.proof,
         request.action,
         request.expectedVersion,
         auth,
@@ -152,7 +148,7 @@ export class PushSubscriptionsController {
     try {
       await this.subscriptions.deleteAssociation(
         auth.userId,
-        toCommand(auth.userId, request.subscription),
+        request.proof,
         request.expectedVersion,
         auth,
       );
@@ -162,7 +158,7 @@ export class PushSubscriptionsController {
   }
 }
 
-function parseSubscription(value: unknown): PushSubscriptionRequest {
+function parseSubscriptionProof(value: unknown): PushSubscriptionProof {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -184,16 +180,8 @@ function parseSubscription(value: unknown): PushSubscriptionRequest {
 
   return {
     endpoint: value.endpoint,
-    keys: { p256dh: value.keys.p256dh, auth: value.keys.auth },
-  };
-}
-
-function toCommand(userId: string, subscription: PushSubscriptionRequest) {
-  return {
-    userId,
-    endpoint: subscription.endpoint,
-    p256dh: subscription.keys.p256dh,
-    auth: subscription.keys.auth,
+    p256dh: value.keys.p256dh,
+    auth: value.keys.auth,
   };
 }
 
@@ -206,14 +194,13 @@ function parseAssociationRequest(value: unknown): PushAssociationRequest {
     !("expectedVersion" in value) ||
     (value.action !== "enable" && value.action !== "transfer") ||
     (value.expectedVersion !== null &&
-      (typeof value.expectedVersion !== "string" ||
-        !isUuid(value.expectedVersion)))
+      !isAssociationVersion(value.expectedVersion))
   ) {
     validationError();
   }
 
   return {
-    subscription: parseSubscription(value.subscription),
+    proof: parseSubscriptionProof(value.subscription),
     action: value.action,
     expectedVersion: value.expectedVersion,
   };
@@ -227,21 +214,23 @@ function parseDeleteAssociationRequest(
     value === null ||
     !("subscription" in value) ||
     !("expectedVersion" in value) ||
-    typeof value.expectedVersion !== "string" ||
-    !isUuid(value.expectedVersion)
+    !isAssociationVersion(value.expectedVersion)
   ) {
     validationError();
   }
 
   return {
-    subscription: parseSubscription(value.subscription),
+    proof: parseSubscriptionProof(value.subscription),
     expectedVersion: value.expectedVersion,
   };
 }
 
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
+function isAssociationVersion(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
   );
 }
 

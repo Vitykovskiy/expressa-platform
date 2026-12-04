@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes } from "vue";
 
-export interface OperationsInputOption {
+interface OperationsInputOption {
   readonly value: string;
   readonly label: string;
   readonly disabled?: boolean;

@@ -3,10 +3,12 @@ import type { PickupSlotsReader } from "./application/pickup-slots.types";
 import { SourceOrderActionsUseCase } from "./application/source-order-actions.use-case";
 import type { SourceOrderUnitOfWork } from "./application/source-order-actions.types";
 import { Module } from "@nestjs/common";
-import type { Pool } from "pg";
 import { AuthModule } from "../auth/auth.module";
 import { DatabaseModule } from "../platform/database/database.module";
-import { DatabaseService } from "../platform/database/database.service";
+import {
+  createPoolProxy,
+  DatabaseService,
+} from "../platform/database/database.service";
 import { ObservabilityMetrics } from "../platform/observability/observability-metrics.service";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { SendOrderPushUseCase } from "../notifications/application/send-order-push.use-case";
@@ -134,15 +136,3 @@ import { BackofficeOrdersV3Controller } from "./transport/backoffice-orders-v3.c
   ],
 })
 export class OrdersModule {}
-
-function createPoolProxy(database: DatabaseService): Pool {
-  return new Proxy({} as Pool, {
-    get: (_target, property) => {
-      const value = database.connectionPool[property as keyof Pool];
-
-      return typeof value === "function"
-        ? value.bind(database.connectionPool)
-        : value;
-    },
-  });
-}

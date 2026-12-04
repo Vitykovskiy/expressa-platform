@@ -29,7 +29,7 @@
   />
   <UserAccessDialog
     v-else-if="accessDialog && !dialogSuspended"
-    :key="dialogKey"
+    :key="`${accessDialog.kind}:${accessDialog.user.id}`"
     :kind="accessDialog.kind"
     :user="accessDialog.user"
     :selected-role="accessDialog.selectedRole"
@@ -46,13 +46,13 @@ import { computed, useTemplateRef, watch } from "vue";
 import UsersContent from "./components/UsersContent.vue";
 import AddUserDialog from "./components/AddUserDialog.vue";
 import UserAccessDialog from "./components/UserAccessDialog.vue";
-import type { EmployeePresentation } from "./components/Users.types";
+import type { UsersContentHandle } from "./components/UsersContent.types";
 import type { UsersPageProps, UsersPageEmits } from "./UsersPage.types";
 import "../../shared/ui/operations/operations.tokens.css";
 
 const props = defineProps<UsersPageProps>();
 const emit = defineEmits<UsersPageEmits>();
-const content = useTemplateRef<InstanceType<typeof UsersContent>>("content");
+const content = useTemplateRef<UsersContentHandle>("content");
 let dialogTrigger: globalThis.HTMLButtonElement | null = null;
 
 const dialogSuspended = computed(
@@ -84,35 +84,25 @@ const accessDialog = computed(() => {
   return dialog;
 });
 
-const dialogKey = computed(() => {
-  const dialog = accessDialog.value;
-
-  if (dialog === null) {
-    return "closed";
-  }
-
-  return `${dialog.kind}:${dialog.user.id}`;
-});
-
 function openCreate(trigger: globalThis.HTMLButtonElement) {
   dialogTrigger = trigger;
   emit("openCreate");
 }
 
 function openRole(
-  user: EmployeePresentation,
+  userId: string,
   trigger: globalThis.HTMLButtonElement | null,
 ) {
   dialogTrigger = trigger;
-  emit("openRole", user);
+  emit("openRole", userId);
 }
 
 function openAccess(
-  user: EmployeePresentation,
+  userId: string,
   trigger: globalThis.HTMLButtonElement | null,
 ) {
   dialogTrigger = trigger;
-  emit("openAccess", user);
+  emit("openAccess", userId);
 }
 
 function closeDialog() {

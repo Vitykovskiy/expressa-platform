@@ -1,7 +1,7 @@
 <template>
   <OperationsModal
     v-if="copy"
-    :open="props.mode !== null"
+    :open="true"
     :title="props.actionUnavailable ? 'Заказ изменился' : copy.title"
     :description="
       props.actionUnavailable ? 'Действие больше недоступно.' : copy.description
@@ -43,7 +43,7 @@
       />
       <OperationsButton
         v-if="!props.actionUnavailable"
-        :label="props.pending ? 'Выполняем…' : copy.action"
+        :label="props.pending ? 'Выполняем…' : copy.title"
         :kind="props.mode === 'reject' ? 'destructive' : 'primary'"
         compact
         :disabled="!canSubmit"
@@ -55,7 +55,6 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { getOperationsFormState } from "../../../shared/ui/operations/operations-form-state";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
@@ -80,20 +79,13 @@ const dismissLabel = computed(() => {
   return props.mode === "reject" ? "Оставить заказ" : "Отмена";
 });
 
-const formState = computed(() =>
-  getOperationsFormState(
-    props.mode === "issue" || props.reason.length > 0,
-    props.pending,
-  ),
-);
-
 // Хранилище проверяет, доступно ли действие для снимка заказа, и в диалоге выдачи, и при отмене заказа.
 const canSubmit = computed(
   () =>
     props.mode !== null &&
     !props.actionUnavailable &&
     !props.commandsDisabled &&
-    formState.value === "dirty" &&
+    !props.pending &&
     (props.mode === "issue" || props.reason.trim().length > 0),
 );
 

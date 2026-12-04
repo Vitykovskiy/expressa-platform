@@ -1,12 +1,16 @@
 import type { UiBtnProps } from "./UiBtn.types";
 
-export const UI_BTN_DEFAULTS = {
+export const BUTTON_DEFAULTS = {
   disabled: false,
-  emptyState: false,
   loading: false,
+  type: "button",
+} satisfies Required<Pick<UiBtnProps, "disabled" | "loading" | "type">>;
+
+export const UI_BTN_DEFAULTS = {
+  ...BUTTON_DEFAULTS,
+  emptyState: false,
   navigation: false,
   navigationDirection: "back",
-  type: "button",
 } satisfies Required<
   Pick<
     UiBtnProps,

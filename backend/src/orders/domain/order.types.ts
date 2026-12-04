@@ -1,7 +1,13 @@
 import type { CatalogModifierSelectionType } from "../../catalog/domain/catalog.types";
-import type { orderErrorCodes } from "./order.constants";
 
-export type OrderErrorCode = (typeof orderErrorCodes)[number];
+export type OrderErrorCode =
+  | "VALIDATION_ERROR"
+  | "MENU_ITEM_UNAVAILABLE"
+  | "ORDER_TOTAL_CHANGED"
+  | "ORDER_INTAKE_CLOSED"
+  | "ORDER_CAPACITY_UNAVAILABLE"
+  | "PICKUP_SLOT_UNAVAILABLE"
+  | "IDEMPOTENCY_KEY_REUSED";
 
 export type OrderRequest = {
   pickupSlotStart?: string;

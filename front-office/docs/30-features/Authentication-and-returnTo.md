@@ -20,7 +20,7 @@ scope: front-office
 может использоваться в обеих. Покупатель передаёт `context=customer` при v2
 OTP verify. Восстановление и `/me` проверяют полный профиль и контекст.
 [Разделение аккаунтов](../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md).
-[HTTP-контракт](../../../docs/50-interfaces/Authentication-API.md#профиль-и-совместимое-поле-role).
+[HTTP-контракт](../../../docs/50-interfaces/Authentication-API.md#профиль-и-участия).
 
 В первый вход покупатель вводит имя на `/auth/name`. После сохранения профиль
 содержит customer-участие. Повторный вход зарегистрированного покупателя

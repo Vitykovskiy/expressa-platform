@@ -2,29 +2,16 @@ import type {
   CartSelectedModifierOption,
   ConfiguredCartItemDraft,
 } from "@/entities/customer/model/customer.types";
-import type {
-  PublicMenuPriceChoice,
-  PublicMenuProduct,
-} from "@/shared/api/public-menu.api";
-import { initialProductConfigurationQuantity } from "./product-configuration.constants";
-import type {
-  ProductConfiguration,
-  ProductConfigurationSelectedOptions,
-  ProductConfigurationTotals,
-} from "./product-configuration.types";
-
-export type {
-  ProductConfiguration,
-  ProductConfigurationSelectedOptions,
-  ProductConfigurationTotals,
-} from "./product-configuration.types";
+import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
+import { minimumProductConfigurationQuantity } from "./product-configuration.constants";
+import type { ProductConfiguration } from "./product-configuration.types";
 
 export function createProductConfiguration(
   product: PublicMenuProduct,
 ): ProductConfiguration {
   return {
     product,
-    quantity: initialProductConfigurationQuantity,
+    quantity: minimumProductConfigurationQuantity,
     selectedModifierGroups: product.modifierGroups.map((group) => ({
       groupId: group.id,
       optionIds:
@@ -34,8 +21,7 @@ export function createProductConfiguration(
           : [],
     })),
     selectedPriceChoiceId:
-      (product.priceChoices ?? []).find((choice) => choice.isAvailable)?.id ??
-      null,
+      product.priceChoices.find((choice) => choice.isAvailable)?.id ?? null,
   };
 }
 
@@ -43,7 +29,7 @@ export function selectProductConfigurationPriceChoice(
   configuration: ProductConfiguration,
   priceChoiceId: string,
 ): ProductConfiguration {
-  const choice = (configuration.product.priceChoices ?? []).find(
+  const choice = configuration.product.priceChoices.find(
     (candidate) => candidate.id === priceChoiceId,
   );
 
@@ -70,10 +56,7 @@ export function toggleProductConfigurationOption(
     return configuration;
   }
 
-  const current =
-    configuration.selectedModifierGroups.find(
-      (item) => item.groupId === groupId,
-    )?.optionIds ?? [];
+  const current = getSelectedOptionIds(configuration, groupId);
   const selected = current.includes(optionId);
   let next = current;
 
@@ -103,8 +86,7 @@ export function setProductConfigurationQuantity(
   configuration: ProductConfiguration,
   quantity: number,
 ): ProductConfiguration {
-  return Number.isInteger(quantity) &&
-    quantity >= initialProductConfigurationQuantity
+  return isValidQuantity(quantity)
     ? { ...configuration, quantity }
     : configuration;
 }
@@ -113,53 +95,138 @@ export function isProductConfigurationValid(
   configuration: ProductConfiguration,
 ): boolean {
   return (
-    configuration.product.isAvailable &&
-    Number.isInteger(configuration.quantity) &&
-    configuration.quantity >= 1 &&
+    hasAvailableProductAndValidQuantity(configuration) &&
     getSelectedPrice(configuration) !== null &&
-    getSelectedModifierOptions(configuration).valid
+    getSelectedModifierOptions(configuration) !== null
   );
 }
 
-export function getProductConfigurationTotals(
+export function getProductConfigurationLineTotal(
   configuration: ProductConfiguration,
-): ProductConfigurationTotals | null {
+): number | null {
   const price = getSelectedPrice(configuration);
   const options = getSelectedModifierOptions(configuration);
 
-  return price === null || !options.valid
+  return price === null || options === null
     ? null
-    : {
-        unitTotal:
-          price +
-          options.options.reduce((sum, option) => sum + option.priceDelta, 0),
-        lineTotal:
-          (price +
-            options.options.reduce(
-              (sum, option) => sum + option.priceDelta,
-              0,
-            )) *
-          configuration.quantity,
-      };
+    : calculateUnitTotal(price.basePrice, options) * configuration.quantity;
 }
 
-export function getSelectedModifierOptions(
+export function toCartItemDraft(
   configuration: ProductConfiguration,
-): ProductConfigurationSelectedOptions {
+): ConfiguredCartItemDraft | null {
+  if (!hasAvailableProductAndValidQuantity(configuration)) {
+    return null;
+  }
+
+  const price = getSelectedPrice(configuration);
+  const selectedOptions = getSelectedModifierOptions(configuration);
+
+  if (price === null || selectedOptions === null) {
+    return null;
+  }
+
+  const { product, quantity } = configuration;
+  const { choice, basePrice } = price;
+  const unitTotal = calculateUnitTotal(basePrice, selectedOptions);
+  const lineTotal = unitTotal * quantity;
+
+  const draft = {
+    productId: product.id,
+    productName: product.name,
+    addons: selectedOptions.map((option) => ({
+      id: option.id,
+      name: option.name,
+      priceRub: option.priceDelta,
+    })),
+    quantity,
+    lineTotalRub: lineTotal,
+    unitTotal,
+    lineTotal,
+    selectedModifierOptions: selectedOptions,
+  };
+
+  if (choice === null) {
+    return {
+      ...draft,
+      type: "OTHER",
+      selectedPriceChoice: undefined,
+      portionLabel: product.portionLabel,
+      price: unitTotal,
+    };
+  }
+
+  return {
+    ...draft,
+    type: "PRICED",
+    selectedPriceChoice: {
+      id: choice.id,
+      portionLabel: choice.portionLabel,
+      price: choice.price,
+    },
+    portionLabel: choice.portionLabel,
+    price: unitTotal,
+  };
+}
+
+function hasAvailableProductAndValidQuantity(
+  configuration: ProductConfiguration,
+): boolean {
+  return (
+    configuration.product.isAvailable && isValidQuantity(configuration.quantity)
+  );
+}
+
+function isValidQuantity(quantity: number): boolean {
+  return (
+    Number.isInteger(quantity) &&
+    quantity >= minimumProductConfigurationQuantity
+  );
+}
+
+function getSelectedPrice(configuration: ProductConfiguration) {
+  const choices = configuration.product.priceChoices;
+
+  if (choices.length === 0) {
+    const basePrice = configuration.product.price;
+
+    return basePrice === null ? null : { basePrice, choice: null };
+  }
+
+  const choice = choices.find(
+    (candidate) =>
+      candidate.id === configuration.selectedPriceChoiceId &&
+      candidate.isAvailable,
+  );
+
+  return choice === undefined ? null : { basePrice: choice.price, choice };
+}
+
+export function getSelectedOptionIds(
+  configuration: ProductConfiguration,
+  groupId: string,
+): readonly string[] {
+  return (
+    configuration.selectedModifierGroups.find(
+      (item) => item.groupId === groupId,
+    )?.optionIds ?? []
+  );
+}
+
+function getSelectedModifierOptions(
+  configuration: ProductConfiguration,
+): CartSelectedModifierOption[] | null {
   const options: CartSelectedModifierOption[] = [];
 
   for (const group of configuration.product.modifierGroups) {
-    const ids =
-      configuration.selectedModifierGroups.find(
-        (item) => item.groupId === group.id,
-      )?.optionIds ?? [];
+    const ids = getSelectedOptionIds(configuration, group.id);
 
     if (
       ids.length < group.minSelect ||
       ids.length > group.maxSelect ||
       new Set(ids).size !== ids.length
     ) {
-      return { options: [], valid: false };
+      return null;
     }
 
     for (const id of ids) {
@@ -168,7 +235,7 @@ export function getSelectedModifierOptions(
       );
 
       if (!option) {
-        return { options: [], valid: false };
+        return null;
       }
 
       options.push({
@@ -180,69 +247,14 @@ export function getSelectedModifierOptions(
     }
   }
 
-  return {
-    options: options.sort((a, b) => a.id.localeCompare(b.id)),
-    valid: true,
-  };
+  return options.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export function toCartItemDraft(
-  configuration: ProductConfiguration,
-): ConfiguredCartItemDraft | null {
-  const totals = getProductConfigurationTotals(configuration);
-
-  if (!isProductConfigurationValid(configuration) || totals === null) {
-    return null;
-  }
-
-  const choice = getSelectedChoice(configuration);
-  const selectedOptions = getSelectedModifierOptions(configuration).options;
-
-  return {
-    productId: configuration.product.id,
-    productName: configuration.product.name,
-    addons: selectedOptions.map((option) => ({
-      id: option.id,
-      name: option.name,
-      priceRub: option.priceDelta,
-    })),
-    quantity: configuration.quantity,
-    lineTotalRub: totals.lineTotal,
-    unitTotal: totals.unitTotal,
-    lineTotal: totals.lineTotal,
-    selectedModifierOptions: selectedOptions,
-    type:
-      (configuration.product.priceChoices ?? []).length === 0
-        ? "OTHER"
-        : "PRICED",
-    selectedPriceChoice:
-      choice === null
-        ? undefined
-        : {
-            id: choice.id,
-            portionLabel: choice.portionLabel,
-            price: choice.price,
-          },
-    portionLabel: choice?.portionLabel ?? configuration.product.portionLabel,
-    price: totals.unitTotal,
-  } as ConfiguredCartItemDraft;
-}
-
-function getSelectedChoice(
-  configuration: ProductConfiguration,
-): PublicMenuPriceChoice | null {
+function calculateUnitTotal(
+  basePrice: number,
+  options: CartSelectedModifierOption[],
+): number {
   return (
-    (configuration.product.priceChoices ?? []).find(
-      (choice) =>
-        choice.id === configuration.selectedPriceChoiceId && choice.isAvailable,
-    ) ?? null
+    basePrice + options.reduce((sum, option) => sum + option.priceDelta, 0)
   );
-}
-
-function getSelectedPrice(configuration: ProductConfiguration): number | null {
-  if ((configuration.product.priceChoices ?? []).length === 0) {
-    return configuration.product.price;
-  }
-
-  return getSelectedChoice(configuration)?.price ?? null;
 }

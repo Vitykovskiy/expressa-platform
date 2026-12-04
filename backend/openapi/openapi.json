@@ -957,189 +957,7 @@
         ]
       }
     },
-    "/api/v2/backoffice/catalog/modifier-groups": {
-      "post": {
-        "operationId": "CatalogModifiersController_createGroup",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateModifierGroupDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModifierGroupResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Создать группу добавок",
-        "tags": [
-          "backoffice"
-        ]
-      }
-    },
     "/api/v2/backoffice/catalog/modifier-groups/{groupId}": {
-      "patch": {
-        "operationId": "CatalogModifiersController_updateGroup",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateModifierGroupDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModifierGroupResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Изменить группу добавок",
-        "tags": [
-          "backoffice"
-        ]
-      },
       "delete": {
         "operationId": "CatalogModifiersController_archiveGroup",
         "parameters": [
@@ -1224,308 +1042,6 @@
           }
         ],
         "summary": "Архивировать группу добавок",
-        "tags": [
-          "backoffice"
-        ]
-      }
-    },
-    "/api/v2/backoffice/catalog/modifier-groups/{groupId}/options": {
-      "post": {
-        "operationId": "CatalogModifiersController_createOption",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateModifierOptionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModifierOptionResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Создать вариант добавки",
-        "tags": [
-          "backoffice"
-        ]
-      }
-    },
-    "/api/v2/backoffice/catalog/modifier-groups/options/{optionId}": {
-      "patch": {
-        "operationId": "CatalogModifiersController_updateOption",
-        "parameters": [
-          {
-            "name": "optionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateModifierOptionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModifierOptionResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Изменить вариант добавки",
-        "tags": [
-          "backoffice"
-        ]
-      },
-      "delete": {
-        "operationId": "CatalogModifiersController_archiveOption",
-        "parameters": [
-          {
-            "name": "optionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Архивировать вариант добавки",
         "tags": [
           "backoffice"
         ]
@@ -1636,6 +1152,96 @@
           }
         ],
         "summary": "Переупорядочить все варианты добавок группы",
+        "tags": [
+          "backoffice"
+        ]
+      }
+    },
+    "/api/v2/backoffice/catalog/modifier-groups/options/{optionId}": {
+      "delete": {
+        "operationId": "CatalogModifiersController_archiveOption",
+        "parameters": [
+          {
+            "name": "optionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiValidationErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Архивировать вариант добавки",
         "tags": [
           "backoffice"
         ]
@@ -4177,7 +3783,7 @@
     },
     "/api/v3/backoffice/users": {
       "get": {
-        "description": "Customer and staff accounts have separate IDs even when they share a phone. The compatibility role projects an enabled employee role or customer. blocked applies to this account.",
+        "description": "Customer and staff accounts have separate IDs even when they share a phone. blocked applies to this account.",
         "operationId": "StaffUsersController_list",
         "parameters": [
           {
@@ -4355,114 +3961,6 @@
           }
         ],
         "summary": "Создать пользователя",
-        "tags": [
-          "backoffice-users"
-        ]
-      }
-    },
-    "/api/v3/backoffice/users/{userId}/role": {
-      "patch": {
-        "description": "Staff roles attach or change employee membership while preserving work access. customer enrolls a named customer account. A role from another account context returns USER_ACCESS_CONFLICT.",
-        "operationId": "StaffUsersController_changeRole",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeStaffUserRoleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StaffUserDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiValidationErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "USER_NOT_FOUND",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "USER_ACCESS_CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiHttpErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Изменить участие аккаунта",
         "tags": [
           "backoffice-users"
         ]
@@ -5311,7 +4809,7 @@
               "customer",
               "staff"
             ],
-            "description": "Account context for this sign-in. If omitted, selects staff when the phone has an enabled employee, otherwise customer."
+            "description": "Account context for this sign-in."
           },
           "phone": {
             "type": "string",
@@ -5323,6 +4821,7 @@
           }
         },
         "required": [
+          "context",
           "phone",
           "code"
         ]
@@ -5418,15 +4917,6 @@
           },
           "phoneE164": {
             "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "customer",
-              "barista",
-              "administrator"
-            ],
-            "description": "Compatibility projection only; never a stored role, membership or authorization grant. Customer context and denied staff project customer."
           }
         },
         "required": [
@@ -5435,8 +4925,7 @@
           "employee",
           "name",
           "id",
-          "phoneE164",
-          "role"
+          "phoneE164"
         ]
       },
       "PublicMenuV3PriceChoiceDto": {
@@ -6198,81 +5687,19 @@
           "productIds"
         ]
       },
-      "ModifierOptionAggregateDto": {
+      "ReorderModifierOptionsDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "priceDelta": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
-          "isAvailable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "priceDelta",
-          "sortOrder",
-          "isDefault",
-          "isAvailable"
-        ]
-      },
-      "CreateModifierGroupDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "selectionType": {
-            "type": "string",
-            "enum": [
-              "single",
-              "multiple"
-            ]
-          },
-          "minSelect": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "maxSelect": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "options": {
+          "optionIds": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ModifierOptionAggregateDto"
+              "type": "string",
+              "format": "uuid"
             }
           }
         },
         "required": [
-          "name",
-          "selectionType",
-          "minSelect",
-          "maxSelect",
-          "isActive",
-          "options"
+          "optionIds"
         ]
       },
       "ModifierOptionResponseDto": {
@@ -6314,170 +5741,6 @@
           "sortOrder",
           "isDefault",
           "isAvailable"
-        ]
-      },
-      "ModifierGroupResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "selectionType": {
-            "type": "string",
-            "enum": [
-              "single",
-              "multiple"
-            ]
-          },
-          "minSelect": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "maxSelect": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModifierOptionResponseDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "selectionType",
-          "minSelect",
-          "maxSelect",
-          "isActive",
-          "options"
-        ]
-      },
-      "UpdateModifierGroupDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "selectionType": {
-            "type": "string",
-            "enum": [
-              "single",
-              "multiple"
-            ]
-          },
-          "minSelect": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "maxSelect": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModifierOptionAggregateDto"
-            }
-          }
-        },
-        "required": [
-          "name",
-          "selectionType",
-          "minSelect",
-          "maxSelect",
-          "isActive",
-          "options"
-        ]
-      },
-      "CreateModifierOptionDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "priceDelta": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
-          "isAvailable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "priceDelta",
-          "sortOrder",
-          "isDefault",
-          "isAvailable"
-        ]
-      },
-      "UpdateModifierOptionDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "priceDelta": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
-          "isAvailable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "priceDelta",
-          "sortOrder",
-          "isDefault",
-          "isAvailable"
-        ]
-      },
-      "ReorderModifierOptionsDto": {
-        "type": "object",
-        "properties": {
-          "optionIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        },
-        "required": [
-          "optionIds"
         ]
       },
       "ReplaceCategoryModifierGroupsDto": {
@@ -6727,29 +5990,6 @@
           "isAvailable"
         ]
       },
-      "AvailabilityProductModifierGroupResponseDto": {
-        "type": "object",
-        "properties": {
-          "productId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "groupId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "productId",
-          "groupId",
-          "sortOrder"
-        ]
-      },
       "ServiceIntakeResponseDto": {
         "type": "object",
         "properties": {
@@ -6760,12 +6000,6 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
-          },
-          "updatedByLabel": {
-            "type": "string",
-            "nullable": true,
-            "pattern": "^\\+[1-9]\\d{1,14}$",
-            "example": "+79991234567"
           },
           "updatedByName": {
             "type": "string",
@@ -6781,7 +6015,7 @@
         "required": [
           "acceptsNewOrders",
           "updatedBy",
-          "updatedByLabel",
+          "updatedByName",
           "updatedAt"
         ]
       },
@@ -6824,12 +6058,6 @@
               "$ref": "#/components/schemas/AvailabilityPriceChoiceResponseDto"
             }
           },
-          "productModifierGroups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AvailabilityProductModifierGroupResponseDto"
-            }
-          },
           "intake": {
             "$ref": "#/components/schemas/ServiceIntakeResponseDto"
           }
@@ -6841,7 +6069,6 @@
           "modifierOptions",
           "categoryModifierGroups",
           "priceChoices",
-          "productModifierGroups",
           "intake"
         ]
       },
@@ -6976,6 +6203,51 @@
         "required": [
           "name",
           "singleSelection"
+        ]
+      },
+      "ModifierGroupResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "selectionType": {
+            "type": "string",
+            "enum": [
+              "single",
+              "multiple"
+            ]
+          },
+          "minSelect": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxSelect": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModifierOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "selectionType",
+          "minSelect",
+          "maxSelect",
+          "isActive",
+          "options"
         ]
       },
       "SourceOptionDto": {
@@ -7139,11 +6411,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "actorLabel": {
-            "type": "string",
-            "pattern": "^\\+[1-9]\\d{1,14}$",
-            "example": "+79991234567"
-          },
           "actorName": {
             "type": "string",
             "nullable": true
@@ -7175,7 +6442,7 @@
         },
         "required": [
           "actorId",
-          "actorLabel",
+          "actorName",
           "occurredAt",
           "from",
           "to"
@@ -7299,7 +6566,7 @@
           },
           "rejection": {
             "nullable": true,
-            "description": "Terminal cancellation metadata. Only present before ISSUED.",
+            "description": "Terminal cancellation metadata before ISSUED. Null when not cancelled.",
             "type": "object",
             "allOf": [
               {
@@ -7324,6 +6591,8 @@
           "id",
           "number",
           "stage",
+          "pickupSlot",
+          "rejection",
           "total",
           "items",
           "createdAt"
@@ -7497,7 +6766,7 @@
           },
           "rejection": {
             "nullable": true,
-            "description": "Terminal cancellation metadata. Only present before ISSUED.",
+            "description": "Terminal cancellation metadata before ISSUED. Null when not cancelled.",
             "type": "object",
             "allOf": [
               {
@@ -7519,6 +6788,8 @@
           "id",
           "number",
           "stage",
+          "pickupSlot",
+          "rejection",
           "total",
           "items"
         ]
@@ -7791,15 +7062,6 @@
             "type": "string",
             "pattern": "^\\+7[0-9]{10}$"
           },
-          "role": {
-            "type": "string",
-            "enum": [
-              "customer",
-              "barista",
-              "administrator"
-            ],
-            "description": "Compatibility account projection: enabled employee role, otherwise customer; not authorization evidence."
-          },
           "blocked": {
             "type": "boolean"
           },
@@ -7818,7 +7080,6 @@
           "id",
           "name",
           "phoneE164",
-          "role",
           "blocked",
           "createdAt",
           "updatedAt"
@@ -7861,22 +7122,6 @@
         "required": [
           "name",
           "phoneE164",
-          "role"
-        ]
-      },
-      "ChangeStaffUserRoleDto": {
-        "type": "object",
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "customer",
-              "barista",
-              "administrator"
-            ]
-          }
-        },
-        "required": [
           "role"
         ]
       },

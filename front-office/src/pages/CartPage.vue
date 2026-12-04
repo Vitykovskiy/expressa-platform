@@ -12,7 +12,6 @@
     @edit-item="editItem"
     @checkout="checkout"
     @continue-shopping="continueShopping"
-    @reconfirm="checkout"
     @remove-item="removeItem"
     @update-quantity="updateQuantity"
   />
@@ -36,8 +35,9 @@ import { useCheckoutStore } from "@/features/checkout/checkout.store";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
-import { cartPageMessages, cartPageRoute } from "./CartPage.constants";
+import { cartPageMessages } from "./CartPage.constants";
 
 const router = useRouter();
 const cartStore = useCartStore();
@@ -101,10 +101,7 @@ const screenProps = computed<CartScreenProps>(() => {
       checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id) ||
       canCreateNewOrder.value,
     intakeRecovery: {
-      status:
-        menuStore.status === "idle" || menuStore.status === "loading"
-          ? "pending"
-          : "idle",
+      pending: menuStore.status === "idle" || menuStore.status === "loading",
       confirmedClosed: intakeClosed.value,
     },
     listScrollTop: cartListScrollTop.value,
@@ -142,7 +139,6 @@ onMounted(async () => {
     return;
   }
 
-  cartStore.discardRetiredOptions();
   await menuStore.load(true);
 
   if (mounted && menuStore.status === "error") {
@@ -152,7 +148,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   mounted = false;
-  cartStore.clearRepeatWarnings();
 });
 
 function editItem(itemId: string, listScrollTop: number): void {
@@ -203,7 +198,7 @@ function updateQuantity(itemId: string, quantity: number): void {
 }
 
 function continueShopping(): void {
-  void router.push(cartPageRoute.menu);
+  void router.push(routePaths.home);
 }
 
 async function checkout(): Promise<void> {
@@ -238,7 +233,7 @@ async function checkout(): Promise<void> {
     sessionStore.accessToken === null
   ) {
     await router.push({
-      path: cartPageRoute.authPhone,
+      path: routePaths.authPhone,
       query: { returnTo: "/checkout/pickup" },
     });
 

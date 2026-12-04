@@ -12,7 +12,13 @@ import type {
   ModifierOptionInput,
 } from "../domain/modifier-admin.policy.types";
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
-import type { DatabaseRow } from "./postgres-modifiers.repository.types";
+import {
+  invalidCatalogRowField,
+  readBoolean,
+  readNullableDate,
+  readString,
+} from "./catalog-row";
+import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresModifiersRepository implements ModifiersUnitOfWork {
   constructor(private readonly runner: PostgresCatalogCommandRunner) {}
@@ -35,18 +41,11 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
   async findOptionById(id: string): Promise<AdminModifierOption | null> {
     return (await this.findOptions("WHERE id = $1", [id]))[0] ?? null;
   }
-  async findCurrentOptionsByGroup(
-    groupId: string,
-  ): Promise<AdminModifierOption[]> {
-    return this.findOptions("WHERE group_id = $1 AND archived_at IS NULL", [
-      groupId,
-    ]);
-  }
   async createGroup(
     details: ModifierGroupDetails,
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       "INSERT INTO modifier_groups (name, selection_type, min_select, max_select, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id",
       [
         details.name,
@@ -83,50 +82,12 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     return requiredGroup(await this.findGroupById(id));
   }
   async archiveGroup(id: string): Promise<AdminModifierGroup> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       "UPDATE modifier_groups SET archived_at = CURRENT_TIMESTAMP WHERE id = $1 AND archived_at IS NULL RETURNING id",
       [id],
     );
 
     return requiredGroup(await this.findGroupById(requiredId(result.rows[0])));
-  }
-  async createOption(
-    groupId: string,
-    details: ModifierOptionDetails,
-  ): Promise<AdminModifierOption> {
-    const result = await this.client.query<DatabaseRow>(
-      "INSERT INTO modifier_options (group_id, name, price_delta, sort_order, is_default, is_available) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-      [
-        groupId,
-        details.name,
-        details.priceDelta,
-        details.sortOrder,
-        details.isDefault,
-        details.isAvailable,
-      ],
-    );
-
-    return requiredOption(
-      await this.findOptionById(requiredId(result.rows[0])),
-    );
-  }
-  async updateOption(
-    id: string,
-    details: ModifierOptionDetails,
-  ): Promise<AdminModifierOption> {
-    await this.client.query(
-      "UPDATE modifier_options SET name = $2, price_delta = $3, sort_order = $4, is_default = $5, is_available = $6 WHERE id = $1 AND archived_at IS NULL",
-      [
-        id,
-        details.name,
-        details.priceDelta,
-        details.sortOrder,
-        details.isDefault,
-        details.isAvailable,
-      ],
-    );
-
-    return requiredOption(await this.findOptionById(id));
   }
   async reorderOptions(
     options: readonly AdminModifierOption[],
@@ -147,16 +108,6 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
 
     return this.findOptions("WHERE id = ANY($1::uuid[])", [optionIds]);
   }
-  async archiveOption(id: string): Promise<AdminModifierOption> {
-    const result = await this.client.query<DatabaseRow>(
-      "UPDATE modifier_options SET archived_at = CURRENT_TIMESTAMP WHERE id = $1 AND archived_at IS NULL RETURNING id",
-      [id],
-    );
-
-    return requiredOption(
-      await this.findOptionById(requiredId(result.rows[0])),
-    );
-  }
   async writeAudit(event: ModifierAuditEvent): Promise<void> {
     await this.client.query(
       `INSERT INTO audit_events (actor_id, entity_type, entity_id, action, before_state, after_state, request_id) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)`,
@@ -175,7 +126,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     where: string,
     values: unknown[],
   ): Promise<AdminModifierGroup[]> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       `SELECT id, name, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups ${where} ORDER BY id`,
       values,
     );
@@ -199,13 +150,37 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     where: string,
     values: unknown[],
   ): Promise<AdminModifierOption[]> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       `SELECT id, group_id, name, price_delta, sort_order, is_default, is_available, archived_at FROM modifier_options ${where} ORDER BY sort_order, id`,
       values,
     );
 
     return result.rows.map(parseOption);
   }
+
+  private async createOption(
+    groupId: string,
+    details: ModifierOptionDetails,
+  ): Promise<void> {
+    const result = await this.client.query<CatalogRow>(
+      "INSERT INTO modifier_options (group_id, name, price_delta, sort_order, is_default, is_available) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+      [
+        groupId,
+        details.name,
+        details.priceDelta,
+        details.sortOrder,
+        details.isDefault,
+        details.isAvailable,
+      ],
+    );
+
+    const option = await this.findOptionById(requiredId(result.rows[0]));
+
+    if (option === null) {
+      throw new Error("Modifier command returned no row");
+    }
+  }
+
   private async syncOptions(
     groupId: string,
     options: readonly ModifierOptionInput[],
@@ -235,7 +210,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
   }
 }
 
-function requiredId(row: DatabaseRow | undefined): string {
+function requiredId(row: CatalogRow | undefined): string {
   if (row === undefined) {
     throw new Error("Modifier command returned no row");
   }
@@ -251,30 +226,20 @@ function requiredGroup(value: AdminModifierGroup | null): AdminModifierGroup {
   return value;
 }
 
-function requiredOption(
-  value: AdminModifierOption | null,
-): AdminModifierOption {
-  if (value === null) {
-    throw new Error("Modifier command returned no row");
-  }
-
-  return value;
-}
-
-function parseGroup(row: DatabaseRow): AdminModifierGroup {
+function parseGroup(row: CatalogRow): AdminModifierGroup {
   const selectionType = readString(row, "selection_type");
   const minSelect = readNonNegativeInteger(row, "min_select");
   const maxSelect = readNonNegativeInteger(row, "max_select");
 
   if (selectionType !== "single" && selectionType !== "multiple") {
-    throw invalidRow("selection_type");
+    throw invalidCatalogRowField("selection_type");
   }
 
   if (
     maxSelect < minSelect ||
     (selectionType === "single" && maxSelect !== 1)
   ) {
-    throw invalidRow("modifier group invariant");
+    throw invalidCatalogRowField("modifier group invariant");
   }
 
   return {
@@ -289,7 +254,7 @@ function parseGroup(row: DatabaseRow): AdminModifierGroup {
   };
 }
 
-function parseOption(row: DatabaseRow): AdminModifierOption {
+function parseOption(row: CatalogRow): AdminModifierOption {
   return {
     id: readUuid(row, "id"),
     groupId: readUuid(row, "group_id"),
@@ -302,27 +267,17 @@ function parseOption(row: DatabaseRow): AdminModifierOption {
   };
 }
 
-function readString(row: DatabaseRow, key: string): string {
-  const value = row[key];
-
-  if (typeof value !== "string") {
-    throw invalidRow(key);
-  }
-
-  return value;
-}
-
-function readNonBlankString(row: DatabaseRow, key: string): string {
+function readNonBlankString(row: CatalogRow, key: string): string {
   const value = readString(row, key);
 
   if (value.trim() === "") {
-    throw invalidRow(key);
+    throw invalidCatalogRowField(key);
   }
 
   return value;
 }
 
-function readUuid(row: DatabaseRow, key: string): string {
+function readUuid(row: CatalogRow, key: string): string {
   const value = readString(row, key);
 
   if (
@@ -330,23 +285,13 @@ function readUuid(row: DatabaseRow, key: string): string {
       value,
     )
   ) {
-    throw invalidRow(key);
+    throw invalidCatalogRowField(key);
   }
 
   return value;
 }
 
-function readBoolean(row: DatabaseRow, key: string): boolean {
-  const value = row[key];
-
-  if (typeof value !== "boolean") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readInteger(row: DatabaseRow, key: string): number {
+function readInteger(row: CatalogRow, key: string): number {
   const value = row[key];
 
   if (
@@ -355,36 +300,18 @@ function readInteger(row: DatabaseRow, key: string): number {
     value < -2_147_483_647 ||
     value > 2_147_483_647
   ) {
-    throw invalidRow(key);
+    throw invalidCatalogRowField(key);
   }
 
   return value;
 }
 
-function readNonNegativeInteger(row: DatabaseRow, key: string): number {
+function readNonNegativeInteger(row: CatalogRow, key: string): number {
   const value = readInteger(row, key);
 
   if (value < 0) {
-    throw invalidRow(key);
+    throw invalidCatalogRowField(key);
   }
 
   return value;
-}
-
-function readNullableDate(row: DatabaseRow, key: string): Date | null {
-  const value = row[key];
-
-  if (value === null) {
-    return null;
-  }
-
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw invalidRow(key);
-  }
-
-  return value;
-}
-
-function invalidRow(key: string): Error {
-  return new Error("Invalid PostgreSQL row field: " + key);
 }

@@ -37,7 +37,7 @@ export class VerifyOtpUseCase {
   async execute(
     phone: string,
     code: string,
-    context?: AuthContext,
+    context: AuthContext,
   ): Promise<VerifyOtpResult> {
     const phoneE164 = normalizeRussianPhone(phone);
 
@@ -94,10 +94,11 @@ export class VerifyOtpUseCase {
     }
 
     if (authentication.status === "unavailable") {
-      this.throwUnavailableChallenge(
+      assertOtpChallengeCanBeVerified(
         authentication.challenge ?? initialChallenge,
         now,
       );
+      throw new InvalidOtpCodeError();
     }
 
     if (authentication.status === "access_denied") {
@@ -120,14 +121,5 @@ export class VerifyOtpUseCase {
       refreshToken,
       sessionExpiresAt: authentication.session.expiresAt,
     };
-  }
-
-  private throwUnavailableChallenge(
-    challenge: StoredOtpChallenge,
-    now: Date,
-  ): never {
-    assertOtpChallengeCanBeVerified(challenge, now);
-
-    throw new InvalidOtpCodeError();
   }
 }

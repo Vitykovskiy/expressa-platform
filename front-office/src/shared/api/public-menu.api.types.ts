@@ -1,7 +1,4 @@
-import type { ApiClient } from "./client";
-
 export type PublicMenuApi = { getMenu(): Promise<PublicMenu> };
-export type PublicMenuApiClient = Pick<ApiClient, "request">;
 export type PublicMenu = {
   acceptsNewOrders: boolean;
   categories: PublicMenuCategory[];
@@ -19,7 +16,7 @@ export type PublicMenuProduct = {
   name: string;
   description: string;
   price: number | null;
-  portionLabel?: string | null;
+  portionLabel: string | null;
   isAvailable: boolean;
   priceChoices: PublicMenuPriceChoice[];
   modifierGroups: PublicMenuModifierGroup[];
@@ -54,9 +51,5 @@ export type PublicMenuCategoryResponse = {
   id: string;
   name: string;
   description: string;
-  products: PublicMenuProductResponse[];
+  products: PublicMenuProduct[];
 };
-export type PublicMenuProductResponse = PublicMenuProduct;
-export type PublicMenuPriceChoiceResponse = PublicMenuPriceChoice;
-export type PublicMenuModifierGroupResponse = PublicMenuModifierGroup;
-export type PublicMenuModifierOptionResponse = PublicMenuModifierOption;

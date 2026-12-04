@@ -1,6 +1,9 @@
-import type { categoryAdminErrorCodes } from "./category-admin.policy.constants";
-
-export type CategoryAdminErrorCode = (typeof categoryAdminErrorCodes)[number];
+export type CategoryAdminErrorCode =
+  | "CATEGORY_NOT_FOUND"
+  | "CATEGORY_ARCHIVED"
+  | "CATEGORY_POSITION_CONFLICT"
+  | "CATEGORY_REORDER_INVALID"
+  | "CATEGORY_INVALID";
 
 export type AdminCategory = {
   id: string;

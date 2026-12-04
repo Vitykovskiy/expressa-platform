@@ -4,9 +4,11 @@ import type { AuthCrypto } from "./application/auth-crypto.types";
 import type { SmsSender } from "./application/sms-sender.types";
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { Pool } from "pg";
 import { DatabaseModule } from "../platform/database/database.module";
-import { DatabaseService } from "../platform/database/database.service";
+import {
+  createPoolProxy,
+  DatabaseService,
+} from "../platform/database/database.service";
 import { getCorsOrigins } from "../platform/config/environment";
 import {
   smsPilotEmulatorApiKey,
@@ -352,16 +354,4 @@ function requireConfigurationValue(
   }
 
   return value;
-}
-
-function createPoolProxy(database: DatabaseService): Pool {
-  return new Proxy({} as Pool, {
-    get: (_target, property) => {
-      const value = database.connectionPool[property as keyof Pool];
-
-      return typeof value === "function"
-        ? value.bind(database.connectionPool)
-        : value;
-    },
-  });
 }

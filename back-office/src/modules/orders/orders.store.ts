@@ -5,7 +5,6 @@ import { readOrder, readOrders, sendOrderCommand } from "./orders.api";
 import {
   ORDERS_POLL_INTERVAL,
   ORDER_ACTION_MESSAGES,
-  ORDER_MESSAGES,
   ORDER_STAGE_VIEWS,
   ORDER_ACTION_ALLOWED_STAGES,
   ORDER_WRITE_ERRORS,
@@ -28,7 +27,7 @@ export const useOrdersStore = defineStore("orders", () => {
   const notice = useOperationNoticeStore();
   const orders = shallowRef<readonly OrderRecord[]>([]);
   const phase = shallowRef<"idle" | "loading" | "ready" | "error">("idle");
-  const readError = shallowRef<string | null>(null);
+  const readFailed = shallowRef(false);
   const readRevision = shallowRef(0);
   const sessionExpired = shallowRef(false);
   const intent = shallowRef<OrdersIntent>({ kind: "invalid" });
@@ -37,7 +36,7 @@ export const useOrdersStore = defineStore("orders", () => {
   const dialog = shallowRef<OrderDialog | null>(null);
   const dialogNeedsRefresh = shallowRef(false);
   const detail = shallowRef<OrderRecord | null>(null);
-  const detailMessage = shallowRef<string | null>(null);
+  const detailFailure = shallowRef<"failed" | "not-found" | null>(null);
   const detailLoading = shallowRef(false);
   const backgroundLoading = shallowRef(false);
   const scrollPosition = shallowRef(0);
@@ -116,14 +115,14 @@ export const useOrdersStore = defineStore("orders", () => {
     commandController = null;
     orders.value = [];
     phase.value = "idle";
-    readError.value = null;
+    readFailed.value = false;
     sessionExpired.value = false;
     intent.value = { kind: "invalid" };
     view.value = "all";
     pendingOrderId.value = null;
     clearDialog();
     detail.value = null;
-    detailMessage.value = null;
+    detailFailure.value = null;
     detailNeedsRefresh = false;
     scrollPosition.value = 0;
   }
@@ -171,7 +170,7 @@ export const useOrdersStore = defineStore("orders", () => {
       stopPolling();
       stopReads();
       phase.value = "error";
-      readError.value = ORDER_MESSAGES.invalidAddress;
+      readFailed.value = true;
       orders.value = [];
       detail.value = null;
 
@@ -202,14 +201,11 @@ export const useOrdersStore = defineStore("orders", () => {
     active = false;
     stopPolling();
     stopReads();
-    restorePhaseAfterReadStopped();
-    // Отправленная команда остаётся у хранилища до ответа, даже вне раздела.
-  }
 
-  function restorePhaseAfterReadStopped() {
     if (phase.value === "loading") {
       phase.value = orders.value.length > 0 ? "ready" : "idle";
     }
+    // Отправленная команда остаётся у хранилища до ответа, даже вне раздела.
   }
 
   function invalidateDetail() {
@@ -298,7 +294,7 @@ export const useOrdersStore = defineStore("orders", () => {
         orders.value.some((order) => order.id === selectedOrderId.value)
       ) {
         detail.value = null;
-        detailMessage.value = null;
+        detailFailure.value = null;
         detailNeedsRefresh = false;
       }
 
@@ -313,14 +309,14 @@ export const useOrdersStore = defineStore("orders", () => {
 
         if (interruptedDialog.orderId === selectedOrderId.value) {
           detail.value = order;
-          detailMessage.value = order === null ? ORDER_MESSAGES.notFound : null;
+          detailFailure.value = order === null ? "not-found" : null;
         }
 
         dialogNeedsRefresh.value = !globalThis.navigator.onLine;
       }
 
       phase.value = "ready";
-      readError.value = null;
+      readFailed.value = false;
       readRevision.value += 1;
 
       return;
@@ -329,7 +325,7 @@ export const useOrdersStore = defineStore("orders", () => {
     if (result.kind !== "cancelled") {
       invalidateDetail();
       phase.value = "error";
-      readError.value = ORDER_MESSAGES.readFailed;
+      readFailed.value = true;
     }
   }
 
@@ -395,7 +391,7 @@ export const useOrdersStore = defineStore("orders", () => {
       phase.value !== "ready" ||
       listReadController !== null ||
       readsPaused.value ||
-      (background && detailMessage.value !== null)
+      (background && detailFailure.value !== null)
     ) {
       return;
     }
@@ -407,7 +403,7 @@ export const useOrdersStore = defineStore("orders", () => {
     detailReadController?.abort();
     detailReadController = null;
     detailRequestOrderId = null;
-    detailMessage.value = null;
+    detailFailure.value = null;
     detailLoading.value = false;
 
     if (
@@ -458,10 +454,7 @@ export const useOrdersStore = defineStore("orders", () => {
       detail.value = null;
     }
 
-    detailMessage.value =
-      result.kind === "not-found"
-        ? ORDER_MESSAGES.notFound
-        : ORDER_MESSAGES.detailFailed;
+    detailFailure.value = result.kind;
   }
 
   function findOrder(id: string) {
@@ -636,7 +629,7 @@ export const useOrdersStore = defineStore("orders", () => {
   return {
     orders: readonly(orders),
     phase: readonly(phase),
-    readError: readonly(readError),
+    readFailed: readonly(readFailed),
     readRevision: readonly(readRevision),
     sessionExpired: readonly(sessionExpired),
     intent: readonly(intent),
@@ -649,7 +642,7 @@ export const useOrdersStore = defineStore("orders", () => {
     selectedOrderId,
     detailLoading: readonly(detailLoading),
     backgroundLoading: readonly(backgroundLoading),
-    detailMessage: readonly(detailMessage),
+    detailFailure: readonly(detailFailure),
     commandsDisabled,
     scrollPosition: readonly(scrollPosition),
     activate,

@@ -6,8 +6,8 @@ import { ObservabilityLogger } from "./observability-logger.service";
 import { ObservabilityMetrics } from "./observability-metrics.service";
 import { getRequestPath } from "./request-path";
 
-function isValidRequestId(value: string | undefined): value is string {
-  return value !== undefined && /^[A-Za-z0-9._-]{1,128}$/.test(value);
+function isValidRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(value);
 }
 
 @Injectable()
@@ -23,10 +23,8 @@ export class RequestObservabilityMiddleware implements NestMiddleware {
     next: () => void,
   ): void {
     const requestIdHeader = request.headers["x-request-id"];
-    const receivedRequestId =
-      typeof requestIdHeader === "string" ? requestIdHeader : undefined;
-    const requestId = isValidRequestId(receivedRequestId)
-      ? receivedRequestId
+    const requestId = isValidRequestId(requestIdHeader)
+      ? requestIdHeader
       : randomUUID();
     const startedAt = performance.now();
 

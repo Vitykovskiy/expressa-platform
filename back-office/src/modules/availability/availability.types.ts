@@ -65,8 +65,7 @@ export interface AvailabilityRow extends AvailabilityTarget {
   readonly controlLabel: string;
   readonly description: string;
   readonly persistedAvailable: boolean;
-  readonly effectiveAvailable: boolean;
-  readonly disabledReason: "product-unavailable" | null;
+  readonly disabledByProduct: boolean;
 }
 
 export interface AvailabilityChoice extends AvailabilityRow {
@@ -97,11 +96,6 @@ export type AvailabilityReadOutcome =
 
 export interface AvailabilityChangeOutcome {
   readonly kind: "confirmed" | "session-expired" | "failed";
-}
-
-export interface AvailabilityPendingChange {
-  readonly target: AvailabilityTarget;
-  readonly phase: "sending" | "refreshing";
 }
 
 export interface AvailabilityIntakeDto {

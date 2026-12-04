@@ -18,9 +18,7 @@ export class CreateOrderUseCase {
 
     if (!result.replayed) {
       this.metrics.recordOrderCreated();
-    }
 
-    if (!result.replayed) {
       void this.push
         .execute({
           recipient: "staff",

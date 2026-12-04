@@ -1,22 +1,9 @@
 import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
-import type { CatalogItemIdentity } from "../catalog.types";
-
-export interface CatalogItemView extends CatalogItemIdentity {
-  readonly id: string;
-  readonly name: string;
-  readonly priceLabel: string;
-}
-
-export interface CatalogGroupView {
-  readonly id: string;
-  readonly name: string;
-  readonly countLabel: string;
-  readonly items: readonly CatalogItemView[];
-}
+import type { CatalogItemIdentity, CatalogListGroup } from "../catalog.types";
 
 export interface CatalogMenuProps {
-  readonly categories: readonly CatalogGroupView[];
-  readonly optionGroups: readonly CatalogGroupView[];
+  readonly categories: readonly CatalogListGroup[];
+  readonly optionGroups: readonly CatalogListGroup[];
   readonly summary: string;
   readonly loading: boolean;
   readonly readFailure: OperationsReadFailure | null;
@@ -33,7 +20,7 @@ export interface CatalogMenuEmits {
 }
 
 export interface CatalogGroupProps {
-  readonly group: CatalogGroupView;
+  readonly group: CatalogListGroup;
   readonly disabled: boolean;
 }
 

@@ -21,8 +21,8 @@ export function hasPushSubscriptionProof(
     isAuth(suppliedAuth) &&
     isPublicKey(storedPublicKey) &&
     isPublicKey(suppliedPublicKey) &&
-    equal(storedAuth, suppliedAuth) &&
-    equal(storedPublicKey, suppliedPublicKey)
+    timingSafeEqual(storedAuth, suppliedAuth) &&
+    timingSafeEqual(storedPublicKey, suppliedPublicKey)
   );
 }
 
@@ -92,8 +92,4 @@ function isPublicKey(value: Buffer | null): value is Buffer {
     value.length === pushSubscriptionP256dhLength &&
     value[0] === pushSubscriptionP256dhPrefix
   );
-}
-
-function equal(left: Buffer, right: Buffer): boolean {
-  return left.length === right.length && timingSafeEqual(left, right);
 }

@@ -1,13 +1,10 @@
 import { Pool } from "pg";
-import { randomUUID } from "node:crypto";
+import { userRoles } from "../src/auth/domain/auth.constants";
+import type { UserRole } from "../src/auth/domain/auth.types";
 import { validateEnvironment } from "../src/platform/config/environment";
-import { PostgresStaffUsersRepository } from "../src/staff-users/adapters/postgres-staff-users.repository";
-import {
-  assertAccessChange,
-  isAccountRoleNoop,
-} from "../src/staff-users/domain/staff-user.policy";
-import { phonePattern, staffRoles } from "./staff.constants";
-import type { StaffCommand, StaffRole } from "./staff.types";
+import { phonePattern } from "./staff.constants";
+import type { StaffCommand } from "./staff.types";
+import { upsertOperationsAccount } from "./upsert-operations-account";
 
 function exitWithUsage(): never {
   process.stderr.write(
@@ -16,8 +13,8 @@ function exitWithUsage(): never {
   process.exit(2);
 }
 
-function isStaffRole(value: string): value is StaffRole {
-  return staffRoles.some((role) => role === value);
+function isUserRole(value: string): value is UserRole {
+  return userRoles.some((role) => role === value);
 }
 
 function parseCommandArguments(): StaffCommand {
@@ -28,7 +25,7 @@ function parseCommandArguments(): StaffCommand {
   }
 
   let phone: string | undefined;
-  let role: StaffRole | undefined;
+  let role: UserRole | undefined;
 
   for (let index = 1; index < arguments_.length; index += 2) {
     const name = arguments_[index];
@@ -43,7 +40,7 @@ function parseCommandArguments(): StaffCommand {
       continue;
     }
 
-    if (name === "--role" && role === undefined && isStaffRole(value)) {
+    if (name === "--role" && role === undefined && isUserRole(value)) {
       role = value;
       continue;
     }
@@ -64,49 +61,7 @@ async function main(): Promise<void> {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
   try {
-    const users = new PostgresStaffUsersRepository(() => pool);
-
-    await users.run(async (repository) => {
-      const requestId = "operations:" + randomUUID();
-      const creation = await repository.findOrCreateForOperations(phone, role);
-      const before = creation.user;
-
-      if (creation.created) {
-        const after = creation.user;
-
-        await repository.writeAudit({
-          actorId: after.id,
-          requestId,
-          action: "USER_CREATED",
-          before: null,
-          after,
-        });
-
-        return;
-      }
-
-      if (isAccountRoleNoop(before, role)) {
-        return;
-      }
-
-      assertAccessChange(
-        before,
-        "operations",
-        role,
-        before.blocked,
-        await repository.countActiveAdministrators(),
-      );
-      const after = await repository.changeRole(before.id, role);
-
-      await repository.revokeAccess(before.id, "staff");
-      await repository.writeAudit({
-        actorId: before.id,
-        requestId,
-        action: "USER_ROLE_CHANGED",
-        before,
-        after,
-      });
-    });
+    await upsertOperationsAccount(pool, phone, role);
   } finally {
     await pool.end();
   }

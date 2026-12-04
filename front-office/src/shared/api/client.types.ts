@@ -1,3 +1,7 @@
+import type { ApiClient } from "./client";
+
+export type ApiRequestClient = Pick<ApiClient, "request">;
+
 export interface ApiErrorData {
   code: string;
   details: unknown;
@@ -7,9 +11,11 @@ export interface ApiErrorData {
   status?: number | null;
 }
 export type ResponseValidator<T> = (value: unknown) => value is T;
-export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+export interface ApiFetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
-  expectedStatus?: number | readonly number[];
+}
+export interface ApiRequestOptions extends ApiFetchOptions {
+  expectedStatus: number;
   onResponseHeaders?: (headers: Headers) => void;
 }
 export interface ApiClientOptions {

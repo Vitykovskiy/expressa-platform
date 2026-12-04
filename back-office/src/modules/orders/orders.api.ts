@@ -183,7 +183,7 @@ function parseCommandOrder(
 
   const core = parseOrderCore(body);
 
-  if (core === null || core.customer.id !== original.customerId) {
+  if (core === null) {
     return null;
   }
 

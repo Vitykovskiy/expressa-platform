@@ -1,5 +1,7 @@
-export const authReturnBlockedPaths = new Set([
-  "/auth/phone",
-  "/auth/code",
-  "/auth/name",
+import { routePaths } from "@/shared/config/customer-routes.constants";
+
+export const authReturnBlockedPaths = new Set<string>([
+  routePaths.authPhone,
+  routePaths.authCode,
+  routePaths.authName,
 ]);

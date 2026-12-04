@@ -1,5 +1,9 @@
 import type { CartItem } from "@/entities/customer/model/customer.types";
-import type { Order, OrdersApi } from "@/shared/api/orders.api";
+import type {
+  CreateOrderRequest,
+  Order,
+  OrdersApi,
+} from "@/shared/api/orders.api";
 
 export type CheckoutStatus =
   "idle" | "submitting" | "reconfirmation-required" | "succeeded" | "error";
@@ -15,10 +19,10 @@ export type CheckoutErrorCode =
   | "UNKNOWN_ERROR";
 
 export type CheckoutAttempt = {
-  customerId: string | undefined;
+  customerId: string;
   cartItemIdsByAddressableId: Record<string, string[]>;
   idempotencyKey: string;
-  request: CheckoutRequest;
+  request: CreateOrderRequest;
 };
 
 export type StoredCheckoutAttempt = {
@@ -27,19 +31,6 @@ export type StoredCheckoutAttempt = {
   idempotencyKey: string;
   expectedTotal: number;
   pickupSlotStart?: string;
-};
-
-export type CheckoutRequest = {
-  pickupSlotStart?: string;
-  expectedTotal: number;
-  items: CheckoutRequestItem[];
-};
-
-export type CheckoutRequestItem = {
-  modifierOptionIds: string[];
-  productId: string;
-  quantity: number;
-  priceChoiceId?: string;
 };
 
 export type CheckoutState = {
@@ -51,7 +42,7 @@ export type CheckoutState = {
   reconfirmedTotal: number | null;
   sessionRefreshRequired: boolean;
   status: CheckoutStatus;
-  submitPromise: Promise<Order | null> | null;
+  submitPromise: Promise<void> | null;
   unavailableCartItemIds: string[];
 };
 
@@ -61,7 +52,7 @@ export type CheckoutStoreDependencies = {
 };
 
 export type CheckoutSubmission = {
-  customerId?: string;
+  customerId: string;
   pickupSlotStart?: string;
   accessToken: string;
   cartItems: readonly CartItem[];

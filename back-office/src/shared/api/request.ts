@@ -71,15 +71,15 @@ async function fetchApi(
         : { body: JSON.stringify(options.body) }),
       ...(signal === undefined ? {} : { signal }),
     });
-  } catch (cause: unknown) {
+  } catch {
     if (options.signal?.aborted) {
       return { kind: "aborted" };
     }
 
-    return { kind: "network-error", cause };
+    return { kind: "network-error" };
   }
 
-  return readApiResponse(response, options);
+  return readApiResponse(response, options.signal);
 }
 
 function resolveApiUrl(path: string): URL | null {
@@ -103,7 +103,7 @@ function resolveApiUrl(path: string): URL | null {
 
 async function readApiResponse(
   response: Response,
-  options: Pick<ApiRequestOptions, "signal">,
+  ownerSignal: AbortSignal | undefined,
 ): Promise<ApiResult> {
   const metadata = {
     status: response.status,
@@ -119,15 +119,11 @@ async function readApiResponse(
     const body: unknown = await response.json();
 
     return { kind: "http", ...metadata, body };
-  } catch (cause: unknown) {
-    if (options.signal?.aborted) {
+  } catch {
+    if (ownerSignal?.aborted) {
       return { kind: "aborted" };
     }
 
-    if (cause instanceof SyntaxError) {
-      return { kind: "invalid-json", ...metadata };
-    }
-
-    return { kind: "response-read-error", ...metadata, cause };
+    return { kind: "response-read-error", ...metadata };
   }
 }

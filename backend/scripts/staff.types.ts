@@ -1,4 +1,3 @@
-import type { staffRoles } from "./staff.constants";
+import type { UserRole } from "../src/auth/domain/auth.types";
 
-export type StaffRole = (typeof staffRoles)[number];
-export type StaffCommand = { phone: string; role: StaffRole };
+export type StaffCommand = { phone: string; role: UserRole };

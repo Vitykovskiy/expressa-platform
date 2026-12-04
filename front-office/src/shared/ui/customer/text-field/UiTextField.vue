@@ -8,9 +8,6 @@
     <template v-if="$slots['prepend-inner']" #prepend-inner="slotProps">
       <slot name="prepend-inner" v-bind="slotProps" />
     </template>
-    <template v-if="$slots.loader" #loader="slotProps">
-      <slot name="loader" v-bind="slotProps" />
-    </template>
   </v-text-field>
 </template>
 
@@ -20,7 +17,6 @@ import type {
   UiTextFieldEmits,
   UiTextFieldProps,
   UiTextFieldInputSlotProps,
-  UiTextFieldLoaderSlotProps,
 } from "./UiTextField.types";
 
 defineOptions({ inheritAttrs: false });
@@ -33,7 +29,6 @@ const emit = defineEmits<UiTextFieldEmits>();
 
 defineSlots<{
   "prepend-inner"?: (props: UiTextFieldInputSlotProps) => unknown;
-  loader?: (props: UiTextFieldLoaderSlotProps) => unknown;
 }>();
 </script>
 

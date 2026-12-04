@@ -30,12 +30,12 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
     invalidV3("name", "Must be a non-empty string");
   }
 
-  if (!isSortOrder(value.sortOrder)) {
+  if (!isNonNegativeInt32(value.sortOrder)) {
     invalidV3("sortOrder", "Must be a non-negative int32");
   }
 
   if (value.priceChoices.length === 0) {
-    if (!isPrice(value.price)) {
+    if (!isNonNegativeInt32(value.price)) {
       invalidV3("price", "A single price is required");
     }
 
@@ -80,11 +80,11 @@ export function assertV3ProductDetails(value: V3ProductDetails): void {
       invalidV3(labelPath, "Must be distinct within the product");
     }
 
-    if (!isPrice(choice.price)) {
+    if (!isNonNegativeInt32(choice.price)) {
       invalidV3(`priceChoices.${index}.price`, "Must be a non-negative int32");
     }
 
-    if (!isSortOrder(choice.sortOrder) || orders.has(choice.sortOrder)) {
+    if (!isNonNegativeInt32(choice.sortOrder) || orders.has(choice.sortOrder)) {
       invalidV3(
         `priceChoices.${index}.sortOrder`,
         "Must be unique and non-negative",
@@ -104,16 +104,7 @@ function invalidV3(path: string, reason: string): never {
   throw new ProductAdminError("PRODUCT_INVALID", [{ path, reason }]);
 }
 
-function isPrice(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= maximumProductSortOrder
-  );
-}
-
-function isSortOrder(value: unknown): value is number {
+function isNonNegativeInt32(value: unknown): boolean {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&

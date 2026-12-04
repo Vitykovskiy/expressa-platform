@@ -14,8 +14,3 @@ export const orderTransitions = {
   markReady: { from: "PREPARING", to: "READY" },
   issue: { from: "READY", to: "ISSUED" },
 } as const satisfies Record<string, { from: OrderStage; to: OrderStage }>;
-
-export const orderLifecycleErrorCodes = [
-  "ORDER_NOT_FOUND",
-  "ORDER_STAGE_CONFLICT",
-] as const;

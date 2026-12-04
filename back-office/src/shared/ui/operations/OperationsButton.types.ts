@@ -4,7 +4,7 @@ export interface OperationsButtonProps {
   readonly label: string;
   readonly kind?: "primary" | "secondary" | "destructive" | "ghost";
   readonly disabled?: boolean;
-  readonly type?: "button" | "submit" | "reset";
+  readonly type?: "button" | "submit";
   readonly compact?: boolean;
   readonly form?: string;
   readonly to?: RouteLocationRaw | undefined;

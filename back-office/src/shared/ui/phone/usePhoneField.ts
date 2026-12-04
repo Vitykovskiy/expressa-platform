@@ -65,7 +65,7 @@ export function usePhoneField(updateValue: (phone: string) => void) {
       return;
     }
 
-    let index = backward ? caret - 1 : Math.max(3, caret);
+    let index = backward ? caret - 1 : caret;
 
     if (/\d/.test(input.value[index] ?? "")) {
       return;

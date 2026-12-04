@@ -6,7 +6,9 @@ import type {
   CategoryModifiersUnitOfWork,
 } from "../application/category-modifiers.repository.types";
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
-import type { DatabaseRow } from "./postgres-category-modifiers.repository.types";
+import { parseCategoryModifierGroup } from "./catalog-candidate-row";
+import { readString } from "./catalog-row";
+import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresCategoryModifiersRepository implements CategoryModifiersUnitOfWork {
   constructor(private readonly runner: PostgresCatalogCommandRunner) {}
@@ -34,7 +36,7 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
   constructor(private readonly client: PoolClient) {}
 
   async categoryExists(categoryId: string): Promise<boolean> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       "SELECT id FROM categories WHERE id = $1 AND archived_at IS NULL",
       [categoryId],
     );
@@ -49,7 +51,7 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
       return [];
     }
 
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       `SELECT id FROM modifier_groups
        WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`,
       [groupIds],
@@ -61,13 +63,13 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
   async findByCategoryId(
     categoryId: string,
   ): Promise<readonly CategoryModifierGroup[]> {
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       `SELECT category_id, group_id, sort_order FROM category_modifier_groups
        WHERE category_id = $1 ORDER BY sort_order, group_id`,
       [categoryId],
     );
 
-    return result.rows.map(parseAssignment);
+    return result.rows.map(parseCategoryModifierGroup);
   }
 
   async replace(
@@ -82,7 +84,7 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
       return [];
     }
 
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       `INSERT INTO category_modifier_groups (category_id, group_id, sort_order)
        SELECT $1, group_id, sort_order - 1
        FROM unnest($2::uuid[]) WITH ORDINALITY AS ordered(group_id, sort_order)
@@ -91,7 +93,7 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
     );
 
     return result.rows
-      .map(parseAssignment)
+      .map(parseCategoryModifierGroup)
       .toSorted((left, right) => left.sortOrder - right.sortOrder);
   }
 
@@ -108,32 +110,4 @@ export class PostgresCategoryModifiersTransactionRepository implements CategoryM
       ],
     );
   }
-}
-
-function parseAssignment(row: DatabaseRow): CategoryModifierGroup {
-  return {
-    categoryId: readString(row, "category_id"),
-    groupId: readString(row, "group_id"),
-    sortOrder: readNonNegativeInteger(row, "sort_order"),
-  };
-}
-
-function readString(row: DatabaseRow, key: string): string {
-  const value = row[key];
-
-  if (typeof value !== "string") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNonNegativeInteger(row: DatabaseRow, key: string): number {
-  const value = row[key];
-
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
 }

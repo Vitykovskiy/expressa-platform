@@ -1,3 +1,4 @@
+import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import type { CheckoutState } from "./checkout.store.types";
 
 export const checkoutStoreId = "checkout";
@@ -26,7 +27,7 @@ export const checkoutErrorCodes = {
 
 export const checkoutMessages = {
   chooseRequiredOptions: "Выберите опции напитков в корзине.",
-  reducePositionQuantity: "Уменьшите количество до 20 единиц на позицию.",
+  reducePositionQuantity: `Уменьшите количество до ${maximumCartPositionQuantity} единиц на позицию.`,
   menuReadFailed:
     "Не удалось проверить доступность товаров. Обновите страницу.",
   pickupUnavailable:

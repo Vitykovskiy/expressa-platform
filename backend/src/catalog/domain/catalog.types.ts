@@ -24,6 +24,10 @@ export type CatalogProductCandidate = {
   archivedAt: Date | null;
 };
 
+export type CatalogV3ProductCandidate = CatalogProductCandidate & {
+  portionLabel: string | null;
+};
+
 export type CatalogModifierGroupCandidate = {
   id: string;
   name: string;
@@ -51,10 +55,21 @@ export type CatalogCategoryModifierGroupCandidate = {
   sortOrder: number;
 };
 
-export type CatalogProductModifierGroupCandidate = {
-  productId: string;
-  groupId: string;
-  sortOrder: number;
+export type CatalogV3Candidates = {
+  categories: CatalogCategoryCandidate[];
+  products: CatalogV3ProductCandidate[];
+  modifierGroups: CatalogModifierGroupCandidate[];
+  modifierOptions: CatalogModifierOptionCandidate[];
+  categoryModifierGroups: CatalogCategoryModifierGroupCandidate[];
+  priceChoices: Array<{
+    id: string;
+    productId: string;
+    portionLabel: string;
+    price: number;
+    sortOrder: number;
+    isAvailable: boolean;
+    archivedAt: Date | null;
+  }>;
 };
 
 export type PublicMenuModifierGroup = {

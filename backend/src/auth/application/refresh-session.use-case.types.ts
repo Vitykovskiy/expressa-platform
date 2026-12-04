@@ -12,8 +12,3 @@ export type RefreshedSession = {
   sessionExpiresAt: Date;
   user: AuthUser;
 };
-
-export type RefreshTokenParts = {
-  sessionId: string;
-  secret: string;
-};

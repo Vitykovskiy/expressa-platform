@@ -62,7 +62,7 @@
           />
           <OperationsButton
             label="Подтвердить"
-            :kind="confirmationKind"
+            kind="destructive"
             compact
             @click="editor.confirm"
           />
@@ -159,12 +159,6 @@ const productEditor = computed(() =>
 );
 
 const ordinaryDialogOpen = computed(() => editor.confirmation.value === null);
-
-const confirmationKind = computed(() =>
-  editor.confirmation.value?.destructive
-    ? ("destructive" as const)
-    : ("primary" as const),
-);
 
 function closeEditor() {
   if (showEditor.value) {

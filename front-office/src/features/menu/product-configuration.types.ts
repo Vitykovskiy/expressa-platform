@@ -1,8 +1,4 @@
-import type { CartSelectedModifierOption } from "@/entities/customer/model/customer.types";
-import type {
-  PublicMenuModifierGroup,
-  PublicMenuProduct,
-} from "@/shared/api/public-menu.api";
+import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
 
 export type ProductConfiguration = {
   product: PublicMenuProduct;
@@ -13,20 +9,5 @@ export type ProductConfiguration = {
 
 export type ProductConfigurationModifierGroup = {
   groupId: string;
-  optionIds: string[];
-};
-
-export type ProductConfigurationTotals = {
-  lineTotal: number;
-  unitTotal: number;
-};
-
-export type ProductConfigurationGroupSelection = {
-  group: PublicMenuModifierGroup;
-  optionIds: string[];
-};
-
-export type ProductConfigurationSelectedOptions = {
-  options: CartSelectedModifierOption[];
-  valid: boolean;
+  optionIds: readonly string[];
 };

@@ -35,11 +35,10 @@ Bootstrap создаёт persistent App, подключает router и ожид
 metadata записей. AppContent показывает matched Component через RouterView,
 проверяя доступ до mount. Запрещённый известный путь сохраняется с отказом.
 
-`/` переводит на named orders, сохраняя query/hash кроме obsolete section.
+`/` переводит на named orders, сохраняя query и hash.
 Catch-all `/:pathMatch(.*)*` переводит на orders с пустыми query/hash.
 Страницы404 и собственного pathname matcher нет. Optional trailing slash
-обрабатывает Vue Router. section-query, SectionIntent и фиктивные origins
-удаляются; section больше не выбирает страницу и опускается в новых ссылках.
+обрабатывает Vue Router.
 Orders валидирует только бизнес-параметры normalized route.query:
 undefined — отсутствие; bare/null, пустые и повторённые значения недопустимы.
 Ограничения number/stage/order сохраняются. Hash-only не запускает чтение.

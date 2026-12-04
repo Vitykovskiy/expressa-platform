@@ -21,7 +21,6 @@ import {
 } from "./session.store.constants";
 import { getSessionDependencies } from "./session.store.dependencies";
 import type {
-  OtpRequestMetadata,
   ProtectedReadLiveness,
   ProtectedReadRecoveryStart,
   SessionState,
@@ -175,7 +174,7 @@ export const useSessionStore = defineStore("session", {
 
       return true;
     },
-    async requestOtp(phone: string): Promise<OtpRequestMetadata> {
+    async requestOtp(phone: string): Promise<void> {
       const phoneKey = normalizeOtpPhone(phone);
 
       if (phoneKey === null || logoutPromises.has(this)) {
@@ -192,7 +191,7 @@ export const useSessionStore = defineStore("session", {
           await getSessionDependencies().authApi.requestOtp(phoneKey);
 
         if (this.generation !== generation || this.otpRequestId !== requestId) {
-          return metadata;
+          return;
         }
 
         const requestedAt = getSessionDependencies().now();
@@ -205,8 +204,6 @@ export const useSessionStore = defineStore("session", {
             cooldownUntil: requestedAt + metadata.retryAfterSeconds * 1000,
           },
         };
-
-        return metadata;
       } catch (error) {
         if (this.generation !== generation || this.otpRequestId !== requestId) {
           throw error;
@@ -243,7 +240,6 @@ export const useSessionStore = defineStore("session", {
       this.registrationPending = false;
       this.accessToken = null;
       this.currentUser = null;
-      this.phone = null;
       this.status = sessionStatuses.anonymous;
 
       try {
@@ -312,10 +308,6 @@ export const useSessionStore = defineStore("session", {
         throw error;
       }
     },
-    setAuthenticated(phone: string): void {
-      this.phone = phone;
-      this.status = sessionStatuses.authenticated;
-    },
     clear(): void {
       const generation = this.generation + 1;
 
@@ -352,27 +344,15 @@ export const useSessionStore = defineStore("session", {
         this.errorMessage = getErrorMessage("restore", error);
       }
     },
-    async authenticate(
-      accessToken: string,
-      generation?: number,
-    ): Promise<void> {
+    async authenticate(accessToken: string, generation: number): Promise<void> {
       if (logoutPromises.has(this)) {
         return;
-      }
-
-      const expectedGeneration = generation ?? ++this.generation;
-
-      if (generation === undefined) {
-        this.registrationPending = false;
-        this.currentUser = null;
-        this.accessToken = null;
-        this.status = sessionStatuses.unknown;
       }
 
       const currentUser =
         await getSessionDependencies().authApi.getCurrentUser(accessToken);
 
-      if (this.generation !== expectedGeneration) {
+      if (this.generation !== generation) {
         return;
       }
 
@@ -387,7 +367,6 @@ export const useSessionStore = defineStore("session", {
 
       this.accessToken = accessToken;
       this.currentUser = currentUser;
-      this.phone = currentUser.phoneE164;
       this.status = sessionStatuses.authenticated;
     },
     async requestAccessSession(
@@ -514,30 +493,23 @@ function getErrorMessage(
   operation: "requestOtp" | "restore" | "verifyOtp" | null,
   error: unknown,
 ): string {
-  if (
-    error instanceof ApiError &&
-    error.code === sessionErrorCodes.invalidOtpCode
-  ) {
+  if (!(error instanceof ApiError)) {
+    return sessionMessages.operationFailed;
+  }
+
+  if (error.code === sessionErrorCodes.invalidOtpCode) {
     return sessionMessages.invalidOtpCode;
   }
 
-  if (
-    error instanceof ApiError &&
-    error.code === sessionErrorCodes.otpRateLimited
-  ) {
+  if (error.code === sessionErrorCodes.otpRateLimited) {
     return sessionMessages.otpRateLimited;
   }
 
-  if (
-    error instanceof ApiError &&
-    error.code === sessionErrorCodes.expiredOtpCode
-  ) {
+  if (error.code === sessionErrorCodes.expiredOtpCode) {
     return sessionMessages.expiredOtpCode;
   }
 
-  if (error instanceof ApiError && operation !== null) {
-    return sessionMessages[operation];
-  }
-
-  return sessionMessages.operationFailed;
+  return operation === null
+    ? sessionMessages.operationFailed
+    : sessionMessages[operation];
 }

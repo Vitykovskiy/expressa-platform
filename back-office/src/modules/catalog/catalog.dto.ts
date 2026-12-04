@@ -71,24 +71,31 @@ function flag(value: unknown): boolean {
 export function parseCategory(value: unknown): CatalogCategory {
   const row = catalogObject(value);
 
+  flag(row.isActive);
+
+  return readCategoryFields(row);
+}
+
+function readCategoryFields(row: Record<string, unknown>): CatalogCategory {
+  text(row.description, true);
+
   return {
     id: catalogId(row.id),
     name: text(row.name),
-    description: text(row.description, true),
     sortOrder: integer(row.sortOrder),
-    isActive: flag(row.isActive),
   };
 }
 
 function parseChoice(value: unknown): CatalogChoice {
   const row = catalogObject(value);
 
+  flag(row.isAvailable);
+
   return {
     id: catalogId(row.id),
     portionLabel: text(row.portionLabel),
     price: integer(row.price),
     sortOrder: integer(row.sortOrder),
-    isAvailable: flag(row.isAvailable),
   };
 }
 
@@ -107,11 +114,12 @@ function parseCatalogProduct(value: unknown): CatalogProduct {
   const row = catalogObject(value);
   const price = row.price === null ? null : integer(row.price);
   const priceChoices = rows(row.priceChoices).map(parseChoice);
-  const categoryFields = parseCategory(value);
+  const categoryFields = readCategoryFields(row);
+  const isActive = flag(row.isActive);
 
   // Административное чтение включает неактивные заготовки без настроенной цены.
   if (
-    (categoryFields.isActive && price === null && priceChoices.length === 0) ||
+    (isActive && price === null && priceChoices.length === 0) ||
     (price !== null && priceChoices.length !== 0)
   ) {
     throw new TypeError("Некорректная ценовая модель");
@@ -124,13 +132,17 @@ function parseCatalogProduct(value: unknown): CatalogProduct {
     throw new TypeError("Некорректная ценовая модель");
   }
 
+  if (row.portionLabel !== null) {
+    text(row.portionLabel);
+  }
+
+  flag(row.isAvailable);
+
   return {
     ...categoryFields,
     categoryId: catalogId(row.categoryId),
     price,
-    portionLabel: row.portionLabel === null ? null : text(row.portionLabel),
     priceChoices,
-    isAvailable: flag(row.isAvailable),
   };
 }
 
@@ -143,6 +155,8 @@ export function parseGroup(value: unknown): CatalogModifierGroup {
 
   const minSelect = integer(row.minSelect);
   const maxSelect = integer(row.maxSelect);
+
+  flag(row.isActive);
 
   if (
     maxSelect < minSelect ||
@@ -157,12 +171,14 @@ export function parseGroup(value: unknown): CatalogModifierGroup {
     selectionType: row.selectionType,
     minSelect,
     maxSelect,
-    isActive: flag(row.isActive),
   };
 }
 
 export function parseOption(value: unknown): CatalogOption {
   const row = catalogObject(value);
+
+  flag(row.isDefault);
+  flag(row.isAvailable);
 
   return {
     id: catalogId(row.id),
@@ -170,8 +186,6 @@ export function parseOption(value: unknown): CatalogOption {
     name: text(row.name),
     priceDelta: integer(row.priceDelta),
     sortOrder: integer(row.sortOrder),
-    isDefault: flag(row.isDefault),
-    isAvailable: flag(row.isAvailable),
   };
 }
 

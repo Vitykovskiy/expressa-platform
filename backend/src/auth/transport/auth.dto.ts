@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty } from "@nestjs/swagger";
 
 export class RequestOtpDto {
   @ApiProperty({ example: "+79991234567" })
@@ -6,12 +6,11 @@ export class RequestOtpDto {
 }
 
 export class VerifyOtpDto {
-  @ApiPropertyOptional({
+  @ApiProperty({
     enum: ["customer", "staff"],
-    description:
-      "Account context for this sign-in. If omitted, selects staff when the phone has an enabled employee, otherwise customer.",
+    description: "Account context for this sign-in.",
   })
-  context?: "customer" | "staff";
+  context!: "customer" | "staff";
 
   @ApiProperty({ example: "+79991234567" })
   phone!: string;
@@ -70,11 +69,4 @@ export class CurrentUserDto {
 
   @ApiProperty()
   phoneE164!: string;
-
-  @ApiProperty({
-    enum: ["customer", "barista", "administrator"],
-    description:
-      "Compatibility projection only; never a stored role, membership or authorization grant. Customer context and denied staff project customer.",
-  })
-  role!: string;
 }

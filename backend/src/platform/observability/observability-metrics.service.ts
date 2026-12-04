@@ -1,8 +1,6 @@
-import type { ObservabilityMetricsSnapshot } from "./observability-metrics.service.types";
-
-export type { ObservabilityMetricsSnapshot } from "./observability-metrics.service.types";
 import { Injectable } from "@nestjs/common";
 import { Counter, Gauge, Registry } from "prom-client";
+import type { ObservabilityMetricsSnapshot } from "./observability-metrics.service.types";
 
 @Injectable()
 export class ObservabilityMetrics {
@@ -89,10 +87,6 @@ export class ObservabilityMetrics {
 
   async prometheus(): Promise<string> {
     return ObservabilityMetrics.registry.metrics();
-  }
-
-  contentType(): string {
-    return ObservabilityMetrics.registry.contentType;
   }
 
   snapshot(): ObservabilityMetricsSnapshot {

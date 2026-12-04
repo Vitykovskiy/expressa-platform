@@ -28,7 +28,7 @@
         v-bind="SKELETON_SHAPES.card"
       />
       <OperationsScreenState
-        v-else-if="orders.detailMessage === ORDER_MESSAGES.notFound"
+        v-else-if="orders.detailFailure === 'not-found'"
         title="Заказ не найден"
         description="Проверьте ссылку или вернитесь к заказам."
         action-label="К заказам"
@@ -36,7 +36,7 @@
         @action="returnToQueue"
       />
       <OperationsScreenState
-        v-else-if="orders.detailMessage"
+        v-else-if="orders.detailFailure === 'failed'"
         read-failure="unavailable"
         description="Не удалось загрузить заказ. Попробуйте ещё раз."
         announce
@@ -69,7 +69,6 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useOrdersStore } from "./orders.store";
-import { ORDER_MESSAGES } from "./orders.constants";
 import type { OrderNavigationRequest } from "./orders.types";
 import { readOrdersIntent, ordersLocation } from "./orders-navigation";
 import { toOrderCard } from "./components/orders.presenter";
@@ -102,7 +101,7 @@ let routeActive = true;
 const cards = computed(() => orders.orders.map(toOrderCard));
 const filter = computed(() => ORDER_VIEW_TO_FILTER[orders.view]);
 const readFailure = useOperationsReadState(
-  () => orders.readError !== null || orders.dialogNeedsRefresh,
+  () => orders.readFailed || orders.dialogNeedsRefresh,
   () => orders.readRevision,
 );
 const dialogSuspended = computed(

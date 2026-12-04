@@ -1,24 +1,23 @@
 import type { OperationsFormState } from "../../../shared/ui/operations/operations-form-state.types";
+import type { EmployeeRole } from "../users.types";
 
-export type UserRole = "barista" | "administrator";
-export type UsersFilter = "all" | "barista" | "administrator" | "blocked";
+export type UsersFilter = "all" | EmployeeRole | "blocked";
 
 export interface EmployeePresentation {
   readonly id: string;
   readonly name: string;
   readonly phone: string;
   readonly initials: string;
-  readonly role: UserRole;
+  readonly role: EmployeeRole;
   readonly workUnavailable: boolean;
   readonly accountBlocked: boolean;
-  readonly canChangeRole: boolean;
-  readonly canChangeAccess: boolean;
+  readonly canManage: boolean;
 }
 
 export interface CreateUserInput {
   name: string;
   phone: string;
-  role: UserRole;
+  role: EmployeeRole;
 }
 
 export type UsersDialog =
@@ -26,7 +25,7 @@ export type UsersDialog =
   | {
       readonly kind: "role" | "block" | "unblock";
       readonly user: EmployeePresentation;
-      readonly selectedRole: UserRole;
+      readonly selectedRole: EmployeeRole;
     };
 
 export interface EmployeeDraftErrors {
@@ -53,13 +52,13 @@ export interface AddUserDialogEmits {
 export interface UserAccessDialogProps extends EmployeeFormProps {
   readonly kind: "role" | "block" | "unblock";
   readonly user: EmployeePresentation;
-  readonly selectedRole: UserRole;
+  readonly selectedRole: EmployeeRole;
 }
 
 export interface UserAccessDialogEmits {
   close: [];
   submit: [];
-  selectRole: [role: UserRole];
+  selectRole: [role: EmployeeRole];
 }
 
 export interface CustomerPresentation {

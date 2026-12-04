@@ -20,11 +20,8 @@ export class ManageSourceProductsUseCase {
     return this.unitOfWork
       .runV3(
         async (repository) => {
-          let before: V3AdminProduct | null = null;
-
-          if (productId !== null) {
-            before = await repository.findV3ById(productId);
-          }
+          const before =
+            productId === null ? null : await repository.findV3ById(productId);
 
           if (productId !== null && before === null) {
             throw new ProductAdminError("PRODUCT_NOT_FOUND");
@@ -38,31 +35,29 @@ export class ManageSourceProductsUseCase {
             throw new ProductAdminError("PRODUCT_CATEGORY_NOT_FOUND");
           }
 
-          let categoryProducts: V3AdminProduct[] = [];
+          let sortOrder: number;
 
-          if (before?.categoryId !== input.categoryId) {
-            categoryProducts = await repository.findCurrentV3ByCategory(
+          if (before !== null && before.categoryId === input.categoryId) {
+            sortOrder = before.sortOrder;
+          } else {
+            const categoryProducts = await repository.findCurrentV3ByCategory(
               input.categoryId,
+            );
+
+            sortOrder = categoryProducts.reduce(
+              (order, product) => Math.max(order, product.sortOrder + 1),
+              0,
             );
           }
 
-          const sortOrder =
-            before?.categoryId === input.categoryId
-              ? before.sortOrder
-              : categoryProducts.reduce(
-                  (order, product) => Math.max(order, product.sortOrder + 1),
-                  0,
-                );
           const details = this.toProductDetails(input, before, sortOrder);
 
           assertV3ProductDetails(details);
-          let after: V3AdminProduct;
 
-          if (before === null) {
-            after = await repository.createV3(details);
-          } else {
-            after = await repository.updateV3(before.id, details);
-          }
+          const after =
+            before === null
+              ? await repository.createV3(details)
+              : await repository.updateV3(before.id, details);
 
           return { before, after };
         },

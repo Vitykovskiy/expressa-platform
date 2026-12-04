@@ -4,7 +4,6 @@ import {
   ORDER_ISO_TIMESTAMP,
   ORDER_SLOT_DURATION,
   ORDER_STAGES,
-  ORDER_STAGE_INDEX,
 } from "./orders.constants";
 import type {
   OrderDto,
@@ -45,6 +44,10 @@ export function parseOrder(value: unknown): OrderDto | null {
       return null;
     }
 
+    if (rejection !== null) {
+      requireUuid(rejection.actorId);
+    }
+
     return {
       ...core,
       customer: { ...core.customer, name },
@@ -55,7 +58,6 @@ export function parseOrder(value: unknown): OrderDto | null {
           : {
               reason: requireText(rejection.reason),
               at: requireTimestamp(rejection.at),
-              actorId: requireUuid(rejection.actorId),
             },
     };
   } catch {
@@ -76,8 +78,8 @@ function readCoreOrder(source: Record<string, unknown>): OrderCoreDto {
   const customer = requireObject(source.customer);
   const phoneE164 = requireText(customer.phoneE164);
   const snapshot = requireCollection(source.snapshot).map(readSnapshotItem);
-  const events = requireCollection(source.events).map(readHistoryEvent);
   const currentStage = requireStage(source.stage);
+  const events = readOrderHistory(source.events, currentStage);
   const total = requireNonnegativeInteger(source.total);
   const sum = snapshot.reduce((amount, row) => amount + row.lineTotal, 0);
 
@@ -89,8 +91,6 @@ function readCoreOrder(source: Record<string, unknown>): OrderCoreDto {
   ) {
     throw new TypeError("Некорректный снимок заказа");
   }
-
-  assertOrderHistory(events, currentStage);
 
   return {
     id: requireUuid(source.id),
@@ -104,46 +104,45 @@ function readCoreOrder(source: Record<string, unknown>): OrderCoreDto {
   };
 }
 
-function readHistoryEvent(value: unknown): OrderHistoryEvent {
-  const event = requireObject(value);
-
-  return {
-    actorId: requireUuid(event.actorId),
-    actorLabel: requireText(event.actorLabel),
-    actorName: event.actorName == null ? null : requireText(event.actorName),
-    occurredAt: requireTimestamp(event.occurredAt),
-    from: requireStage(event.from),
-    to: requireStage(event.to),
-  };
-}
-
-function assertOrderHistory(
-  events: readonly OrderHistoryEvent[],
+function readOrderHistory(
+  value: unknown,
   currentStage: OrderStage,
-): void {
+): readonly OrderHistoryEvent[] {
+  const events: OrderHistoryEvent[] = [];
+  let previousStage: OrderStage = "CREATED";
+  let previousTimestamp: number | null = null;
+
   // ready может вернуть сразу два события; каждое сохраняет один законный переход.
-  for (let index = 0; index < events.length; index += 1) {
-    const event = events[index];
-    const previous = events[index - 1];
+  for (const entry of requireCollection(value)) {
+    const event = requireObject(entry);
+    const from = requireStage(event.from);
+    const to = requireStage(event.to);
+    const occurredAt = requireTimestamp(event.occurredAt);
+    const timestamp = Date.parse(occurredAt);
 
     if (
-      event === undefined ||
-      ORDER_STAGE_INDEX[event.to] !== ORDER_STAGE_INDEX[event.from] + 1 ||
-      (previous !== undefined &&
-        (previous.to !== event.from ||
-          Date.parse(previous.occurredAt) > Date.parse(event.occurredAt)))
+      from !== previousStage ||
+      ORDER_STAGES.indexOf(to) !== ORDER_STAGES.indexOf(from) + 1 ||
+      (previousTimestamp !== null && timestamp < previousTimestamp)
     ) {
       throw new TypeError("Некорректная история заказа");
     }
+
+    events.push({
+      actorId: requireUuid(event.actorId),
+      actorName: event.actorName === null ? null : requireText(event.actorName),
+      occurredAt,
+      to,
+    });
+    previousStage = to;
+    previousTimestamp = timestamp;
   }
 
-  if (
-    (events.length === 0 && currentStage !== "CREATED") ||
-    (events.length > 0 && events[0]?.from !== "CREATED") ||
-    (events.length > 0 && events[events.length - 1]?.to !== currentStage)
-  ) {
+  if (previousStage !== currentStage) {
     throw new TypeError("Стадия не соответствует истории заказа");
   }
+
+  return events;
 }
 
 function readSnapshotItem(value: unknown): OrderSnapshotItem {
@@ -151,11 +150,13 @@ function readSnapshotItem(value: unknown): OrderSnapshotItem {
   const quantity = requireNonnegativeInteger(row.quantity);
   const unitTotal = requireNonnegativeInteger(row.unitTotal);
   const lineTotal = requireNonnegativeInteger(row.lineTotal);
+  const modifierIds = new Set<string>();
   const modifiers = requireCollection(row.modifiers).map((value) => {
     const modifier = requireObject(value);
 
+    modifierIds.add(requireUuid(modifier.modifierOptionId));
+
     return {
-      modifierOptionId: requireUuid(modifier.modifierOptionId),
       modifierName: requireText(modifier.modifierName),
       priceDelta: requireNonnegativeInteger(modifier.priceDelta),
     };
@@ -165,21 +166,22 @@ function readSnapshotItem(value: unknown): OrderSnapshotItem {
     quantity === 0 ||
     !Number.isSafeInteger(quantity * unitTotal) ||
     quantity * unitTotal !== lineTotal ||
-    new Set(modifiers.map((modifier) => modifier.modifierOptionId)).size !==
-      modifiers.length
+    modifierIds.size !== modifiers.length
   ) {
     throw new TypeError("Некорректная позиция заказа");
   }
 
+  requireUuid(row.productId);
+
+  if (row.priceChoiceId !== null) {
+    requireUuid(row.priceChoiceId);
+  }
+
   return {
-    productId: requireUuid(row.productId),
-    priceChoiceId:
-      row.priceChoiceId === null ? null : requireUuid(row.priceChoiceId),
     productName: requireText(row.productName),
     portionLabel:
       row.portionLabel === null ? null : requireText(row.portionLabel),
     quantity,
-    unitTotal,
     lineTotal,
     modifiers,
   };

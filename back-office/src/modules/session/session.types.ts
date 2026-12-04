@@ -8,7 +8,6 @@ export interface CurrentUserDto {
   readonly name: string | null;
   readonly id: string;
   readonly phoneE164: string;
-  readonly role: "customer" | "barista" | "administrator";
   readonly context: "customer" | "staff";
   readonly customer: { readonly registeredAt: string } | null;
   readonly employee: EmployeeMembership | null;
@@ -21,28 +20,23 @@ export interface EmployeeMembership {
 
 export interface SessionIdentity {
   readonly id: string;
-  readonly phone: string;
   readonly context: "customer" | "staff";
-  readonly customer: { readonly registeredAt: string } | null;
   readonly employee: EmployeeMembership | null;
 }
 
-export interface StaffIdentity extends SessionIdentity {
-  readonly context: "staff";
-  readonly employee: EmployeeMembership & { readonly accessEnabled: true };
-}
-
 export interface StaffSession {
-  readonly identity: StaffIdentity;
+  readonly identity: {
+    readonly id: string;
+    readonly employee: Pick<EmployeeMembership, "role">;
+  };
   readonly accessToken: string;
-  readonly expiresAt: number;
 }
 
 export type SessionState =
   | { readonly kind: "anonymous" }
   | { readonly kind: "pending" }
   | { readonly kind: "staff"; readonly session: StaffSession }
-  | { readonly kind: "denied"; readonly identity: SessionIdentity }
+  | { readonly kind: "denied" }
   | { readonly kind: "uncertain" };
 
 export type SessionOutcome =

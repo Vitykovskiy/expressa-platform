@@ -34,16 +34,15 @@ import {
 import AuthCard from "./components/AuthCard.vue";
 import AuthPending from "./components/AuthPending.vue";
 import { useAuthEntry } from "./useAuthEntry";
-import type { AuthPageElement, AuthPageProps } from "./AuthPage.types";
+import type { AuthPageProps } from "./AuthPage.types";
 
 const props = defineProps<AuthPageProps>();
-const entry = useTemplateRef<AuthPageElement>("entry");
+const entry = useTemplateRef<globalThis.HTMLElement>("entry");
 let isPageActive = false;
 
 const {
   step,
-  phone,
-  shownPhone,
+  visiblePhone,
   code,
   phoneInvalid,
   phoneError,
@@ -61,9 +60,6 @@ const {
 } = useAuthEntry();
 
 const showPending = computed(() => props.sessionPending || pending.value);
-const visiblePhone = computed(() =>
-  step.value === "phone" ? phone.value : shownPhone.value,
-);
 
 async function focusActiveEntry() {
   await nextTick();
@@ -79,15 +75,9 @@ async function focusActiveEntry() {
     return;
   }
 
-  const input = entry.value.querySelector("input");
+  const focusTarget = entry.value.querySelector("input") ?? entry.value;
 
-  if (input !== null) {
-    input.focus();
-
-    return;
-  }
-
-  entry.value.focus();
+  focusTarget.focus();
 }
 
 onActivated(() => {

@@ -38,26 +38,11 @@ if [ "$has_sensitive_filename" -eq 1 ]; then
 fi
 
 has_sensitive_content=0
-queue_page_fixture='+  useSessionStore: () => ({ accessToken: "'
-queue_page_fixture="${queue_page_fixture}access-token\" }),"
-order_lifecycle_fixture="+      AUTH_ACCESS_TOKEN_SECRET: '"
-order_lifecycle_fixture="${order_lifecycle_fixture}order-lifecycle-access-token-secret',"
 
 while IFS= read -r staged_file; do
   added_lines=$(git diff --cached --no-ext-diff --unified=0 -- "$staged_file" \
     | grep '^+' \
     | grep -Ev '^\+\+\+') || true
-
-  case "$staged_file" in
-    back-office/src/pages/QueuePage.spec.ts)
-      added_lines=$(printf '%s\n' "$added_lines" \
-        | grep -Fvx "$queue_page_fixture") || true
-      ;;
-    backend/test/integration/order-lifecycle.integration.spec.ts)
-      added_lines=$(printf '%s\n' "$added_lines" \
-        | grep -Fvx "$order_lifecycle_fixture") || true
-      ;;
-  esac
 
   case "$staged_file" in
     *.ts|*.tsx|*.js|*.mjs|*.cjs|*.vue)

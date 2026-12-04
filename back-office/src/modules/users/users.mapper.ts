@@ -21,6 +21,5 @@ export function mapCustomer(dto: CustomerDto): Customer {
     id: dto.id,
     name: dto.name,
     phone: dto.phoneE164,
-    registeredAt: dto.registeredAt,
   };
 }

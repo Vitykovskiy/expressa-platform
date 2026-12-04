@@ -64,11 +64,11 @@ const useCatalogState = defineStore("catalog", () => {
     const launchContext = context;
 
     if (launchContext === null || !active) {
-      return false;
+      return;
     }
 
     if (readController !== null || writeController !== null) {
-      return false;
+      return;
     }
 
     const controller = new AbortController();
@@ -82,7 +82,7 @@ const useCatalogState = defineStore("catalog", () => {
 
     // Отмена чтения или смена сеанса отзывает и данные, и ошибку прежнего запроса.
     if (context !== launchContext || readController !== controller) {
-      return false;
+      return;
     }
 
     readController = null;
@@ -92,7 +92,7 @@ const useCatalogState = defineStore("catalog", () => {
       clear();
       sessionExpired.value = true;
 
-      return false;
+      return;
     }
 
     if (outcome.kind === "loaded") {
@@ -101,15 +101,13 @@ const useCatalogState = defineStore("catalog", () => {
       stale.value = false;
       error.value = null;
 
-      return true;
+      return;
     }
 
     if (outcome.kind !== "cancelled") {
       stale.value = data.value !== null;
       error.value = "Не удалось прочитать меню.";
     }
-
-    return false;
   }
 
   async function execute(submittedCommand: CatalogCommand) {

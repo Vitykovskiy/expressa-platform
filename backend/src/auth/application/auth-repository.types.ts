@@ -69,11 +69,8 @@ export interface AuthRepository {
     sessionId: string,
     refreshTokenHash: string,
     sessionExpiresAt: Date,
-    context?: AuthContext,
+    context: AuthContext,
   ): Promise<OtpAuthentication>;
-  findSessionByRefreshTokenHash(
-    refreshTokenHash: string,
-  ): Promise<AuthSession | null>;
   findSessionWithUser(
     sessionId: string,
     now: Date,
@@ -95,6 +92,5 @@ export interface AuthRepository {
     subscription: LogoutPushSubscription,
     now: Date,
   ): Promise<SessionLogout>;
-  revokeSession(sessionId: string, now: Date): Promise<AuthSession | null>;
   findCurrentUser(sessionId: string, now: Date): Promise<AuthUser | null>;
 }

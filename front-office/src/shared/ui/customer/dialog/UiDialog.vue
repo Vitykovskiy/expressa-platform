@@ -95,10 +95,6 @@ function getFocusElement(
     return target;
   }
 
-  if (target?.$el instanceof HTMLElement) {
-    return target.$el;
-  }
-
-  return null;
+  return target?.$el instanceof HTMLElement ? target.$el : null;
 }
 </script>

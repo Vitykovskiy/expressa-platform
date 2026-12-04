@@ -63,7 +63,7 @@ export function assertAccessChange(
   }
 }
 
-/** Опубликованная команда учётной записи ничего не меняет только при уже достигнутом состоянии участий. */
+/** Операционная команда оставляет customer-аккаунт без регистрации, пока у него нет имени. */
 export function isAccountRoleNoop(user: StaffUser, role: UserRole): boolean {
   if (role === "customer") {
     return user.name === null || user.customer !== null;

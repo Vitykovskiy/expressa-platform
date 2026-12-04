@@ -1,8 +1,9 @@
 import type { OperatingSettings } from "../domain/operating-settings.types";
 import { serviceTimeZone } from "../domain/operating-settings.constants";
 import {
+  InvalidOperatingSettingsError,
+  isSlotCapacity,
   isWeeklyHours,
-  validateOperatingSettings,
 } from "../domain/operating-settings";
 import type { OperatingSettingsDatabaseRow } from "./postgres-operating-settings.repository.types";
 
@@ -23,19 +24,15 @@ export function readOperatingSettings(
     throw new Error("Invalid PostgreSQL operating settings");
   }
 
-  const settings = {
-    weeklyHours: row.weekly_hours,
-    slotCapacity: row.slot_capacity,
-  };
-
-  try {
-    validateOperatingSettings(settings);
-  } catch (error) {
-    throw new Error("Invalid persisted operating settings", { cause: error });
+  if (!isSlotCapacity(row.slot_capacity)) {
+    throw new Error("Invalid persisted operating settings", {
+      cause: new InvalidOperatingSettingsError(),
+    });
   }
 
   return {
-    ...settings,
+    weeklyHours: row.weekly_hours,
+    slotCapacity: row.slot_capacity,
     slotMinutes: 10,
     timeZone: serviceTimeZone,
     updatedAt: row.updated_at,

@@ -1,5 +1,8 @@
 import type { OperationsReadFailure } from "../../shared/ui/operations/OperationsScreenState.types";
-import type { OrderCardModel } from "./components/OrderCard.types";
+import type {
+  OrderCardEmits,
+  OrderCardModel,
+} from "./components/OrderCard.types";
 
 export type OrderFilter = "all" | "created" | "confirmed" | "ready";
 
@@ -17,15 +20,10 @@ export interface OrdersPageProps {
   readonly selectedOrder: OrderCardModel | null;
 }
 
-export interface OrdersPageEmits {
+export interface OrdersPageEmits extends OrderCardEmits {
   selectFilter: [filter: OrderFilter];
   refresh: [];
   returnToQueue: [];
-  confirm: [id: string];
-  reject: [id: string];
-  ready: [id: string];
-  issue: [id: string];
-  toggleDetails: [id: string];
 }
 
 export interface OrdersPageHandle {

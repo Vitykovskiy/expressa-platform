@@ -7,5 +7,5 @@ export interface CustomerDirectory {
   readonly query: string;
   readonly phase: UsersReadPhase;
   readonly hasSnapshot: boolean;
-  readonly error: string | null;
+  readonly readFailed: boolean;
 }

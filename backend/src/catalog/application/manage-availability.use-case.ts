@@ -1,7 +1,5 @@
-import type { AvailabilityCommand } from "./manage-availability.use-case.types";
-
-export type { AvailabilityCommand } from "./manage-availability.use-case.types";
 import type {
+  AvailabilityCommand,
   AvailabilityRepository,
   AvailabilityTarget,
 } from "./admin-catalog.repository.types";

@@ -30,6 +30,7 @@ import {
   V3ProductResponseDto,
   V3ReorderProductsDto,
 } from "./catalog-products-v3.dto";
+import { assertCatalogUuid, isCatalogUuid } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 
 @ApiTags("catalog-v3")
@@ -69,7 +70,7 @@ export class CatalogProductsV3Controller {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<V3ProductResponseDto> {
-    assertUuid(productId, "productId");
+    assertCatalogUuid(productId, "productId");
     assertProductBody(body);
 
     return execute(() =>
@@ -91,10 +92,10 @@ export class CatalogProductsV3Controller {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<V3ProductResponseDto[]> {
-    assertUuid(body?.categoryId, "categoryId");
+    assertCatalogUuid(body?.categoryId, "categoryId");
     if (
       !Array.isArray(body.productIds) ||
-      body.productIds.some((id) => !isUuid(id))
+      body.productIds.some((id) => !isCatalogUuid(id))
     ) {
       throw validationError([
         { path: "productIds", reason: "Must be an array of UUIDs" },
@@ -120,7 +121,7 @@ export class CatalogProductsV3Controller {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<void> {
-    assertUuid(productId, "productId");
+    assertCatalogUuid(productId, "productId");
 
     return execute(() =>
       this.products.archive({
@@ -133,7 +134,7 @@ export class CatalogProductsV3Controller {
 }
 
 function assertProductBody(body: V3ProductDto): void {
-  if (!isUuid(body?.categoryId)) {
+  if (!isCatalogUuid(body?.categoryId)) {
     throw validationError([{ path: "categoryId", reason: "Must be a UUID" }]);
   }
 
@@ -203,27 +204,12 @@ function assertProductBody(body: V3ProductDto): void {
       ]);
     }
 
-    if (choice.id !== undefined && !isUuid(choice.id)) {
+    if (choice.id !== undefined && !isCatalogUuid(choice.id)) {
       throw validationError([
         { path: `priceChoices.${index}.id`, reason: "Must be a UUID" },
       ]);
     }
   });
-}
-
-function assertUuid(value: unknown, path: string): asserts value is string {
-  if (!isUuid(value)) {
-    throw validationError([{ path, reason: "Must be a UUID" }]);
-  }
-}
-
-function isUuid(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  );
 }
 
 function isInt32(value: unknown): value is number {

@@ -38,18 +38,17 @@ export class OrderV3ResponseDto implements OrderV3Dto {
   @ApiProperty() number!: string;
   @ApiProperty() stage!: string;
   @ApiProperty({
-    required: false,
     nullable: true,
     type: () => PickupSlotResponseDto,
   })
-  pickupSlot?: PickupSlotResponseDto | null;
+  pickupSlot!: PickupSlotResponseDto | null;
   @ApiProperty({
-    required: false,
     nullable: true,
-    description: "Terminal cancellation metadata. Only present before ISSUED.",
+    description:
+      "Terminal cancellation metadata before ISSUED. Null when not cancelled.",
     type: () => OrderRejectionResponseDto,
   })
-  rejection?: OrderRejectionResponseDto | null;
+  rejection!: OrderRejectionResponseDto | null;
   @ApiProperty() total!: number;
   @ApiProperty({ isArray: true, type: () => OrderV3ItemResponseDto })
   items!: OrderV3ItemDto[];

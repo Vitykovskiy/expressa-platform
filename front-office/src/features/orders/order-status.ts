@@ -8,12 +8,16 @@ import {
 } from "@/shared/lib/service-time";
 import {
   datedOrderNumberPattern,
-  orderCreationDateFormat,
+  orderCreationDateFormatter,
   orderStatusMessages,
 } from "./order-status.constants";
 
 export function isOrderRejected(order: CustomerOrder): boolean {
   return order.rejection != null;
+}
+
+export function isOrderIssued(order: CustomerOrder): boolean {
+  return !isOrderRejected(order) && order.stage === "ISSUED";
 }
 
 export function isOrderTerminal(order: CustomerOrder): boolean {
@@ -31,9 +35,7 @@ export function formatCustomerOrderNumber(number: string): string {
 }
 
 export function formatOrderCreatedAt(createdAt: string): string {
-  return new Intl.DateTimeFormat("ru-RU", orderCreationDateFormat).format(
-    new Date(createdAt),
-  );
+  return orderCreationDateFormatter.format(new Date(createdAt));
 }
 
 export function formatHistoricalOrderDate(

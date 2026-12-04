@@ -6,7 +6,6 @@ import type {
   UserRole,
 } from "../../auth/domain/auth.types";
 
-/** Представление аккаунта; совместимый role строится только в transport. */
 export type StaffUser = {
   id: string;
   accountContext: AuthContext;

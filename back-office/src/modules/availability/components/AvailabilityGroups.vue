@@ -16,7 +16,7 @@
           <AvailabilityToggleRow
             :item="item"
             :disabled="disabled"
-            :pending-phase="pendingPhase(item)"
+            :busy="isPending(item)"
             :divider="item.type === 'product' && item.children.length > 0"
             @toggle="emit('toggle', item)"
           />
@@ -26,7 +26,7 @@
               :key="choice.id"
               :item="choice"
               :disabled="disabled"
-              :pending-phase="pendingPhase(choice)"
+              :busy="isPending(choice)"
               :divider="index < item.children.length - 1"
               @toggle="emit('toggle', choice)"
             />
@@ -45,14 +45,10 @@ import type { AvailabilityGroupsProps } from "./AvailabilityGroups.types";
 const props = defineProps<AvailabilityGroupsProps>();
 const emit = defineEmits<{ toggle: [item: AvailabilityItem] }>();
 
-function pendingPhase(item: AvailabilityItem) {
+function isPending(item: AvailabilityItem) {
   const pending = props.pendingChange;
 
-  if (pending?.target.id !== item.id || pending.target.type !== item.type) {
-    return null;
-  }
-
-  return pending.phase;
+  return pending?.id === item.id && pending.type === item.type;
 }
 </script>
 

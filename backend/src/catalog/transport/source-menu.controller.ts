@@ -49,10 +49,12 @@ import {
 } from "./source-menu.validation";
 import {
   sourceCategoryResponse,
-  sourceGroupResponse,
-  sourceOptionResponse,
   sourceProductResponse,
 } from "./source-menu.response";
+import {
+  modifierGroupResponse,
+  modifierOptionResponse,
+} from "./catalog-modifier.response";
 import { V3ProductResponseDto } from "./catalog-products-v3.dto";
 import { executeSourceCommand } from "./source-menu.error";
 
@@ -141,7 +143,7 @@ export class SourceMenuController {
     };
 
     return executeSourceCommand(async () =>
-      sourceGroupResponse(await this.modifiers.saveGroup(input, actor, null)),
+      modifierGroupResponse(await this.modifiers.saveGroup(input, actor, null)),
     );
   }
 
@@ -166,7 +168,7 @@ export class SourceMenuController {
     };
 
     return executeSourceCommand(async () =>
-      sourceGroupResponse(await this.modifiers.saveGroup(input, actor, id)),
+      modifierGroupResponse(await this.modifiers.saveGroup(input, actor, id)),
     );
   }
 
@@ -189,7 +191,7 @@ export class SourceMenuController {
     };
 
     return executeSourceCommand(async () =>
-      sourceOptionResponse(
+      modifierOptionResponse(
         await this.modifiers.saveOption(input, actor, { groupId: id }),
       ),
     );
@@ -216,7 +218,7 @@ export class SourceMenuController {
     };
 
     return executeSourceCommand(async () =>
-      sourceOptionResponse(
+      modifierOptionResponse(
         await this.modifiers.saveOption(input, actor, { optionId: id }),
       ),
     );

@@ -1,20 +1,13 @@
 import type { OperatingSettingsDto } from "./settings.dto.types";
-import type {
-  OperatingSettings,
-  SettingsDraft,
-  SettingsInput,
-} from "./settings.types";
+import type { SettingsDraft, SettingsInput } from "./settings.types";
 
-export function mapSettings(dto: OperatingSettingsDto): OperatingSettings {
+export function mapSettings(dto: OperatingSettingsDto): SettingsInput {
   return {
     weeklyHours: dto.weeklyHours.map(({ opensAt, closesAt }) => ({
       opensAt,
       closesAt,
     })),
     slotCapacity: dto.slotCapacity,
-    slotMinutes: dto.slotMinutes,
-    timeZone: dto.timeZone,
-    updatedAt: dto.updatedAt,
   };
 }
 

@@ -5,7 +5,6 @@ import type {
 import type {
   PushSubscription,
   PushSubscriptionCommand,
-  PushSubscriptionRepository,
 } from "./push-notifications.types";
 
 export type PushAssociationActor = {
@@ -32,6 +31,3 @@ export interface PushAssociationUnitOfWork {
     operation: (repository: PushAssociationTransaction) => Promise<Result>,
   ): Promise<Result>;
 }
-
-export type PushAssociationRepository = PushSubscriptionRepository &
-  Partial<PushAssociationUnitOfWork>;

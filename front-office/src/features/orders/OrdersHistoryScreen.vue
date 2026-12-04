@@ -35,7 +35,7 @@
           <li v-for="order in props.orders" :key="order.id">
             <OrderCard
               :order="order"
-              :stage-label="orderCardStageLabels[order.stage]"
+              :stage-label="orderStageLabels[order.stage]"
               :repeat-pending="props.pendingRepeatId === order.id"
               :repeat-disabled="props.pendingRepeatId !== null"
               :repeat-failed="props.failedRepeatId === order.id"
@@ -63,7 +63,7 @@ import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import OrderCard from "./OrderCard.vue";
-import { orderCardStageLabels } from "./OrderCard.constants";
+import { orderStageLabels } from "./order-status.constants";
 import type {
   OrdersHistoryScreenEmits,
   OrdersHistoryScreenProps,
@@ -151,7 +151,6 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
     padding-left: 0;
   }
   .orders-history__grid {
-    grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--customer-space-17);
   }
 }

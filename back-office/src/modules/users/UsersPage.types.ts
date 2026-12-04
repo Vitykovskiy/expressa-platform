@@ -1,38 +1,30 @@
-import type { OperationsReadFailure } from "../../shared/ui/operations/OperationsScreenState.types";
-import type { UsersTab } from "./users.types";
+import type { EmployeeRole } from "./users.types";
 import type {
   CreateUserInput,
-  EmployeePresentation,
-  CustomerPresentation,
-  UserRole,
   UsersDialog,
-  UsersFilter,
   EmployeeDraftErrors,
   EmployeeFormProps,
 } from "./components/Users.types";
+import type {
+  UsersContentEmits,
+  UsersContentProps,
+} from "./components/UsersContent.types";
 
-export interface UsersPageProps extends EmployeeFormProps {
-  readonly tab: UsersTab;
-  readonly customers: readonly CustomerPresentation[];
-  readonly employees: readonly EmployeePresentation[];
-  readonly query: string;
-  readonly filter: UsersFilter;
-  readonly loading: boolean;
-  readonly readFailure: OperationsReadFailure | null;
+export interface UsersPageProps
+  extends EmployeeFormProps, Omit<UsersContentProps, "dialogSuspended"> {
   readonly dialog: UsersDialog | null;
   readonly createErrors: EmployeeDraftErrors | null;
 }
 
-export interface UsersPageEmits {
-  "update:tab": [value: UsersTab];
-  "update:query": [value: string];
-  "update:filter": [value: UsersFilter];
+export interface UsersPageEmits extends Pick<
+  UsersContentEmits,
+  "update:tab" | "update:query" | "update:filter" | "retry"
+> {
   submit: [];
   openCreate: [];
-  openRole: [user: EmployeePresentation];
-  openAccess: [user: EmployeePresentation];
+  openRole: [userId: string];
+  openAccess: [userId: string];
   closeDialog: [];
-  retry: [];
   updateDraft: [input: CreateUserInput];
-  selectRole: [role: UserRole];
+  selectRole: [role: EmployeeRole];
 }

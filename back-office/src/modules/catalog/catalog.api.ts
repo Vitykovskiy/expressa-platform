@@ -14,11 +14,13 @@ import {
   parseProduct,
 } from "./catalog.dto";
 import type {
+  CatalogChoice,
   CatalogCommand,
   CatalogProductValues,
   CatalogReadOutcome,
   CatalogWriteOutcome,
 } from "./catalog.types";
+import type { CatalogPricedChoice } from "./catalog-pricing.types";
 
 import type { ApiResult } from "../../shared/api/request.types";
 import type {
@@ -174,7 +176,7 @@ async function sendCatalogCommand(
     case "save-group": {
       const body: CatalogGroupWriteDto = {
         name: command.name,
-        ...command.values,
+        singleSelection: command.singleSelection,
       };
 
       return requestApi(`${SOURCE_MENU_ENDPOINT}/option-groups${suffix}`, {
@@ -242,12 +244,11 @@ function matchesSavedCommand(
       case "save-category": {
         const category = parseCategory(source.category);
 
-        if (
-          !Array.isArray(source.modifierGroupIds) ||
-          !source.modifierGroupIds.every((entry) => catalogId(entry))
-        ) {
+        if (!Array.isArray(source.modifierGroupIds)) {
           return false;
         }
+
+        source.modifierGroupIds.forEach(catalogId);
 
         const association = command.association;
 
@@ -256,18 +257,14 @@ function matchesSavedCommand(
         }
 
         // При keep проверяем форму связей, но не заменяем их прежним снимком.
-        if (association.kind === "replace") {
-          if (source.modifierGroupIds.length !== association.groupIds.length) {
-            return false;
-          }
-
-          if (
+        if (
+          association.kind === "replace" &&
+          (source.modifierGroupIds.length !== association.groupIds.length ||
             source.modifierGroupIds.some(
               (id, index) => id !== association.groupIds[index],
-            )
-          ) {
-            return false;
-          }
+            ))
+        ) {
+          return false;
         }
 
         id = category.id;
@@ -282,7 +279,6 @@ function matchesSavedCommand(
         }
 
         const options = source.options.map(parseOption);
-        const expected = command.values;
 
         if (options.some((option) => option.groupId !== group.id)) {
           return false;
@@ -294,8 +290,8 @@ function matchesSavedCommand(
           return false;
         }
 
-        const selectionType = expected.singleSelection ? "single" : "multiple";
-        const maxSelect = expected.singleSelection ? 1 : options.length;
+        const selectionType = command.singleSelection ? "single" : "multiple";
+        const maxSelect = command.singleSelection ? 1 : options.length;
 
         if (
           group.selectionType !== selectionType ||
@@ -337,23 +333,11 @@ function matchesSavedCommand(
           return false;
         }
 
-        if (pricing.kind === "choices") {
-          if (product.priceChoices.length !== pricing.choices.length) {
-            return false;
-          }
-
-          for (const [index, requested] of pricing.choices.entries()) {
-            const actual = product.priceChoices[index];
-
-            if (
-              actual === undefined ||
-              actual.portionLabel !== requested.label ||
-              actual.price !== requested.amount ||
-              (requested.id !== null && actual.id !== requested.id)
-            ) {
-              return false;
-            }
-          }
+        if (
+          pricing.kind === "choices" &&
+          !matchesSavedChoices(product.priceChoices, pricing.choices)
+        ) {
+          return false;
         }
 
         id = product.id;
@@ -365,4 +349,24 @@ function matchesSavedCommand(
   } catch {
     return false;
   }
+}
+
+function matchesSavedChoices(
+  saved: readonly CatalogChoice[],
+  sent: readonly CatalogPricedChoice[],
+): boolean {
+  if (saved.length !== sent.length) {
+    return false;
+  }
+
+  return saved.every((choice, index) => {
+    const requested = sent[index];
+
+    return (
+      requested !== undefined &&
+      choice.portionLabel === requested.label &&
+      choice.price === requested.amount &&
+      (requested.id === null || choice.id === requested.id)
+    );
+  });
 }

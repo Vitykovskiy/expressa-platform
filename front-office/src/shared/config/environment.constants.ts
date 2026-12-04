@@ -1,8 +1,6 @@
-import type { ApplicationEnvironment } from "./environment.types";
-
-export const applicationEnvironments: readonly ApplicationEnvironment[] = [
+export const applicationEnvironments = [
   "local",
   "development",
   "staging",
   "production",
-];
+] as const;

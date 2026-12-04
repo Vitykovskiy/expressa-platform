@@ -1,6 +1,10 @@
 import path from "node:path";
 import { CONTOURS, FRONT_LAYERS, IO_MODULES } from "./policy.constants.mjs";
 
+function relativeImportPath(from, to) {
+  return path.relative(from, to).split(path.sep).join("/");
+}
+
 function sourceValue(node) {
   const source = node.source ?? node.argument ?? node.parameter;
 
@@ -120,7 +124,7 @@ export default {
 
     const contourRoot = filename.slice(0, contourIndex + marker.length - 1);
     const srcRoot = path.join(contourRoot, "src");
-    const importer = path.relative(srcRoot, filename).split(path.sep).join("/");
+    const importer = relativeImportPath(srcRoot, filename);
 
     function checkImport(node) {
       const source = sourceValue(node);
@@ -166,10 +170,10 @@ export default {
       const resolved = source.startsWith("@/")
         ? path.resolve(srcRoot, source.slice(2))
         : path.resolve(path.dirname(filename), source);
-      const repositoryRelative = path
-        .relative(path.dirname(contourRoot), resolved)
-        .split(path.sep)
-        .join("/");
+      const repositoryRelative = relativeImportPath(
+        path.dirname(contourRoot),
+        resolved,
+      );
       const targetContour = repositoryRelative.split("/")[0];
 
       if (CONTOURS.includes(targetContour) && targetContour !== contour) {
@@ -178,11 +182,10 @@ export default {
         return;
       }
 
-      const target = path
-        .relative(srcRoot, resolved)
-        .split(path.sep)
-        .join("/")
-        .replace(/\.(?:[cm]?[jt]s)$/, "");
+      const target = relativeImportPath(srcRoot, resolved).replace(
+        /\.(?:[cm]?[jt]s)$/,
+        "",
+      );
       let invalid = false;
 
       if (contour === "front-office") {

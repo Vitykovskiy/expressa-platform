@@ -19,13 +19,7 @@ export class GetOrdersUseCase {
   }
 
   async details(orderId: string): Promise<OrderDetails> {
-    const order = await this.repository.findDetails(orderId);
-
-    if (order === null) {
-      throw new OrderNotFoundError();
-    }
-
-    return order;
+    return requireOrder(await this.repository.findDetails(orderId));
   }
 
   listForCustomer(
@@ -39,15 +33,16 @@ export class GetOrdersUseCase {
     customerId: string,
     orderId: string,
   ): Promise<CustomerOrder> {
-    const order = await this.repository.findDetailsForCustomer(
-      customerId,
-      orderId,
+    return requireOrder(
+      await this.repository.findDetailsForCustomer(customerId, orderId),
     );
-
-    if (order === null) {
-      throw new OrderNotFoundError();
-    }
-
-    return order;
   }
+}
+
+function requireOrder<Order>(order: Order | null): Order {
+  if (order === null) {
+    throw new OrderNotFoundError();
+  }
+
+  return order;
 }

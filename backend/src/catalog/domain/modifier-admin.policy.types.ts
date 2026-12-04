@@ -1,7 +1,12 @@
 import type { CatalogModifierSelectionType } from "./catalog.types";
-import type { modifierAdminErrorCodes } from "./modifier-admin.policy.constants";
 
-export type ModifierAdminErrorCode = (typeof modifierAdminErrorCodes)[number];
+export type ModifierAdminErrorCode =
+  | "MODIFIER_GROUP_NOT_FOUND"
+  | "MODIFIER_GROUP_ARCHIVED"
+  | "MODIFIER_OPTION_NOT_FOUND"
+  | "MODIFIER_OPTION_ARCHIVED"
+  | "MODIFIER_INVALID"
+  | "MODIFIER_REORDER_INVALID";
 export type ModifierGroupDetails = {
   name: string;
   selectionType: CatalogModifierSelectionType;

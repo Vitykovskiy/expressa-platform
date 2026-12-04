@@ -2,6 +2,7 @@ import { computed, onUnmounted, readonly, shallowRef, watch } from "vue";
 import type { PickupAvailability } from "@/shared/api/pickup-slots.api.types";
 import { getServiceDay } from "@/shared/lib/service-time";
 import { checkoutMessages } from "./checkout.store.constants";
+import { automaticPickupSelection } from "./usePickupSelection.constants";
 import type { PickupSelectionDependencies } from "./usePickupSelection.types";
 
 /** Выбор живёт отдельно от неизменяемой попытки отправки заказа. */
@@ -50,24 +51,19 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
 
     return null;
   });
-  const canSubmit = computed(() => {
-    if (
-      dependencies.locked.value ||
-      readFailed.value ||
-      loading.value ||
-      message.value !== null ||
-      selection.value === null
-    ) {
-      return false;
-    }
-
-    return (
-      selection.value === "automatic" ||
-      choices.value.some(
-        (choice) => choice.startsAt === selection.value && choice.available,
-      )
-    );
-  });
+  const canChooseSlot = computed(
+    () =>
+      !dependencies.locked.value &&
+      !readFailed.value &&
+      !loading.value &&
+      message.value === null,
+  );
+  const canSubmit = computed(
+    () =>
+      canChooseSlot.value &&
+      selection.value !== null &&
+      isSelectable(selection.value),
+  );
 
   const clock = setInterval(syncClock, 1000);
 
@@ -137,7 +133,7 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
         hasCapacity.value &&
         !recoveringConflict.value
       ) {
-        selection.value = "automatic";
+        selection.value = automaticPickupSelection;
       }
     } catch {
       if (version !== loadVersion) {
@@ -155,30 +151,24 @@ export function usePickupSelection(dependencies: PickupSelectionDependencies) {
 
   function select(value: string): void {
     syncClock();
-    if (
-      dependencies.locked.value ||
-      readFailed.value ||
-      loading.value ||
-      message.value !== null
-    ) {
-      return;
-    }
 
-    if (
-      value !== "automatic" &&
-      !choices.value.some(
+    if (canChooseSlot.value && isSelectable(value)) {
+      selection.value = value;
+    }
+  }
+
+  function isSelectable(value: string): boolean {
+    return (
+      value === automaticPickupSelection ||
+      choices.value.some(
         (choice) => choice.startsAt === value && choice.available,
       )
-    ) {
-      return;
-    }
-
-    selection.value = value;
+    );
   }
 
   async function recoverConflict(requestedStart: string | null): Promise<void> {
     rejectedStart.value =
-      requestedStart === "automatic" ? null : requestedStart;
+      requestedStart === automaticPickupSelection ? null : requestedStart;
     selection.value = null;
     recoveringConflict.value = true;
     await load();

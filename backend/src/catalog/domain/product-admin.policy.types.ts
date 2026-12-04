@@ -1,6 +1,10 @@
-import type { productAdminErrorCodes } from "./product-admin.policy.constants";
-
-export type ProductAdminErrorCode = (typeof productAdminErrorCodes)[number];
+export type ProductAdminErrorCode =
+  | "PRODUCT_NOT_FOUND"
+  | "PRODUCT_ARCHIVED"
+  | "PRODUCT_CATEGORY_NOT_FOUND"
+  | "PRODUCT_POSITION_CONFLICT"
+  | "PRODUCT_REORDER_INVALID"
+  | "PRODUCT_INVALID";
 
 export type PriceChoiceDetails = {
   id?: string;

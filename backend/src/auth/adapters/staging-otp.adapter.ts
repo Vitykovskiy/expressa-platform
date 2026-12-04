@@ -1,5 +1,6 @@
 import type { OtpCodeGenerator } from "../application/otp-code-generator.types";
 import type { SmsSender } from "../application/sms-sender.types";
+import { otpCodePattern } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
 
 export class StagingOtpAdapter implements OtpCodeGenerator, SmsSender {
@@ -18,7 +19,7 @@ export class StagingOtpAdapter implements OtpCodeGenerator, SmsSender {
       );
     }
 
-    if (code === undefined || !/^\d{6}$/.test(code)) {
+    if (code === undefined || !otpCodePattern.test(code)) {
       throw new Error("Invalid environment variable: STAGING_TEST_OTP_CODE");
     }
 

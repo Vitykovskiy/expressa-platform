@@ -1,4 +1,5 @@
 import type { SettingsDraft, SettingsFieldErrors } from "../settings.types";
+import type { SettingsFieldsEmits } from "./SettingsFields.types";
 
 export interface SettingsFormProps {
   readonly modelValue: SettingsDraft;
@@ -8,7 +9,6 @@ export interface SettingsFormProps {
   readonly errors: SettingsFieldErrors | null;
 }
 
-export interface SettingsFormEmits {
-  "update:modelValue": [value: SettingsDraft];
+export interface SettingsFormEmits extends SettingsFieldsEmits {
   save: [];
 }

@@ -6,7 +6,7 @@ implementation_status: current
 last_verified: 2026-08-11
 sources:
   - ../../src/widgets/customer-shell/CustomerShell.vue
-  - ../../src/shared/ui/customer/phone-input/UiPhoneInput.vue
+  - ../../src/features/auth/AuthForm.vue
 knowledge_role: requirements
 scope: front-office
 ---
@@ -20,16 +20,10 @@ scope: front-office
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shell/navigation        | ниже 1024px в шапке стоят контурный логотип «Экспресса» с чашкой и кнопки аккаунта, истории и корзины. Доступное имя логотипа — «Перейти в меню». У категории одна закреплённая строка для кнопки «Назад» и заголовка. В карточке товара и деталях заказа возврат находится над заголовком. От 1024px навигация находится в боковой панели | [shell](../../src/widgets/customer-shell/CustomerShell.vue), [navigation](../../src/widgets/customer-shell/ShellNavigation.vue), [логотип](../../src/widgets/customer-shell/CustomerBrand.vue)                               |
 | Button/icon button      | `disabled`/`loading` блокируют действие; icon button требует доступного имени. Profile icon имеет имя «Аккаунт», `aria-haspopup="dialog"` и возвращает фокус после закрытия диалога                                                                                                                                                        | [UiBtn](../../src/shared/ui/customer/btn/UiBtn.vue), [UiIconBtn](../../src/shared/ui/customer/icon-btn/UiIconBtn.vue)                                                                                                        |
-| Phone/OTP поля          | оба принимают `modelValue`, `label`, `loading`, `disabled`, `readonly` и испускают только `update:modelValue`; loading отключает поле, phone задаёт tel/inputmode/auto-complete, OTP оставляет цифры и максимум шесть                                                                                                                      | [PhoneInput](../../src/shared/ui/customer/phone-input/UiPhoneInput.vue), [OtpInput](../../src/shared/ui/customer/otp-input/UiOtpInput.vue)                                                                                   |
 | Dialog/progress/message | `UiDialog` принимает `modelValue`, необязательные `label` и `returnFocusTo`, сообщает `update:modelValue`; consumer повтора заказа передаёт actual trigger. Browser-проверка подтверждает контекстное имя и возврат фокуса после Escape/Отмены. Progress и field message показывают состояние вызывающего                                  | [Dialog](../../src/shared/ui/customer/dialog/UiDialog.vue), [dialog spec](../../src/shared/ui/customer/dialog/UiDialog.spec.ts), [OrderPage](../../src/pages/OrderPage.vue), [order spec](../../src/pages/OrderPage.spec.ts) |
 
-`AuthGatePrompt`, `UiPhoneInput`, `UiOtpInput` и `UiSurfaceCard` не
-имеют runtime consumer и не описывают активный пользовательский
-путь. Их props описывают layout, confirm, model
-value, перенос текста и disabled/model state; AuthForm использует
-`UiTextField`, не phone/OTP primitives. [Источники: shell](../../src/widgets/customer-shell/CustomerShell.vue),
-[phone](../../src/shared/ui/customer/phone-input/UiPhoneInput.vue), [OTP](../../src/shared/ui/customer/otp-input/UiOtpInput.vue),
-[surface](../../src/shared/ui/customer/surface-card/UiSurfaceCard.vue), [prompt](../../src/features/auth/AuthGatePrompt.vue), [form](../../src/features/auth/AuthForm.vue).
+[AuthForm](../../src/features/auth/AuthForm.vue) использует
+[UiTextField](../../src/shared/ui/customer/text-field/UiTextField.vue) для ввода телефона и кода подтверждения.
 
 Минимальная ширина body — 320px. Оболочка занимает высоту окна; закреплённые
 заголовки, кнопки возврата и нижние действия находятся вне области прокрутки.

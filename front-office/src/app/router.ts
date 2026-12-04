@@ -1,5 +1,9 @@
 import { useCheckoutStore } from "@/features/checkout/checkout.store";
-import { createRouter, createWebHistory } from "vue-router";
+import {
+  createRouter,
+  createWebHistory,
+  type NavigationGuard,
+} from "vue-router";
 
 import AuthCodePage from "../pages/AuthCodePage.vue";
 import AuthPhonePage from "../pages/AuthPhonePage.vue";
@@ -9,12 +13,16 @@ import CartPage from "../pages/CartPage.vue";
 import MenuPage from "../pages/MenuPage.vue";
 import OrderPage from "../pages/OrderPage.vue";
 import OrdersPage from "../pages/OrdersPage.vue";
-import { routePaths } from "@/shared/config/customer-routes.constants";
+import {
+  expiredOtpQueryReason,
+  routePaths,
+} from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { getSafeAuthReturnTo } from "../shared/lib/auth-return";
-import { authPhoneRoute } from "../pages/AuthPhonePage.constants";
-import type { CustomerNavigationGuard } from "./router.types";
+import {
+  getSafeAuthReturnQuery,
+  getSafeAuthReturnTo,
+} from "../shared/lib/auth-return";
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -54,7 +62,7 @@ export const router = createRouter({
   ],
 });
 
-export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
+const customerNavigationGuard: NavigationGuard = async (to) => {
   const sessionStore = useSessionStore();
   const destinationPath = to.matched.at(-1)?.path ?? to.path;
   // Неизвестный результат нельзя превратить в другую корзину до повтора того же заказа.
@@ -62,11 +70,11 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
 
   if (
     checkout.attempt !== null &&
-    to.path !== "/checkout/pickup" &&
-    to.path !== "/cart" &&
+    to.path !== routePaths.checkoutPickup &&
+    to.path !== routePaths.cart &&
     !to.path.startsWith("/auth/")
   ) {
-    return "/checkout/pickup";
+    return routePaths.checkoutPickup;
   }
 
   const isAuthDestination =
@@ -85,13 +93,11 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
   ) {
     if (sessionStore.needsCustomerRegistration) {
       if (needsRegistration && destinationPath !== routePaths.authName) {
-        const returnTo = isAuthDestination
-          ? getSafeAuthReturnTo(to.query.returnTo)
-          : to.fullPath;
-
         return {
           path: routePaths.authName,
-          query: returnTo === undefined ? {} : { returnTo },
+          query: isAuthDestination
+            ? getSafeAuthReturnQuery(to.query.returnTo)
+            : { returnTo: to.fullPath },
         };
       }
     } else if (isAuthDestination) {
@@ -103,11 +109,9 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
     destinationPath === routePaths.authName &&
     sessionStore.status === "anonymous"
   ) {
-    const returnTo = getSafeAuthReturnTo(to.query.returnTo);
-
     return {
       path: routePaths.authPhone,
-      query: returnTo === undefined ? {} : { returnTo },
+      query: getSafeAuthReturnQuery(to.query.returnTo),
     };
   }
 
@@ -123,21 +127,13 @@ export const customerNavigationGuard: CustomerNavigationGuard = async (to) => {
         path: routePaths.authPhone,
         query: {
           returnTo,
-          reason: isOtpExpired ? authPhoneRoute.expiredQuery : undefined,
+          reason: isOtpExpired ? expiredOtpQueryReason : undefined,
         },
       };
     }
   }
 
-  if (!to.meta.requiresCustomer) {
-    return true;
-  }
-
-  if (sessionStore.status === "authenticated") {
-    return true;
-  }
-
-  if (sessionStore.status === "unknown") {
+  if (!to.meta.requiresCustomer || sessionStore.status !== "anonymous") {
     return true;
   }
 

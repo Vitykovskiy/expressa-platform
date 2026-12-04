@@ -68,8 +68,8 @@
           v-for="user in props.employees"
           :key="user.id"
           :user="user"
-          @role="(user, trigger) => emit('role', user, trigger)"
-          @access="(user, trigger) => emit('access', user, trigger)"
+          @role="(userId, trigger) => emit('role', userId, trigger)"
+          @access="(userId, trigger) => emit('access', userId, trigger)"
         />
       </ul>
       <ul
@@ -117,13 +117,14 @@ import CustomerRow from "./CustomerRow.vue";
 import type {
   UsersContentProps,
   UsersContentEmits,
+  UsersContentHandle,
 } from "./UsersContent.types";
 
 const props = defineProps<UsersContentProps>();
 const emit = defineEmits<UsersContentEmits>();
 const directory = useTemplateRef<globalThis.HTMLElement>("directory");
 
-defineExpose({ focusDirectory });
+defineExpose<UsersContentHandle>({ focusDirectory });
 
 const employeesSelected = computed(() => props.tab === "employees");
 const hasEmployees = computed(

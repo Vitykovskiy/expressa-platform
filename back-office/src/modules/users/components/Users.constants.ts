@@ -1,4 +1,5 @@
-import type { UserRole, UsersFilter } from "./Users.types";
+import type { EmployeeRole } from "../users.types";
+import type { UsersFilter } from "./Users.types";
 
 export const EMPLOYEE_SAVING_LABEL = "Сохраняем…";
 
@@ -9,14 +10,14 @@ export const USERS_FILTERS: readonly { id: UsersFilter; label: string }[] = [
   { id: "blocked", label: "Нет доступа" },
 ];
 
-export const USER_ROLE_LABELS: Record<UserRole, string> = {
+export const USER_ROLE_LABELS: Record<EmployeeRole, string> = {
   barista: "Бариста",
   administrator: "Администратор",
 };
 
 export const USER_ROLE_OPTIONS = [
-  { value: "barista", label: "Бариста" },
-  { value: "administrator", label: "Администратор" },
+  { value: "barista", label: USER_ROLE_LABELS.barista },
+  { value: "administrator", label: USER_ROLE_LABELS.administrator },
 ] as const;
 
 export const USER_CONFIRMATION_TITLES = {
@@ -25,8 +26,9 @@ export const USER_CONFIRMATION_TITLES = {
   unblock: "Разблокировать",
 } as const;
 
-export const USER_DIALOG_CONTENT = {
-  style: { margin: "0", maxHeight: "calc(100dvh - 32px)" },
+export const USER_DIALOG_CONTENT_STYLE = {
+  margin: "0",
+  maxHeight: "calc(100dvh - 32px)",
 };
 
 export const USER_ASSETS = {

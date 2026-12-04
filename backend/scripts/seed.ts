@@ -1,9 +1,3 @@
-import { PostgresStaffUsersRepository } from "../src/staff-users/adapters/postgres-staff-users.repository";
-import {
-  isAccountRoleNoop,
-  assertAccessChange,
-} from "../src/staff-users/domain/staff-user.policy";
-import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { normalizeModifierDefaults } from "../src/catalog/domain/modifier-option-defaults";
 import { validateEnvironment } from "../src/platform/config/environment";
@@ -20,6 +14,7 @@ import {
   operatingSettingsSeed,
   operatingSettingsInsertSql,
 } from "./seed.constants";
+import { upsertOperationsAccount } from "./upsert-operations-account";
 
 async function seedCatalog(
   pool: Pool | PoolClient,
@@ -227,43 +222,7 @@ async function main(): Promise<void> {
     const phone = process.env.BOOTSTRAP_ADMIN_PHONE;
 
     if (phone !== undefined && phone !== "") {
-      const users = new PostgresStaffUsersRepository(() => pool);
-
-      await users.run(async (repository) => {
-        const creation = await repository.findOrCreateForOperations(
-          phone,
-          "administrator",
-        );
-        const before = creation.user;
-
-        if (creation.created) {
-          await repository.writeAudit({
-            actorId: before.id,
-            requestId: "operations:" + randomUUID(),
-            action: "USER_CREATED",
-            before: null,
-            after: before,
-          });
-        } else if (!isAccountRoleNoop(before, "administrator")) {
-          assertAccessChange(
-            before,
-            "operations",
-            "administrator",
-            before.blocked,
-            await repository.countActiveAdministrators(),
-          );
-          const after = await repository.changeRole(before.id, "administrator");
-
-          await repository.revokeAccess(before.id, "staff");
-          await repository.writeAudit({
-            actorId: before.id,
-            requestId: "operations:" + randomUUID(),
-            action: "USER_ROLE_CHANGED",
-            before,
-            after,
-          });
-        }
-      });
+      await upsertOperationsAccount(pool, phone, "administrator");
     }
 
     if (process.env.NODE_ENV === "development") {

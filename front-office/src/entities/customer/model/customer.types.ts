@@ -83,13 +83,3 @@ export interface Order {
   slotTimeTo: string;
   items: OrderItem[];
 }
-
-export type AuthStep = "phone" | "otp" | "loading" | "register" | "success";
-
-export interface AuthState {
-  step: AuthStep;
-  name: string;
-  phone: string;
-  errorMessage: string;
-  verified: boolean;
-}

@@ -13,6 +13,5 @@ export type AccountSettingsDialogProps = {
 export type AccountSettingsDialogEmits = {
   "update:modelValue": [open: boolean];
   feedback: [message: string];
-  signIn: [];
   signOut: [];
 };

@@ -3,12 +3,13 @@ import type {
   CatalogCategoryModifierGroupCandidate,
   CatalogModifierGroupCandidate,
   CatalogModifierOptionCandidate,
-  CatalogProductCandidate,
+  CatalogV3ProductCandidate,
   PublicMenuModifierGroup,
   PublicMenuModifierOption,
   PublicMenuV3,
   PublicMenuV3Product,
 } from "../domain/catalog.types";
+import { hasRequiredModifierDefaults } from "../domain/modifier-option-defaults";
 import type {
   PublicMenuRepository,
   PublicMenuV3Candidates,
@@ -19,15 +20,20 @@ export class GetPublicMenuUseCase {
 
   async executeV3(): Promise<PublicMenuV3> {
     const candidates = await this.repository.findV3Candidates();
-    const publishableGroups = createPublishableModifierGroups(candidates);
+    const activeGroups = new Map(
+      candidates.modifierGroups
+        .filter(isPublishedCatalogEntity)
+        .map((group) => [
+          group.id,
+          createModifierGroup(group, candidates.modifierOptions),
+        ]),
+    );
 
     return {
       acceptsNewOrders: candidates.acceptsNewOrders,
       categories: candidates.categories
         .filter(isPublishedCatalogEntity)
-        .map((category) =>
-          createV3Category(category, candidates, publishableGroups),
-        )
+        .map((category) => createV3Category(category, candidates, activeGroups))
         .filter((category) => category.products.length > 0),
     };
   }
@@ -36,16 +42,15 @@ export class GetPublicMenuUseCase {
 function createV3Category(
   category: CatalogCategoryCandidate,
   candidates: PublicMenuV3Candidates,
-  publishableGroups: Map<string, PublicMenuModifierGroup>,
+  activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
 ) {
   const { modifierGroups, hasInvalidGroup } = getCategoryModifierGroups(
     category.id,
     candidates.categoryModifierGroups,
-    candidates.modifierGroups,
-    publishableGroups,
+    activeGroups,
   );
   const hasInvalidRequiredGroup = modifierGroups.some(
-    (group) => !isValidRequiredGroup(group),
+    (group) => !hasRequiredModifierDefaults(group, group.options),
   );
 
   return {
@@ -65,7 +70,7 @@ function createV3Category(
 }
 
 function createV3Product(
-  product: CatalogProductCandidate & { portionLabel: string | null },
+  product: CatalogV3ProductCandidate,
   candidates: PublicMenuV3Candidates,
   modifierGroups: PublicMenuModifierGroup[],
 ): PublicMenuV3Product[] {
@@ -79,29 +84,16 @@ function createV3Product(
       price,
       isAvailable,
     }));
+  const hasPriceChoices = priceChoices.length > 0;
 
   if (
-    priceChoices.length > 0 &&
-    product.price === null &&
-    product.portionLabel === null
+    hasPriceChoices &&
+    (product.price !== null || product.portionLabel !== null)
   ) {
-    return [
-      {
-        id: product.id,
-        name: product.name,
-        description: product.description,
-        price: null,
-        portionLabel: null,
-        isAvailable:
-          product.isAvailable &&
-          priceChoices.some((choice) => choice.isAvailable),
-        priceChoices,
-        modifierGroups,
-      },
-    ];
+    return [];
   }
 
-  if (priceChoices.length !== 0 || product.price === null) {
+  if (!hasPriceChoices && product.price === null) {
     return [];
   }
 
@@ -112,35 +104,23 @@ function createV3Product(
       description: product.description,
       price: product.price,
       portionLabel: product.portionLabel,
-      isAvailable: product.isAvailable,
-      priceChoices: [],
+      isAvailable:
+        product.isAvailable &&
+        (!hasPriceChoices || priceChoices.some((choice) => choice.isAvailable)),
+      priceChoices,
       modifierGroups,
     },
   ];
 }
 
-function createPublishableModifierGroups(
-  candidates: Pick<
-    PublicMenuV3Candidates,
-    "modifierGroups" | "modifierOptions"
-  >,
-) {
-  return new Map(
-    candidates.modifierGroups
-      .filter(isPublishedCatalogEntity)
-      .flatMap((group) =>
-        createModifierGroup(group, candidates.modifierOptions),
-      ),
-  );
-}
-
 function createModifierGroup(
   group: CatalogModifierGroupCandidate,
   options: CatalogModifierOptionCandidate[],
-): [string, PublicMenuModifierGroup][] {
+): PublicMenuModifierGroup | null {
   const publicOptions = options
-    .filter((option) => option.groupId === group.id)
-    .filter(isCurrentCatalogEntity)
+    .filter(
+      (option) => option.groupId === group.id && option.archivedAt === null,
+    )
     .map(toPublicModifierOption);
   const publicGroup: PublicMenuModifierGroup = {
     id: group.id,
@@ -151,33 +131,27 @@ function createModifierGroup(
     options: publicOptions,
   };
 
-  return isValidModifierGroup(publicGroup) ? [[group.id, publicGroup]] : [];
+  return isValidModifierGroup(publicGroup) ? publicGroup : null;
 }
 
 function getCategoryModifierGroups(
   categoryId: string,
   assignments: CatalogCategoryModifierGroupCandidate[],
-  candidates: CatalogModifierGroupCandidate[],
-  groups: Map<string, PublicMenuModifierGroup>,
+  activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
 ): { modifierGroups: PublicMenuModifierGroup[]; hasInvalidGroup: boolean } {
-  const activeGroups = new Map(
-    candidates
-      .filter(isPublishedCatalogEntity)
-      .map((candidate) => [candidate.id, candidate]),
-  );
   const modifierGroups: PublicMenuModifierGroup[] = [];
   let hasInvalidGroup = false;
 
   for (const assignment of assignments.filter(
     (item) => item.categoryId === categoryId,
   )) {
-    if (!activeGroups.has(assignment.groupId)) {
+    const group = activeGroups.get(assignment.groupId);
+
+    if (group === undefined) {
       continue;
     }
 
-    const group = groups.get(assignment.groupId);
-
-    if (group === undefined) {
+    if (group === null) {
       hasInvalidGroup = true;
       continue;
     }
@@ -195,12 +169,6 @@ function isPublishedCatalogEntity(candidate: {
   return candidate.isActive && candidate.archivedAt === null;
 }
 
-function isCurrentCatalogEntity(candidate: {
-  archivedAt: Date | null;
-}): boolean {
-  return candidate.archivedAt === null;
-}
-
 function isValidModifierGroup(group: PublicMenuModifierGroup): boolean {
   if (
     !Number.isInteger(group.minSelect) ||
@@ -214,22 +182,6 @@ function isValidModifierGroup(group: PublicMenuModifierGroup): boolean {
 
   return group.options.every(
     (option) => Number.isInteger(option.priceDelta) && option.priceDelta >= 0,
-  );
-}
-
-function isValidRequiredGroup(group: PublicMenuModifierGroup): boolean {
-  if (group.minSelect === 0) {
-    return true;
-  }
-
-  const availableOptions = group.options.filter((option) => option.isAvailable);
-  const defaultOptions = availableOptions.filter((option) => option.isDefault);
-
-  return (
-    availableOptions.length >= group.minSelect &&
-    defaultOptions.length >= group.minSelect &&
-    defaultOptions.length <= group.maxSelect &&
-    defaultOptions.every((option) => option.priceDelta === 0)
   );
 }
 

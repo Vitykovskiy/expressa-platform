@@ -4,8 +4,8 @@
     :accessible-label="item.controlLabel"
     :description="item.description"
     :model-value="checked"
-    :disabled="disabled || item.disabledReason !== null"
-    :busy="pendingPhase !== null"
+    :disabled="disabled || item.disabledByProduct"
+    :busy="busy"
     :divider="divider"
     @update:model-value="emit('toggle')"
   />
@@ -19,9 +19,7 @@ import type { AvailabilityToggleRowProps } from "./AvailabilityToggleRow.types";
 const props = defineProps<AvailabilityToggleRowProps>();
 const emit = defineEmits<{ toggle: [] }>();
 
-const checked = computed(() =>
-  props.item.type === "product"
-    ? props.item.persistedAvailable
-    : props.item.effectiveAvailable,
+const checked = computed(
+  () => props.item.persistedAvailable && !props.item.disabledByProduct,
 );
 </script>

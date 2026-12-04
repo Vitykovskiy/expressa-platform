@@ -1,10 +1,5 @@
-import type {
-  ApplicationEnvironment,
-  EnvironmentSource,
-  EnvironmentConfig,
-} from "./environment.types";
+import type { EnvironmentSource, EnvironmentConfig } from "./environment.types";
 
-export type { EnvironmentConfig } from "./environment.types";
 import { applicationEnvironments } from "./environment.constants";
 
 function requireEnvironmentValue(
@@ -18,9 +13,7 @@ function requireEnvironmentValue(
   return value;
 }
 
-function validateApplicationEnvironment(
-  value: string,
-): asserts value is ApplicationEnvironment {
+function validateApplicationEnvironment(value: string): void {
   if (!applicationEnvironments.some((environment) => environment === value)) {
     throw new Error(
       "Неверная конфигурация: VITE_APP_ENV должна быть local, development, staging или production.",

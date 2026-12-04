@@ -1,3 +1,5 @@
+import type { RouteLocationRaw } from "vue-router";
+
 export type UiBtnType = "button" | "submit" | "reset";
 export type UiBtnNavigationDirection = "back" | "forward";
 
@@ -14,4 +16,3 @@ export interface UiBtnProps {
 export interface UiBtnEmits {
   click: [event: MouseEvent];
 }
-import type { RouteLocationRaw } from "vue-router";

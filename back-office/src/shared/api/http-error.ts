@@ -5,7 +5,9 @@ export function isStaffAccessDenied(result: ApiResult): boolean {
   return "status" in result && (result.status === 401 || result.status === 403);
 }
 
-export function parseApiHttpError(value: unknown): ApiHttpErrorDto | null {
+export function parseApiHttpError(
+  value: unknown,
+): Pick<ApiHttpErrorDto, "code"> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
@@ -30,10 +32,5 @@ export function parseApiHttpError(value: unknown): ApiHttpErrorDto | null {
     return null;
   }
 
-  return {
-    code: value.code,
-    message: value.message,
-    details: value.details,
-    requestId: value.requestId,
-  };
+  return { code: value.code };
 }

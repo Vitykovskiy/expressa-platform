@@ -18,12 +18,18 @@ import { useRoute, useRouter } from "vue-router";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
-import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
-import { authPhoneRoute } from "./AuthPhonePage.constants";
-import type { AuthPhonePageState } from "./AuthPhonePage.types";
+import {
+  expiredOtpQueryReason,
+  routePaths,
+} from "@/shared/config/customer-routes.constants";
+import {
+  getSafeAuthReturnQuery,
+  getSafeAuthReturnTo,
+} from "@/shared/lib/auth-return";
 
 const route = useRoute();
 const router = useRouter();
@@ -35,8 +41,8 @@ const isLoading = shallowRef(false);
 
 watch(
   () =>
-    route.path === authPhoneRoute.phone &&
-    route.query.reason === authPhoneRoute.expiredQuery,
+    route.path === routePaths.authPhone &&
+    route.query.reason === expiredOtpQueryReason,
   (isOtpExpired) => {
     if (isOtpExpired) {
       notify("Срок действия кода истёк. Запросите новый код.");
@@ -64,12 +70,10 @@ onBeforeUnmount(() => {
   clearInterval(resendTimer);
 });
 
-const authState = computed<AuthPhonePageState>(() => ({
-  errorMessage: "",
+const authState = computed<AuthState>(() => ({
   name: "",
   phone: phone.value,
   step: "phone",
-  verified: false,
 }));
 
 function updatePhone(value: string): void {
@@ -109,7 +113,10 @@ async function requestOtp(): Promise<void> {
 }
 
 async function openCodePage(): Promise<void> {
-  const destination = { path: authPhoneRoute.code, query: returnToQuery() };
+  const destination = {
+    path: routePaths.authCode,
+    query: getSafeAuthReturnQuery(route.query.returnTo),
+  };
 
   if (isProfileAuth) {
     await router.replace(destination);
@@ -118,17 +125,8 @@ async function openCodePage(): Promise<void> {
   }
 }
 
-function returnToQuery(): { returnTo?: string } {
-  const returnTo = route.query.returnTo;
-
-  const safeReturnTo = getSafeAuthReturnTo(returnTo);
-
-  return safeReturnTo === undefined ? {} : { returnTo: safeReturnTo };
-}
-
 function getContextDescription(): string | undefined {
-  const returnTo = route.query.returnTo;
-  const safeReturnTo = getSafeAuthReturnTo(returnTo);
+  const safeReturnTo = getSafeAuthReturnTo(route.query.returnTo);
 
   if (safeReturnTo === undefined) {
     return undefined;

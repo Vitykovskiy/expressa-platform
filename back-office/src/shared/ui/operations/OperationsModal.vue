@@ -37,21 +37,13 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onScopeDispose,
-  shallowRef,
-  useId,
-  useTemplateRef,
-} from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import { VDialog } from "vuetify/components/VDialog";
 import { useDialogNoticeHost } from "../SourceToast/useDialogNoticeHost";
 import {
   MODAL_CONTENT_STYLE,
   MODAL_MAX_WIDTH,
   MODAL_DEFAULTS,
-  MOBILE_SHEET_QUERY,
   MODAL_SHEET_STYLE,
 } from "./OperationsModal.constants";
 import type {
@@ -59,6 +51,7 @@ import type {
   OperationsModalProps,
   OperationsModalSlots,
 } from "./OperationsModal.types";
+import { useMobileSheetViewport } from "./useMobileSheetViewport";
 
 defineOptions({ inheritAttrs: false });
 
@@ -72,8 +65,7 @@ useDialogNoticeHost(noticeHost, () => props.open);
 
 const titleId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };
-const matchesMobileViewport = shallowRef(false);
-let stopWatchingViewport: (() => void) | null = null;
+const matchesMobileViewport = useMobileSheetViewport();
 
 const sheetActive = computed(
   () => props.bottomSheet && matchesMobileViewport.value,
@@ -103,24 +95,6 @@ const contentProps = computed(() => ({
   style: dialogGeometry.value.contentStyle,
   "aria-labelledby": titleId,
 }));
-
-onMounted(watchMobileViewport);
-onScopeDispose(() => {
-  stopWatchingViewport?.();
-});
-
-function watchMobileViewport() {
-  const mobileQuery = globalThis.matchMedia(MOBILE_SHEET_QUERY);
-  const syncViewportMatch = () => {
-    matchesMobileViewport.value = mobileQuery.matches;
-  };
-
-  syncViewportMatch();
-  mobileQuery.addEventListener("change", syncViewportMatch);
-  stopWatchingViewport = () => {
-    mobileQuery.removeEventListener("change", syncViewportMatch);
-  };
-}
 
 function requestClose(open: boolean) {
   // VDialog сообщает запрос закрытия; значение open меняет только потребитель.

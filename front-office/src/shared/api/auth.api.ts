@@ -1,14 +1,14 @@
 import { authPaths, authStatuses } from "./auth.api.constants";
+import { bearerHeaders, isEmptyResponse, isInteger, isRecord } from "./client";
+import type { ApiRequestClient } from "./client.types";
 import type {
   AccessSession,
-  AuthProfileApi,
-  AuthApiClient,
+  AuthApi,
   CurrentUserProfile,
-  CurrentUserProfileDto,
   OtpRequestMetadata,
 } from "./auth.api.types";
 
-export function createAuthApi(client: AuthApiClient): AuthProfileApi {
+export function createAuthApi(client: ApiRequestClient): AuthApi {
   return {
     requestOtp: (phone) =>
       client.request(authPaths.requestOtp, isOtpRequestMetadata, {
@@ -36,14 +36,12 @@ export function createAuthApi(client: AuthApiClient): AuthProfileApi {
         method: "POST",
         expectedStatus: authStatuses.logout,
       }),
-    getCurrentUser: async (accessToken) =>
-      mapCurrentUserProfile(
-        await client.request(authPaths.currentUser, isCurrentUserProfileDto, {
-          headers: { authorization: `Bearer ${accessToken}` },
-          method: "GET",
-          expectedStatus: authStatuses.success,
-        }),
-      ),
+    getCurrentUser: (accessToken) =>
+      client.request(authPaths.currentUser, isCurrentUserProfile, {
+        headers: bearerHeaders(accessToken),
+        method: "GET",
+        expectedStatus: authStatuses.success,
+      }),
   };
 }
 
@@ -81,40 +79,6 @@ export function isCurrentUserProfile(
   );
 }
 
-export function isCurrentUserProfileDto(
-  value: unknown,
-): value is CurrentUserProfileDto {
-  return (
-    isRecord(value) &&
-    (value.role === "customer" ||
-      value.role === "barista" ||
-      value.role === "administrator") &&
-    isCurrentUserProfile(value)
-  );
-}
-
-export function mapCurrentUserProfile(
-  value: CurrentUserProfileDto,
-): CurrentUserProfile {
-  return {
-    id: value.id,
-    phoneE164: value.phoneE164,
-    name: value.name,
-    context: value.context,
-    customer:
-      value.customer === null
-        ? null
-        : { registeredAt: value.customer.registeredAt },
-    employee:
-      value.employee === null
-        ? null
-        : {
-            role: value.employee.role,
-            accessEnabled: value.employee.accessEnabled,
-          },
-  };
-}
-
 function isMembershipTimestamp(value: unknown): value is string {
   if (typeof value !== "string") {
     return false;
@@ -145,14 +109,6 @@ function isOtpRequestMetadata(value: unknown): value is OtpRequestMetadata {
   );
 }
 
-function isEmptyResponse(value: unknown): value is undefined {
-  return value === undefined;
-}
-
 function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return isInteger(value) && value > 0;
 }

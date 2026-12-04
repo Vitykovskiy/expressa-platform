@@ -1,9 +1,7 @@
-import type { ServiceIntakeCommand } from "./manage-service-intake.use-case.types";
-
-export type { ServiceIntakeCommand } from "./manage-service-intake.use-case.types";
 import type {
   AvailabilityRepository,
   ServiceIntake,
+  ServiceIntakeCommand,
 } from "./admin-catalog.repository.types";
 
 export class ManageServiceIntakeUseCase {

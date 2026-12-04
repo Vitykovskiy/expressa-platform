@@ -1,5 +1,3 @@
-import type { CatalogGroupValues } from "./catalog.types";
-
 export interface CatalogCategoryCreateDto {
   readonly name: string;
   readonly optionGroupIds: readonly string[];
@@ -10,8 +8,9 @@ export interface CatalogCategoryUpdateDto {
   readonly optionGroupIds?: readonly string[];
 }
 
-export interface CatalogGroupWriteDto extends CatalogGroupValues {
+export interface CatalogGroupWriteDto {
   readonly name: string;
+  readonly singleSelection: boolean;
 }
 
 export interface CatalogProductWriteDto {

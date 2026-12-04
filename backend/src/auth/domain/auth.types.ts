@@ -1,8 +1,13 @@
-import type { rolePolicies, userRoles } from "./auth.constants";
+import type { userRoles } from "./auth.constants";
 
 export type UserRole = (typeof userRoles)[number];
 
-export type RolePolicy = (typeof rolePolicies)[number];
+export type RolePolicy =
+  | "CustomerContext"
+  | "Customer"
+  | "CustomerOrStaff"
+  | "Staff"
+  | "Administrator";
 
 export type OtpChallenge = {
   expiresAt: Date;

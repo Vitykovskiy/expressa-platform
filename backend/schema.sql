@@ -135,14 +135,6 @@ CREATE TABLE category_modifier_groups (
   UNIQUE (category_id, sort_order)
 );
 
-CREATE TABLE product_modifier_groups (
-  product_id uuid NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
-  group_id uuid NOT NULL REFERENCES modifier_groups (id) ON DELETE RESTRICT,
-  sort_order integer NOT NULL CHECK (sort_order >= 0),
-  PRIMARY KEY (product_id, group_id),
-  UNIQUE (product_id, sort_order)
-);
-
 CREATE TABLE audit_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT,

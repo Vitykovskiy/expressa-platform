@@ -2,25 +2,18 @@ import {
   apiContractErrorCode,
   apiResponseContractErrorMessage,
 } from "./client.constants";
-import { ApiError } from "./client";
+import { ApiError, bearerHeaders, isEmptyResponse, isRecord } from "./client";
+import type { ApiRequestClient } from "./client.types";
 import type {
   PushAssociationResponse,
   PushApi,
-  PushApiClient,
   PushPublicKeyResponse,
   PushSubscriptionInspection,
 } from "./push.api.types";
 
-export type {
-  PushApi,
-  PushAssociationDeleteRequest,
-  PushAssociationRequest,
-  PushAssociationResponse,
-  PushSubscriptionInspection,
-  PushSubscriptionRequest,
-} from "./push.api.types";
+export type { PushSubscriptionRequest } from "./push.api.types";
 
-export function createPushApi(client: PushApiClient): PushApi {
+export function createPushApi(client: ApiRequestClient): PushApi {
   return {
     async associateSubscription(accessToken, request) {
       return client.request(
@@ -29,7 +22,7 @@ export function createPushApi(client: PushApiClient): PushApi {
         {
           body: request,
           expectedStatus: 200,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "PUT",
         },
       );
@@ -38,7 +31,7 @@ export function createPushApi(client: PushApiClient): PushApi {
       await client.request("/push/subscriptions/association", isEmptyResponse, {
         body: request,
         expectedStatus: 204,
-        headers: bearer(accessToken),
+        headers: bearerHeaders(accessToken),
         method: "DELETE",
       });
     },
@@ -48,7 +41,7 @@ export function createPushApi(client: PushApiClient): PushApi {
         isPushPublicKeyResponse,
         {
           expectedStatus: 200,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "GET",
         },
       );
@@ -72,7 +65,7 @@ export function createPushApi(client: PushApiClient): PushApi {
         {
           body: subscription,
           expectedStatus: 200,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "POST",
         },
       );
@@ -102,26 +95,14 @@ function isSubscriptionInspection(
   );
 }
 
-function bearer(accessToken: string): Record<string, string> {
-  return { authorization: `Bearer ${accessToken}` };
-}
-
-function isEmptyResponse(value: unknown): value is undefined {
-  return value === undefined;
-}
-
 function isPushPublicKeyResponse(
   value: unknown,
 ): value is PushPublicKeyResponse {
   return (
     isRecord(value) &&
     typeof value.publicKey === "string" &&
-    isVapidPublicKey(value.publicKey)
+    toVapidPublicKeyBytes(value.publicKey) !== null
   );
-}
-
-function isVapidPublicKey(value: string): boolean {
-  return toVapidPublicKeyBytes(value) !== null;
 }
 
 function toVapidPublicKeyBytes(value: string): Uint8Array<ArrayBuffer> | null {
@@ -132,11 +113,9 @@ function toVapidPublicKeyBytes(value: string): Uint8Array<ArrayBuffer> | null {
   try {
     const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
     const decoded = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-    const key = new Uint8Array(new ArrayBuffer(decoded.length));
-
-    for (const [index, character] of Array.from(decoded).entries()) {
-      key[index] = character.charCodeAt(0);
-    }
+    const key = Uint8Array.from(decoded, (character) =>
+      character.charCodeAt(0),
+    );
 
     return key.length === 65 && key[0] === 4 ? key : null;
   } catch {
@@ -164,8 +143,4 @@ async function isP256PublicKey(value: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

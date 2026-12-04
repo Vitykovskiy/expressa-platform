@@ -13,8 +13,8 @@ import type {
 } from "../application/auth-repository.types";
 import { clockPort } from "../application/clock.constants";
 import type { Clock } from "../application/clock.types";
-import type { AuthenticatedRequest } from "./current-auth.decorator.types";
 import type { SessionGuardConfiguration } from "./session.guard.types";
+import { hasRequestHeaders } from "./request-headers";
 import {
   authRepositoryPort,
   sessionGuardConfigurationToken,
@@ -33,7 +33,7 @@ export class SessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<unknown>();
 
-    if (!isAuthenticatedRequest(request)) {
+    if (!hasRequestHeaders(request)) {
       throw new UnauthorizedException();
     }
 
@@ -74,16 +74,6 @@ export class SessionGuard implements CanActivate {
 
     return true;
   }
-}
-
-function isAuthenticatedRequest(value: unknown): value is AuthenticatedRequest {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "headers" in value &&
-    typeof value.headers === "object" &&
-    value.headers !== null
-  );
 }
 
 function isCurrentSession(

@@ -2,15 +2,6 @@ import type { CartItem } from "@/entities/customer/model/customer.types";
 import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
 import { isProductConfigurationValid } from "@/features/menu/product-configuration";
 
-export function getUnavailableCartItemIds(
-  items: readonly CartItem[],
-  products: readonly PublicMenuProduct[],
-): string[] {
-  return getCartConfigurationProblems(items, products).map(
-    ({ itemId }) => itemId,
-  );
-}
-
 export function getCartConfigurationProblems(
   items: readonly CartItem[],
   products: readonly PublicMenuProduct[],

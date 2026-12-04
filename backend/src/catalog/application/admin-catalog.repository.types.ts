@@ -4,7 +4,7 @@ import type {
   CatalogModifierGroupCandidate,
   CatalogModifierOptionCandidate,
   CatalogProductCandidate,
-  CatalogProductModifierGroupCandidate,
+  CatalogV3Candidates,
 } from "../domain/catalog.types";
 
 export type AdminCatalogCandidates = {
@@ -13,7 +13,6 @@ export type AdminCatalogCandidates = {
   modifierGroups: CatalogModifierGroupCandidate[];
   modifierOptions: CatalogModifierOptionCandidate[];
   categoryModifierGroups: CatalogCategoryModifierGroupCandidate[];
-  productModifierGroups: CatalogProductModifierGroupCandidate[];
   priceChoices: AvailabilityPriceChoiceCandidate[];
   intake: ServiceIntake;
 };
@@ -30,8 +29,7 @@ export type AvailabilityPriceChoiceCandidate = {
 export type ServiceIntake = {
   acceptsNewOrders: boolean;
   updatedBy: string | null;
-  updatedByLabel: string | null;
-  updatedByName?: string | null;
+  updatedByName: string | null;
   updatedAt: Date | null;
 };
 export type AvailabilityEntityType = "product" | "modifier" | "price_choice";
@@ -54,22 +52,7 @@ export interface AdminCatalogRepository {
   findCandidates(): Promise<AdminCatalogCandidates>;
   findV3Candidates(): Promise<AdminCatalogV3Candidates>;
 }
-export type AdminCatalogV3Candidates = {
-  categories: CatalogCategoryCandidate[];
-  products: Array<CatalogProductCandidate & { portionLabel: string | null }>;
-  priceChoices: Array<{
-    id: string;
-    productId: string;
-    portionLabel: string;
-    price: number;
-    sortOrder: number;
-    isAvailable: boolean;
-    archivedAt: Date | null;
-  }>;
-  modifierGroups: CatalogModifierGroupCandidate[];
-  modifierOptions: CatalogModifierOptionCandidate[];
-  categoryModifierGroups: CatalogCategoryModifierGroupCandidate[];
-};
+export type AdminCatalogV3Candidates = CatalogV3Candidates;
 
 export interface AvailabilityRepository {
   updateAvailability(command: AvailabilityCommand): Promise<AvailabilityTarget>;

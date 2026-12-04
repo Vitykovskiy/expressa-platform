@@ -5,7 +5,7 @@ export type UiNotificationVariant = "warning" | "error" | "success";
 export interface UiNotificationProps {
   message: string | null;
   role?: "status" | "alert";
-  variant?: UiNotificationVariant;
+  variant: UiNotificationVariant;
   persistent?: boolean;
   teleportTarget?: HTMLElement | null;
 }

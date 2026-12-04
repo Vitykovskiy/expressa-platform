@@ -13,11 +13,7 @@ export interface ApiResponseMetadata {
 export type ApiResult =
   | (ApiResponseMetadata & { readonly kind: "http"; readonly body: unknown })
   | (ApiResponseMetadata & { readonly kind: "no-content" })
-  | (ApiResponseMetadata & { readonly kind: "invalid-json" })
-  | (ApiResponseMetadata & {
-      readonly kind: "response-read-error";
-      readonly cause: unknown;
-    })
-  | { readonly kind: "network-error"; readonly cause: unknown }
+  | (ApiResponseMetadata & { readonly kind: "response-read-error" })
+  | { readonly kind: "network-error" }
   | { readonly kind: "aborted" }
   | { readonly kind: "configuration-error" };

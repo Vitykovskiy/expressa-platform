@@ -106,6 +106,8 @@ export class AuthController {
       );
     } catch (error) {
       if (error instanceof OtpRateLimitedError) {
+        // Retry-After передаёт фактический остаток ограничения в секундах.
+        // Репозиторий рассчитывает его по времени отправки или по окну квоты.
         response.header("Retry-After", String(error.retryAfterSeconds));
       }
 
@@ -323,9 +325,7 @@ function assertVerifyOtpBody(body: VerifyOtpDto): void {
   if (
     typeof body?.phone !== "string" ||
     typeof body?.code !== "string" ||
-    (Object.hasOwn(body, "context") &&
-      body.context !== "customer" &&
-      body.context !== "staff")
+    (body.context !== "customer" && body.context !== "staff")
   ) {
     throw new BadRequestException(authErrorResponses.validation);
   }

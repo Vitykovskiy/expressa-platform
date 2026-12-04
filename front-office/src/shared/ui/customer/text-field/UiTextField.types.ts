@@ -16,8 +16,3 @@ export type UiTextFieldInputSlotProps = {
   focus: () => void;
   blur: () => void;
 };
-
-export type UiTextFieldLoaderSlotProps = {
-  color: string | undefined;
-  isActive: boolean;
-};

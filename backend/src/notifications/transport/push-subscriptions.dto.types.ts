@@ -1,20 +1,17 @@
-export type PushSubscriptionDto = {
-  endpoint: string;
-  keys: { p256dh: string; auth: string };
-};
+import type { PushSubscriptionProof } from "../domain/push-subscription-proof.types";
+
 export type PushPublicKeyDto = { publicKey: string };
-export type PushAssociationAction = "enable" | "transfer";
-export type PushAssociationRequestDto = {
-  subscription: PushSubscriptionDto;
-  action: PushAssociationAction;
+export type PushAssociationRequest = {
+  proof: PushSubscriptionProof;
+  action: "enable" | "transfer";
   expectedVersion: string | null;
 };
 export type PushAssociationResponseDto = {
   association: "current";
   version: string;
 };
-export type PushAssociationDeleteRequestDto = {
-  subscription: PushSubscriptionDto;
+export type PushAssociationDeleteRequest = {
+  proof: PushSubscriptionProof;
   expectedVersion: string;
 };
 export type PushSubscriptionInspectionDto = {

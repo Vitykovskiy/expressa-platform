@@ -1,6 +1,5 @@
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
-import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readSettings, saveSettings } from "./settings.api";
 import { SETTINGS_MESSAGES } from "./settings.constants";
@@ -42,19 +41,16 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     return !sameSettings(draft.value, baseline);
   });
 
-  const formState = computed(() =>
-    getOperationsFormState(dirty.value, writeController.value !== null),
-  );
-  const saving = computed(() => formState.value === "pending");
+  const saving = computed(() => writeController.value !== null);
   const editingDisabled = computed(
     () => saving.value || phase.value !== "ready" || !active.value,
   );
-  const canSave = computed(
-    () =>
-      !editingDisabled.value &&
-      formState.value === "dirty" &&
-      validation.value?.input != null,
+  const savableInput = computed(() =>
+    editingDisabled.value || !dirty.value
+      ? null
+      : (validation.value?.input ?? null),
   );
+  const canSave = computed(() => savableInput.value !== null);
   const fieldErrors = computed(() =>
     dirty.value ? (validation.value?.errors ?? null) : null,
   );
@@ -158,10 +154,10 @@ export const useSettingsStore = defineStore("operating-settings", () => {
   }
 
   async function save() {
-    const submitted = validation.value?.input;
+    const submitted = savableInput.value;
     const requestContext = context;
 
-    if (!canSave.value || !submitted || requestContext === null) {
+    if (submitted === null || requestContext === null) {
       return;
     }
 

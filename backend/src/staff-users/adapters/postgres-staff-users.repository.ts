@@ -226,13 +226,13 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
       "SELECT user_id FROM employees WHERE user_id = $1 FOR UPDATE",
       [id],
     );
-    if (inserted.rows[0] !== undefined) {
-      await this.changeRole(id, role);
-    }
+    const created = inserted.rows[0] !== undefined;
 
     return {
-      created: inserted.rows[0] !== undefined,
-      user: await this.requireUser(id),
+      created,
+      user: created
+        ? await this.changeRole(id, role)
+        : await this.requireUser(id),
     };
   }
 

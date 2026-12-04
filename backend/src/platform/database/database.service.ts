@@ -34,3 +34,15 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     await this.pool?.end();
   }
 }
+
+export function createPoolProxy(database: DatabaseService): Pool {
+  return new Proxy({} as Pool, {
+    get: (_target, property) => {
+      const value = database.connectionPool[property as keyof Pool];
+
+      return typeof value === "function"
+        ? value.bind(database.connectionPool)
+        : value;
+    },
+  });
+}

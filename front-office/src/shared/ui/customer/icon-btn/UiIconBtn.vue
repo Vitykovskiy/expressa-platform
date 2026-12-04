@@ -7,23 +7,22 @@
     :type="props.type"
     @click="emit('click', $event)"
   >
-    <slot v-if="props.loading && $slots.loader" name="loader" />
-    <slot v-else />
+    <slot />
   </button>
 </template>
 
 <script setup lang="ts">
-import { UI_ICON_BTN_DEFAULTS } from "./UiIconBtn.constants";
-import type { UiIconBtnEmits, UiIconBtnProps } from "./UiIconBtn.types";
+import { BUTTON_DEFAULTS } from "../btn/UiBtn.constants";
+import type { UiBtnEmits } from "../btn/UiBtn.types";
+import type { UiIconBtnProps } from "./UiIconBtn.types";
 
 defineOptions({ inheritAttrs: false });
 
-const props = withDefaults(defineProps<UiIconBtnProps>(), UI_ICON_BTN_DEFAULTS);
-const emit = defineEmits<UiIconBtnEmits>();
+const props = withDefaults(defineProps<UiIconBtnProps>(), BUTTON_DEFAULTS);
+const emit = defineEmits<UiBtnEmits>();
 
 defineSlots<{
   default(): unknown;
-  loader?(): unknown;
 }>();
 </script>
 

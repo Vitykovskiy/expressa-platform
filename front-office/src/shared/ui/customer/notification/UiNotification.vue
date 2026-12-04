@@ -4,12 +4,12 @@
       v-if="visible && props.message"
       ref="notification"
       class="ui-notification"
-      :class="`ui-notification--${props.variant ?? 'warning'}`"
+      :class="`ui-notification--${props.variant}`"
       :role="props.role"
       aria-atomic="true"
     >
       <component
-        :is="noticeIcon"
+        :is="noticeIcons[props.variant]"
         class="ui-notification__icon"
         :size="20"
         aria-hidden="true"
@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { shallowRef, useTemplateRef, watch } from "vue";
 import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-vue-next";
 import UiIconBtn from "../icon-btn/UiIconBtn.vue";
 import {
@@ -56,7 +56,6 @@ const noticeIcons = {
   error: CircleAlert,
   success: CircleCheck,
 };
-const noticeIcon = computed(() => noticeIcons[props.variant ?? "warning"]);
 
 watch(notificationElement, (element, _previous, onCleanup) => {
   if (element === null || props.persistent) {

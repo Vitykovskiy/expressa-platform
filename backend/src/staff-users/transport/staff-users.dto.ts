@@ -22,13 +22,6 @@ export class StaffUserDto {
   @ApiProperty({ pattern: "^\\+7[0-9]{10}$" })
   phoneE164!: string;
 
-  @ApiProperty({
-    enum: userRoles,
-    description:
-      "Compatibility account projection: enabled employee role, otherwise customer; not authorization evidence.",
-  })
-  role!: UserRole;
-
   @ApiProperty()
   blocked!: boolean;
 
@@ -51,11 +44,6 @@ export class CreateStaffUserDto {
   @ApiProperty({ pattern: "^\\+7[0-9]{10}$" })
   phoneE164!: string;
 
-  @ApiProperty({ enum: userRoles })
-  role!: UserRole;
-}
-
-export class ChangeStaffUserRoleDto {
   @ApiProperty({ enum: userRoles })
   role!: UserRole;
 }

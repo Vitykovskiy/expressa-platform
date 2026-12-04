@@ -29,5 +29,4 @@ export interface CatalogConfirmation {
   readonly command: CatalogCommand;
   readonly title: string;
   readonly description: string;
-  readonly destructive: boolean;
 }

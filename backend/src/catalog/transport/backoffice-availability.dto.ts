@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty } from "@nestjs/swagger";
 import type {
   AvailabilityUpdateDto,
   ServiceIntakeDto,
@@ -14,15 +14,8 @@ export class ServiceIntakeResponseDto implements ServiceIntakeDto {
   @ApiProperty() acceptsNewOrders!: boolean;
   @ApiProperty({ type: String, format: "uuid", nullable: true }) updatedBy!:
     string | null;
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    pattern: "^\\+[1-9]\\d{1,14}$",
-    example: "+79991234567",
-  })
-  updatedByLabel!: string | null;
-  @ApiPropertyOptional({ type: String, nullable: true, minLength: 1 })
-  updatedByName?: string | null;
+  @ApiProperty({ type: String, nullable: true, minLength: 1 })
+  updatedByName!: string | null;
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   updatedAt!: Date | null;
 }
@@ -38,12 +31,6 @@ export class AvailabilityPriceChoiceResponseDto {
   @ApiProperty() isAvailable!: boolean;
 }
 
-export class AvailabilityProductModifierGroupResponseDto {
-  @ApiProperty({ format: "uuid" }) productId!: string;
-  @ApiProperty({ format: "uuid" }) groupId!: string;
-  @ApiProperty({ format: "int32", minimum: 0, type: "integer" })
-  sortOrder!: number;
-}
 export class AvailabilityCategoryResponseDto {
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
@@ -111,11 +98,6 @@ export class AvailabilityResponseDto {
     type: () => AvailabilityPriceChoiceResponseDto,
   })
   priceChoices!: AvailabilityPriceChoiceResponseDto[];
-  @ApiProperty({
-    isArray: true,
-    type: () => AvailabilityProductModifierGroupResponseDto,
-  })
-  productModifierGroups!: AvailabilityProductModifierGroupResponseDto[];
   @ApiProperty({ type: () => ServiceIntakeResponseDto })
   intake!: ServiceIntakeResponseDto;
 }

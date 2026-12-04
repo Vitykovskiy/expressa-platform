@@ -3,9 +3,9 @@ import { SETTINGS_TIMESTAMP_PATTERN } from "./settings.constants";
 import { hasValidCapacity, isWeeklyHours } from "./settings.validation";
 import type { OperatingSettingsDto } from "./settings.dto.types";
 
-export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
+export function isSettingsDto(value: unknown): value is OperatingSettingsDto {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
+    return false;
   }
 
   if (
@@ -15,7 +15,7 @@ export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
     typeof value.slotCapacity !== "number" ||
     !hasValidCapacity(value.slotCapacity)
   ) {
-    return null;
+    return false;
   }
 
   if (
@@ -24,22 +24,10 @@ export function parseSettingsDto(value: unknown): OperatingSettingsDto | null {
     !("timeZone" in value) ||
     value.timeZone !== serviceTimeZone
   ) {
-    return null;
+    return false;
   }
 
-  if (!("updatedAt" in value) || !isSettingsUpdatedAt(value.updatedAt)) {
-    return null;
-  }
-
-  const dto: OperatingSettingsDto = {
-    weeklyHours: value.weeklyHours,
-    slotCapacity: value.slotCapacity,
-    slotMinutes: value.slotMinutes,
-    timeZone: value.timeZone,
-    updatedAt: value.updatedAt,
-  };
-
-  return dto;
+  return "updatedAt" in value && isSettingsUpdatedAt(value.updatedAt);
 }
 
 function isSettingsUpdatedAt(value: unknown): value is string | null {

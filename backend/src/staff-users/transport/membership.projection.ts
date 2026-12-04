@@ -15,7 +15,6 @@ export function toAccountDto(user: StaffUser): StaffUserDto {
       user.customer === null
         ? null
         : { registeredAt: user.customer.registeredAt.toISOString() },
-    role: user.employee?.accessEnabled ? user.employee.role : "customer",
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
@@ -29,11 +28,12 @@ export function toEmployeeDto(employee: Employee): EmployeeDto {
   };
 }
 
-export async function executeIdentityCommand<Result>(
+export async function executeIdentityCommand<Result, Response>(
   command: () => Promise<Result>,
-): Promise<Result> {
+  project: (result: Result) => Response,
+): Promise<Response> {
   try {
-    return await command();
+    return project(await command());
   } catch (error) {
     if (!(error instanceof StaffUserError)) {
       throw error;
@@ -69,17 +69,4 @@ export async function executeIdentityCommand<Result>(
       status,
     );
   }
-}
-
-export function parseCommandRequestId(request: {
-  requestId?: unknown;
-}): string {
-  if (
-    typeof request.requestId !== "string" ||
-    request.requestId.trim() === ""
-  ) {
-    throw new Error("Missing request identifier.");
-  }
-
-  return request.requestId;
 }

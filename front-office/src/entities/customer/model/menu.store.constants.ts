@@ -1,12 +1,5 @@
 import type { MenuState } from "./menu.store.types";
 
-export const menuStatuses = {
-  error: "error",
-  idle: "idle",
-  loading: "loading",
-  ready: "ready",
-} as const;
-
 export const menuStoreId = "menu";
 
 export const menuMessages = {
@@ -15,8 +8,7 @@ export const menuMessages = {
 } as const;
 
 export const initialMenuState: MenuState = {
-  errorMessage: null,
   loadPromise: null,
   menu: null,
-  status: menuStatuses.idle,
+  status: "idle",
 };

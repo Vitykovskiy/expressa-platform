@@ -9,7 +9,8 @@ import type {
   CategoryDetails,
 } from "../domain/category-admin.policy.types";
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
-import type { DatabaseRow } from "./postgres-categories.repository.types";
+import { parseCategory } from "./catalog-candidate-row";
+import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresCategoriesRepository implements CategoriesUnitOfWork {
   constructor(private readonly runner: PostgresCatalogCommandRunner) {}
@@ -31,7 +32,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
 
   async findById(id: string): Promise<AdminCategory | null> {
     const client = this.client;
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `SELECT id, name, description, sort_order, is_active, archived_at
        FROM categories WHERE id = $1`,
       [id],
@@ -42,7 +43,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
 
   async findCurrent(): Promise<AdminCategory[]> {
     const client = this.client;
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `SELECT id, name, description, sort_order, is_active, archived_at
        FROM categories WHERE archived_at IS NULL ORDER BY sort_order, id`,
     );
@@ -52,7 +53,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
 
   async create(details: CategoryDetails): Promise<AdminCategory> {
     const client = this.client;
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `INSERT INTO categories (name, description, sort_order, is_active)
        VALUES ($1, $2, $3, $4)
        RETURNING id, name, description, sort_order, is_active, archived_at`,
@@ -64,7 +65,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
 
   async update(id: string, details: CategoryDetails): Promise<AdminCategory> {
     const client = this.client;
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `UPDATE categories
        SET name = $2, description = $3, sort_order = $4, is_active = $5
        WHERE id = $1 AND archived_at IS NULL
@@ -114,7 +115,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
        WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`,
       [activeCategoryIds],
     );
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `SELECT id, name, description, sort_order, is_active, archived_at
        FROM categories WHERE id = ANY($1::uuid[]) ORDER BY sort_order, id`,
       [categoryIds],
@@ -125,7 +126,7 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
 
   async archive(id: string): Promise<AdminCategory> {
     const client = this.client;
-    const result = await client.query<DatabaseRow>(
+    const result = await client.query<CatalogRow>(
       `UPDATE categories SET archived_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND archived_at IS NULL
        RETURNING id, name, description, sort_order, is_active, archived_at`,
@@ -153,65 +154,10 @@ export class PostgresCategoriesTransactionRepository implements CategoriesReposi
   }
 }
 
-function parseRequiredCategory(row: DatabaseRow | undefined): AdminCategory {
+function parseRequiredCategory(row: CatalogRow | undefined): AdminCategory {
   if (row === undefined) {
     throw new Error("Category command returned no row");
   }
 
   return parseCategory(row);
-}
-
-function parseCategory(row: DatabaseRow): AdminCategory {
-  return {
-    id: readString(row, "id"),
-    name: readString(row, "name"),
-    description: readString(row, "description"),
-    sortOrder: readNonNegativeInteger(row, "sort_order"),
-    isActive: readBoolean(row, "is_active"),
-    archivedAt: readNullableDate(row, "archived_at"),
-  };
-}
-
-function readString(row: DatabaseRow, key: string): string {
-  const value = row[key];
-
-  if (typeof value !== "string") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readBoolean(row: DatabaseRow, key: string): boolean {
-  const value = row[key];
-
-  if (typeof value !== "boolean") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNonNegativeInteger(row: DatabaseRow, key: string): number {
-  const value = row[key];
-
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNullableDate(row: DatabaseRow, key: string): Date | null {
-  const value = row[key];
-
-  if (value === null) {
-    return null;
-  }
-
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
 }

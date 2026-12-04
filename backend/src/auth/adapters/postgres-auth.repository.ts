@@ -35,21 +35,6 @@ class OtpSecurityThrottleExceededError extends Error {
   }
 }
 
-async function readDefaultAccountContext(
-  client: PoolClient,
-  phoneE164: string,
-): Promise<AuthContext> {
-  const staff = await client.query(
-    `SELECT users.id
-     FROM users JOIN employees ON employees.user_id = users.id
-     WHERE users.phone_e164 = $1 AND users.account_context = 'staff'
-       AND employees.access_disabled_at IS NULL`,
-    [phoneE164],
-  );
-
-  return staff.rows.length === 0 ? "customer" : "staff";
-}
-
 async function reserveOtpSecurityThrottle(
   client: PoolClient,
   phoneE164: string,
@@ -206,35 +191,13 @@ export class PostgresAuthRepository implements AuthRepository {
 
   async verifyOtpAndCreateSessionForChallenge(
     phoneE164: string,
-    challengeId: string,
+    expectedChallengeId: string,
     codeHash: string,
     now: Date,
     sessionId: string,
     refreshTokenHash: string,
     sessionExpiresAt: Date,
-    context?: AuthContext,
-  ): Promise<OtpAuthentication> {
-    return this.verifyOtpAndCreateSessionInternal(
-      phoneE164,
-      challengeId,
-      codeHash,
-      now,
-      sessionId,
-      refreshTokenHash,
-      sessionExpiresAt,
-      context,
-    );
-  }
-
-  private async verifyOtpAndCreateSessionInternal(
-    phoneE164: string,
-    expectedChallengeId: string | null,
-    codeHash: string,
-    now: Date,
-    sessionId: string,
-    refreshTokenHash: string,
-    sessionExpiresAt: Date,
-    context?: AuthContext,
+    sessionContext: AuthContext,
   ): Promise<OtpAuthentication> {
     try {
       return await this.withTransaction(async (client) => {
@@ -249,11 +212,7 @@ export class PostgresAuthRepository implements AuthRepository {
         );
         const challenge = parseOptionalRow(selected.rows[0], parseOtpChallenge);
 
-        if (
-          challenge !== null &&
-          expectedChallengeId !== null &&
-          challenge.id !== expectedChallengeId
-        ) {
+        if (challenge !== null && challenge.id !== expectedChallengeId) {
           return { status: "unavailable", challenge: null };
         }
 
@@ -286,9 +245,6 @@ export class PostgresAuthRepository implements AuthRepository {
          WHERE id = $1`,
           [challenge.id, now],
         );
-        const sessionContext =
-          context ?? (await readDefaultAccountContext(client, phoneE164));
-
         if (sessionContext === "customer") {
           await client.query(
             `INSERT INTO users (phone_e164, account_context)
@@ -375,19 +331,6 @@ export class PostgresAuthRepository implements AuthRepository {
 
       throw error;
     }
-  }
-
-  async findSessionByRefreshTokenHash(
-    refreshTokenHash: string,
-  ): Promise<AuthSession | null> {
-    const result = await this.pool.query<DatabaseRow>(
-      `SELECT id, user_id, context, refresh_token_hash, expires_at, revoked_at, created_at, rotated_at
-       FROM sessions
-       WHERE refresh_token_hash = $1`,
-      [refreshTokenHash],
-    );
-
-    return parseOptionalRow(result.rows[0], parseSession);
   }
 
   async findSessionWithUser(
@@ -486,50 +429,13 @@ export class PostgresAuthRepository implements AuthRepository {
     });
   }
 
-  async revokeSession(
-    sessionId: string,
-    now: Date,
-  ): Promise<AuthSession | null> {
-    return this.withTransaction(async (client) => {
-      const selected = await client.query<DatabaseRow>(
-        `SELECT id, user_id, context, refresh_token_hash, expires_at, revoked_at, created_at, rotated_at
-         FROM sessions
-         WHERE id = $1
-         FOR UPDATE`,
-        [sessionId],
-      );
-      const session = parseOptionalRow(selected.rows[0], parseSession);
-
-      if (session === null || session.revokedAt !== null) {
-        return session;
-      }
-
-      const revoked = await client.query<DatabaseRow>(
-        `UPDATE sessions
-         SET revoked_at = GREATEST($2, created_at)
-         WHERE id = $1
-         RETURNING id, user_id, context, refresh_token_hash, expires_at, revoked_at, created_at, rotated_at`,
-        [session.id, now],
-      );
-
-      return parseRequiredRow(revoked.rows[0], parseSession);
-    });
-  }
-
   async logoutSession(
     sessionId: string,
     expectedRefreshTokenHash: string,
     now: Date,
   ): Promise<SessionLogout> {
     return this.withTransaction(async (client) => {
-      const selected = await client.query<DatabaseRow>(
-        `SELECT id, user_id, context, refresh_token_hash, expires_at, revoked_at, created_at, rotated_at
-         FROM sessions
-         WHERE id = $1
-         FOR UPDATE`,
-        [sessionId],
-      );
-      const session = parseOptionalRow(selected.rows[0], parseSession);
+      const session = await this.findSessionForLogout(client, sessionId);
 
       if (
         session === null ||
@@ -593,7 +499,7 @@ export class PostgresAuthRepository implements AuthRepository {
         session !== null &&
         expectedRefreshHash !== null &&
         session.refreshTokenHash === expectedRefreshHash &&
-        session.revokedAt !== null
+        (session.revokedAt !== null || session.expiresAt > now)
       ) {
         await this.deletePushSubscription(
           client,
@@ -602,22 +508,10 @@ export class PostgresAuthRepository implements AuthRepository {
           subscription,
         );
 
-        return { status: "unavailable" };
-      }
+        if (session.revokedAt !== null) {
+          return { status: "unavailable" };
+        }
 
-      if (
-        session !== null &&
-        expectedRefreshHash !== null &&
-        session.refreshTokenHash === expectedRefreshHash &&
-        session.revokedAt === null &&
-        session.expiresAt > now
-      ) {
-        await this.deletePushSubscription(
-          client,
-          session.userId,
-          session.context,
-          subscription,
-        );
         const revoked = await client.query<DatabaseRow>(
           `UPDATE sessions
            SET revoked_at = GREATEST($2, created_at)

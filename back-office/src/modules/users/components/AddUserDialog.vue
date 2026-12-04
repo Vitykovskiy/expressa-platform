@@ -89,28 +89,14 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onScopeDispose,
-  shallowRef,
-  useId,
-  useTemplateRef,
-} from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import { VDialog } from "vuetify/components/VDialog";
 import { useDialogNoticeHost } from "../../../shared/ui/SourceToast/useDialogNoticeHost";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
-import {
-  MOBILE_SHEET_QUERY,
-  MODAL_SHEET_STYLE,
-} from "../../../shared/ui/operations/OperationsModal.constants";
-import {
-  USER_DIALOG_CONTENT,
-  EMPLOYEE_SAVING_LABEL,
-  USER_ROLE_OPTIONS,
-} from "./Users.constants";
+import { EMPLOYEE_SAVING_LABEL, USER_ROLE_OPTIONS } from "./Users.constants";
 import type { AddUserDialogProps, AddUserDialogEmits } from "./Users.types";
+import { useUserDialogViewport } from "./useUserDialogViewport";
 
 const props = defineProps<AddUserDialogProps>();
 const emit = defineEmits<AddUserDialogEmits>();
@@ -123,20 +109,15 @@ const titleId = useId();
 const nameErrorId = useId();
 const phoneErrorId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };
-const mobileViewport = shallowRef(false);
-let stopWatchingViewport: (() => void) | null = null;
-
-const dialogWidth = computed(() => (mobileViewport.value ? "100vw" : 448));
-const dialogMaxWidth = computed(() =>
-  mobileViewport.value ? "100vw" : "calc(100vw - 32px)",
-);
+const { mobileViewport, dialogWidth, dialogMaxWidth, dialogStyle } =
+  useUserDialogViewport(448);
 
 const dialogClass = computed(() => ({
   "add-user-dialog--sheet": mobileViewport.value,
 }));
 
 const contentProps = computed(() => ({
-  style: mobileViewport.value ? MODAL_SHEET_STYLE : USER_DIALOG_CONTENT.style,
+  style: dialogStyle.value,
   "aria-labelledby": titleId,
 }));
 
@@ -145,22 +126,6 @@ const submitting = computed(() => props.formState === "pending");
 const submitLabel = computed(() =>
   submitting.value ? EMPLOYEE_SAVING_LABEL : "Добавить",
 );
-
-onMounted(() => {
-  const viewport = globalThis.matchMedia(MOBILE_SHEET_QUERY);
-  const updateViewport = () => {
-    mobileViewport.value = viewport.matches;
-  };
-
-  updateViewport();
-  viewport.addEventListener("change", updateViewport);
-  stopWatchingViewport = () =>
-    viewport.removeEventListener("change", updateViewport);
-});
-
-onScopeDispose(() => {
-  stopWatchingViewport?.();
-});
 
 function focusName() {
   if (submitting.value) {

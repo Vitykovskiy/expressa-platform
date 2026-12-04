@@ -1,8 +1,8 @@
 import { pickupSlotMilliseconds } from "../domain/order-metadata.constants";
 import type { OrderMetadata } from "../domain/order-metadata.types";
-import type { DatabaseRow } from "./postgres-order-lifecycle.types";
+import type { OrderRow } from "./order-row.types";
 
-export function readOrderMetadata(row: DatabaseRow): Required<OrderMetadata> {
+export function readOrderMetadata(row: OrderRow): OrderMetadata {
   const startsAt = nullableDate(row, "pickup_slot_start");
   const endsAt = nullableDate(row, "pickup_slot_end");
   const at = nullableDate(row, "rejected_at");
@@ -19,14 +19,16 @@ export function readOrderMetadata(row: DatabaseRow): Required<OrderMetadata> {
     throw new Error("Invalid stored pickup duration");
   }
 
+  const pickupSlot =
+    startsAt !== null && endsAt !== null ? { startsAt, endsAt } : null;
+
   if (at === null) {
     if (row.rejection_reason !== null || row.rejected_by !== null) {
       throw new Error("Invalid stored rejection");
     }
 
     return {
-      pickupSlot:
-        startsAt !== null && endsAt !== null ? { startsAt, endsAt } : null,
+      pickupSlot,
       rejection: null,
     };
   }
@@ -40,13 +42,12 @@ export function readOrderMetadata(row: DatabaseRow): Required<OrderMetadata> {
   }
 
   return {
-    pickupSlot:
-      startsAt !== null && endsAt !== null ? { startsAt, endsAt } : null,
+    pickupSlot,
     rejection: { reason: row.rejection_reason, at, actorId: row.rejected_by },
   };
 }
 
-function nullableDate(row: DatabaseRow, key: string): Date | null {
+function nullableDate(row: OrderRow, key: string): Date | null {
   const value = row[key];
 
   if (value === null) {

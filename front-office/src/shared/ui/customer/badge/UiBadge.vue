@@ -2,7 +2,7 @@
   <v-chip
     v-bind="$attrs"
     class="ui-badge"
-    :color="UI_BADGE_COLORS[props.tone]"
+    color="info"
     size="small"
     variant="tonal"
   >
@@ -11,12 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { UI_BADGE_COLORS, UI_BADGE_DEFAULTS } from "./UiBadge.constants";
-import type { UiBadgeProps } from "./UiBadge.types";
-
 defineOptions({ inheritAttrs: false });
-
-const props = withDefaults(defineProps<UiBadgeProps>(), UI_BADGE_DEFAULTS);
 
 defineSlots<{
   default(): unknown;

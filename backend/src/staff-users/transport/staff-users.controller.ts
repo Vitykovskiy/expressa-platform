@@ -29,10 +29,8 @@ import {
   ApiValidationErrorDto,
 } from "../../platform/observability/http-error.dto";
 import { ManageStaffUsersUseCase } from "../application/manage-staff-users.use-case";
-import type { StaffUser } from "../domain/staff-user.types";
 import {
   ChangeStaffUserBlockDto,
-  ChangeStaffUserRoleDto,
   CreateStaffUserDto,
   StaffUserDto,
   StaffUsersResponseDto,
@@ -43,8 +41,8 @@ import {
   parseCreateUser,
   parseUserBody,
   parseUserId,
-  parseUserRole,
   parseUsersQuery,
+  readUserCommandContext,
 } from "./staff-users.validation";
 
 @ApiTags("backoffice-users")
@@ -63,7 +61,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Список аккаунтов",
     description:
-      "Customer and staff accounts have separate IDs even when they share a phone. The compatibility role projects an enabled employee role or customer. blocked applies to this account.",
+      "Customer and staff accounts have separate IDs even when they share a phone. blocked applies to this account.",
   })
   @ApiQuery({
     name: "search",
@@ -77,7 +75,7 @@ export class StaffUsersController {
   async list(@Query() query: unknown): Promise<StaffUsersResponseDto> {
     const users = await this.users.list(parseUsersQuery(query));
 
-    return { users: users.map((user) => this.toStaffUserDto(user)) };
+    return { users: users.map(toAccountDto) };
   }
 
   @Post()
@@ -99,50 +97,9 @@ export class StaffUsersController {
   ): Promise<StaffUserDto> {
     const details = parseCreateUser(body);
 
-    return this.executeUserCommand(() =>
-      this.users.create({
-        ...details,
-        actorId: auth.userId,
-        sessionId: auth.sessionId,
-        requestId: this.parseRequestId(request),
-      }),
-    );
-  }
-
-  @Patch(":userId/role")
-  @ApiParam({ name: "userId", format: "uuid" })
-  @ApiOperation({
-    summary: "Изменить участие аккаунта",
-    description:
-      "Staff roles attach or change employee membership while preserving work access. customer enrolls a named customer account. A role from another account context returns USER_ACCESS_CONFLICT.",
-  })
-  @ApiResponse({ status: 200, type: StaffUserDto })
-  @ApiResponse({
-    status: 404,
-    type: ApiHttpErrorDto,
-    description: "USER_NOT_FOUND",
-  })
-  @ApiResponse({
-    status: 409,
-    type: ApiHttpErrorDto,
-    description: "USER_ACCESS_CONFLICT",
-  })
-  async changeRole(
-    @Param("userId") userId: string,
-    @Body() body: ChangeStaffUserRoleDto,
-    @CurrentAuth() auth: CurrentAuthData,
-    @Req() request: StaffUsersRequestContext,
-  ): Promise<StaffUserDto> {
-    const role = parseUserRole(parseUserBody(body, ["role"]).role);
-
-    return this.executeUserCommand(() =>
-      this.users.changeRole({
-        userId: parseUserId(userId),
-        role,
-        actorId: auth.userId,
-        sessionId: auth.sessionId,
-        requestId: this.parseRequestId(request),
-      }),
+    return executeIdentityCommand(
+      () => this.users.create({ ...details, ...commandContext(auth, request) }),
+      toAccountDto,
     );
   }
 
@@ -176,35 +133,21 @@ export class StaffUsersController {
       throw invalidUserField("blocked");
     }
 
-    return this.executeUserCommand(() =>
-      this.users.changeBlocked({
-        userId: parseUserId(userId),
-        blocked,
-        actorId: auth.userId,
-        sessionId: auth.sessionId,
-        requestId: this.parseRequestId(request),
-      }),
+    return executeIdentityCommand(
+      () =>
+        this.users.changeBlocked({
+          userId: parseUserId(userId),
+          blocked,
+          ...commandContext(auth, request),
+        }),
+      toAccountDto,
     );
   }
+}
 
-  private parseRequestId(request: StaffUsersRequestContext): string {
-    if (
-      typeof request.requestId !== "string" ||
-      request.requestId.trim() === ""
-    ) {
-      throw new Error("Missing request identifier");
-    }
-
-    return request.requestId;
-  }
-
-  private toStaffUserDto(user: StaffUser): StaffUserDto {
-    return toAccountDto(user);
-  }
-
-  private async executeUserCommand(
-    command: () => Promise<StaffUser>,
-  ): Promise<StaffUserDto> {
-    return executeIdentityCommand(async () => toAccountDto(await command()));
-  }
+function commandContext(
+  auth: CurrentAuthData,
+  request: StaffUsersRequestContext,
+) {
+  return readUserCommandContext(auth, request, "Missing request identifier");
 }

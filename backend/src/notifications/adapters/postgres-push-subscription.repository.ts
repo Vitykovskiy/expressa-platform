@@ -113,65 +113,6 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     }
   }
 
-  async findByEndpoint(endpoint: string): Promise<PushSubscription | null> {
-    const result = await this.dependencies.pool.query<DatabaseRow>(
-      `SELECT ${pushSubscriptionProjection} FROM push_subscriptions JOIN users ON users.id = push_subscriptions.user_id WHERE endpoint = $1`,
-      [endpoint],
-    );
-
-    return result.rows[0] === undefined ? null : toSubscription(result.rows[0]);
-  }
-
-  createAssociation(
-    command: PushSubscriptionCommand,
-    actor?: PushAssociationActor,
-  ): Promise<string | null> {
-    return this.run(
-      requirePushAssociationActor(actor, command.userId),
-      command.endpoint,
-      (repository) => repository.createAssociation(command),
-    );
-  }
-  transferAssociation(
-    subscription: PushSubscription,
-    userId: string,
-    expectedVersion: string,
-    actor?: PushAssociationActor,
-  ): Promise<string | null> {
-    return this.run(
-      requirePushAssociationActor(actor, userId),
-      subscription.endpoint,
-      async (repository) => {
-        const current = await repository.findByEndpoint(subscription.endpoint);
-
-        if (
-          current === null ||
-          current.context !== "customer" ||
-          current.id !== subscription.id ||
-          current.userId !== subscription.userId
-        ) {
-          return null;
-        }
-
-        return repository.transferAssociation(
-          subscription,
-          userId,
-          expectedVersion,
-        );
-      },
-    );
-  }
-  deleteAssociation(
-    subscription: PushSubscription,
-    actor?: PushAssociationActor,
-  ): Promise<boolean> {
-    return this.run(
-      requirePushAssociationActor(actor, subscription.userId),
-      subscription.endpoint,
-      (repository) => repository.deleteAssociation(subscription),
-    );
-  }
-
   async deleteSnapshot(subscription: PushSubscription): Promise<void> {
     await deleteSnapshot(this.dependencies.pool, subscription);
   }

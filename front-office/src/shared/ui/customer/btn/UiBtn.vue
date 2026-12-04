@@ -1,6 +1,6 @@
 <template>
-  <v-btn
-    v-if="props.to"
+  <component
+    :is="props.to ? VBtn : 'button'"
     v-bind="$attrs"
     class="ui-btn"
     :class="{
@@ -12,7 +12,7 @@
     }"
     :aria-busy="props.loading || undefined"
     :disabled="props.disabled || props.loading"
-    :to="props.to"
+    :to="props.to || undefined"
     :type="props.type"
     @click="emit('click', $event)"
   >
@@ -23,34 +23,11 @@
       class="ui-btn__progress"
       role="progressbar"
     />
-  </v-btn>
-  <button
-    v-else
-    v-bind="$attrs"
-    class="ui-btn"
-    :class="{
-      'ui-btn--empty-state': props.emptyState,
-      'ui-btn--loading': props.loading,
-      'ui-btn--navigation': props.navigation,
-      'ui-btn--navigation-forward':
-        props.navigation && props.navigationDirection === 'forward',
-    }"
-    :aria-busy="props.loading || undefined"
-    :disabled="props.disabled || props.loading"
-    :type="props.type"
-    @click="emit('click', $event)"
-  >
-    <slot />
-    <span
-      v-if="props.loading"
-      aria-label="Загрузка"
-      class="ui-btn__progress"
-      role="progressbar"
-    />
-  </button>
+  </component>
 </template>
 
 <script setup lang="ts">
+import { VBtn } from "vuetify/components";
 import { UI_BTN_DEFAULTS } from "./UiBtn.constants";
 import type { UiBtnEmits, UiBtnProps } from "./UiBtn.types";
 
@@ -61,7 +38,6 @@ const emit = defineEmits<UiBtnEmits>();
 
 defineSlots<{
   default(): unknown;
-  loader?(): unknown;
 }>();
 </script>
 
@@ -190,10 +166,5 @@ defineSlots<{
 .ui-btn[color="primary"] {
   color: var(--customer-text);
   background: var(--customer-primary);
-}
-
-.ui-btn[color="error"] {
-  color: var(--customer-danger);
-  background: var(--customer-surface);
 }
 </style>

@@ -37,7 +37,7 @@
             class="slot-picker__state"
             role="status"
           >
-            <p v-if="props.message">{{ props.message }}</p>
+            <p>{{ props.message }}</p>
             <UiBtn
               v-if="!props.intakeClosed"
               class="slot-picker__refresh"
@@ -53,9 +53,9 @@
             aria-label="Время получения"
           >
             <SlotOption
-              value="automatic"
+              :value="automaticPickupSelection"
               label="Как можно скорее"
-              :selected="props.selection === 'automatic'"
+              :selected="props.selection === automaticPickupSelection"
               :available="true"
               :disabled="props.locked"
               @select="emit('select', $event)"
@@ -97,6 +97,7 @@ import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import { formatRubles } from "@/entities/customer/model/money";
 import backIcon from "./assets/back.svg";
 import { checkoutMessages } from "./checkout.store.constants";
+import { automaticPickupSelection } from "./usePickupSelection.constants";
 import SlotOption from "./SlotOption.vue";
 import type {
   SlotPickerScreenEmits,

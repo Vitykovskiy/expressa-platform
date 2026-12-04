@@ -37,7 +37,7 @@
         v-if="!isEditing"
         label="Группа опций"
         :model-value="props.draft.isOptionGroup"
-        :disabled="kindDisabled"
+        :disabled="props.pending"
         @update:model-value="emitDraftField('isOptionGroup', $event)"
       />
       <OperationsToggle
@@ -102,8 +102,6 @@ const isEditing = computed(() => props.mode === "edit");
 const deleteLabel = computed(() =>
   props.draft.isOptionGroup ? "Удалить группу опций" : "Удалить категорию",
 );
-
-const kindDisabled = computed(() => isEditing.value || props.pending);
 
 const title = computed(() => {
   if (isEditing.value) {

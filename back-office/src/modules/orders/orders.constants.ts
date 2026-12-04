@@ -15,13 +15,6 @@ export const ORDER_STAGES: readonly OrderStage[] = [
   "READY",
   "ISSUED",
 ];
-export const ORDER_STAGE_INDEX = {
-  CREATED: 0,
-  ACCEPTED: 1,
-  PREPARING: 2,
-  READY: 3,
-  ISSUED: 4,
-} as const;
 export const ORDER_STAGE_LABELS = {
   CREATED: "Новый",
   ACCEPTED: "Подтверждён",
@@ -58,11 +51,6 @@ export const ORDER_ACTION_ALLOWED_STAGES: Readonly<
   issue: ["READY"],
 };
 export const ORDER_MESSAGES = {
-  readFailed: "Не удалось прочитать заказы.",
-  detailFailed: "Не удалось загрузить заказ. Можно повторить чтение.",
-  notFound: "Заказ не найден.",
-  invalidAddress:
-    "Неверный адрес заказа. Исправьте параметры number, stage или order.",
   missingName: "Без имени",
   missingPickup: "Время не задано",
 } as const;

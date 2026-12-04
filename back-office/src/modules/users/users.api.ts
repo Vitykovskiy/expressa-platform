@@ -8,7 +8,7 @@ import {
   CUSTOMERS_ENDPOINT,
   USER_COMMAND_ERRORS,
 } from "./users.constants";
-import { parseEmployee, parseEmployees, parseCustomers } from "./users.dto";
+import { isEmployeeDto, parseEmployees, parseCustomers } from "./users.dto";
 import { mapEmployee, mapCustomer } from "./users.mapper";
 import type {
   EmployeeDto,
@@ -125,13 +125,11 @@ export async function sendEmployeeCommand(
     return { kind: "failed" };
   }
 
-  const user = parseEmployee(result.body);
-
   // Подтверждение требует ответа на исходную команду, одного HTTP-статуса мало.
   if (
     result.status === request.expectedStatus &&
-    user !== null &&
-    matchesCommand(user, command)
+    isEmployeeDto(result.body) &&
+    matchesCommand(result.body, command)
   ) {
     return { kind: "confirmed" };
   }

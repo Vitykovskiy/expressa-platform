@@ -34,10 +34,6 @@ export async function startServer(app: INestApplication): Promise<void> {
   });
 
   process.once("SIGTERM", () => {
-    if (isShuttingDown) {
-      return;
-    }
-
     isShuttingDown = true;
     void app
       .close()

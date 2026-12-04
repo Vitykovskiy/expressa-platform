@@ -1,5 +1,8 @@
 <template>
-  <div class="operations-toggle" :class="rowClasses">
+  <div
+    class="operations-toggle"
+    :class="{ 'operations-toggle--divider': props.divider }"
+  >
     <div class="operations-toggle__copy">
       <p class="operations-toggle__label">{{ props.label }}</p>
       <p
@@ -43,9 +46,6 @@ const descriptionId = useId();
 const icon = computed(() =>
   props.modelValue ? TOGGLE_ICONS.checked : TOGGLE_ICONS.unchecked,
 );
-const rowClasses = computed(() => ({
-  "operations-toggle--divider": props.divider,
-}));
 </script>
 
 <style scoped>

@@ -1,3 +1,4 @@
+import { displayPhone } from "../../shared/ui/phone/phone";
 import type { Employee, EmployeesQuery, Customer } from "./users.types";
 import type {
   EmployeePresentation,
@@ -32,19 +33,16 @@ export function presentEmployee(
   identityId: string,
 ): EmployeePresentation {
   const name = user.name === null ? "Без имени" : user.name;
-  const phone = formatUserPhone(user.phone);
-  const canManageUser = user.id !== identityId;
 
   return {
     id: user.id,
     name,
     initials: userInitials(user.name),
-    phone,
+    phone: displayPhone(user.phone),
     role: user.role,
     workUnavailable: !user.accessEnabled || user.accountBlocked,
     accountBlocked: user.accountBlocked,
-    canChangeRole: canManageUser,
-    canChangeAccess: canManageUser,
+    canManage: user.id !== identityId,
   };
 }
 
@@ -76,17 +74,7 @@ export function presentCustomer(customer: Customer): CustomerPresentation {
   return {
     id: customer.id,
     name: customer.name,
-    phone: formatUserPhone(customer.phone),
+    phone: displayPhone(customer.phone),
     initials: userInitials(customer.name),
   };
-}
-
-function formatUserPhone(phone: string): string {
-  const countryCode = phone.slice(0, 2);
-  const operatorCode = phone.slice(2, 5);
-  const subscriberStart = phone.slice(5, 8);
-  const subscriberMiddle = phone.slice(8, 10);
-  const subscriberEnd = phone.slice(10);
-
-  return `${countryCode} ${operatorCode} ${subscriberStart}-${subscriberMiddle}-${subscriberEnd}`;
 }

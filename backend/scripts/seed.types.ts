@@ -54,12 +54,6 @@ export interface CategoryModifierGroupSeed {
   sortOrder: number;
 }
 
-export interface ProductModifierGroupSeed {
-  productId: string;
-  groupId: string;
-  sortOrder: number;
-}
-
 export interface CatalogSeed {
   categories: readonly CategorySeed[];
   products: readonly ProductSeed[];
@@ -67,5 +61,4 @@ export interface CatalogSeed {
   modifierGroups: readonly ModifierGroupSeed[];
   modifierOptions: readonly ModifierOptionSeed[];
   categoryModifierGroups: readonly CategoryModifierGroupSeed[];
-  productModifierGroups: readonly ProductModifierGroupSeed[];
 }

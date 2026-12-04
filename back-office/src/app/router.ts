@@ -19,13 +19,7 @@ export const router = createRouter({
     },
     {
       path: "/",
-      redirect: (to) => {
-        const query = { ...to.query };
-
-        delete query.section;
-
-        return { name: "orders", query, hash: to.hash };
-      },
+      redirect: { name: "orders" },
     },
     {
       path: "/orders",

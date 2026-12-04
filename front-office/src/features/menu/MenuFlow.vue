@@ -63,16 +63,9 @@ const isAdding = ref(false);
 let active = true;
 let lastConsumedMenuShellCommandId = 0;
 
-watch(
-  screen,
-  (value) => {
-    const nextScreen = cloneScreen(value);
-
-    emit("changeLevel", nextScreen.id);
-    emit("menuScreenChange", nextScreen);
-  },
-  { immediate: true },
-);
+watch(screen, (value) => emit("menuScreenChange", cloneScreen(value)), {
+  immediate: true,
+});
 watch(
   () => props.menuShellCommand,
   (command) => consumeMenuShellCommand(command),
@@ -86,7 +79,7 @@ onMounted(() => {
   }
 
   history.replaceState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+    { ...history.state, menuFlowScreen: cloneScreen(screen.value) },
     "",
   );
   window.addEventListener("popstate", restoreHistoryScreen);
@@ -125,7 +118,7 @@ function openCategory(categoryId: string): void {
   categoryScrollTop = 0;
   screen.value = { id: "category", categoryId };
   history.pushState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+    { ...history.state, menuFlowScreen: cloneScreen(screen.value) },
     "",
   );
   focusHeadingAfterRemovedControl(
@@ -198,7 +191,7 @@ function openRoot(): void {
 
   screen.value = { id: "root" };
   history.pushState(
-    { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+    { ...history.state, menuFlowScreen: cloneScreen(screen.value) },
     "",
   );
   focusHeadingAfterRemovedControl(
@@ -230,7 +223,7 @@ function openProduct(categoryId: string | undefined, productId: string): void {
   history.pushState(
     {
       ...history.state,
-      menuFlowScreen: toHistoryScreen(screen.value),
+      menuFlowScreen: cloneScreen(screen.value),
       menuFlowProductParent: openedFromCategory ? category.id : null,
     },
     "",
@@ -254,7 +247,7 @@ function returnToCategory(forceFocus = false): void {
     history.back();
   } else {
     history.replaceState(
-      { ...history.state, menuFlowScreen: toHistoryScreen(screen.value) },
+      { ...history.state, menuFlowScreen: cloneScreen(screen.value) },
       "",
     );
   }
@@ -323,10 +316,6 @@ function focusHeadingAfterRemovedControl(
       document.getElementById(headingId)?.focus({ preventScroll: true });
     }
   });
-}
-
-function toHistoryScreen(value: MenuFlowScreen): MenuFlowScreen {
-  return cloneScreen(value);
 }
 
 function cloneScreen(value: MenuFlowScreen): MenuFlowScreen {

@@ -94,24 +94,12 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onScopeDispose,
-  shallowRef,
-  useId,
-  useTemplateRef,
-} from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import { VDialog } from "vuetify/components/VDialog";
 import { useDialogNoticeHost } from "../../../shared/ui/SourceToast/useDialogNoticeHost";
 import {
-  MOBILE_SHEET_QUERY,
-  MODAL_SHEET_STYLE,
-} from "../../../shared/ui/operations/OperationsModal.constants";
-import {
   USER_ASSETS,
   USER_CONFIRMATION_TITLES,
-  USER_DIALOG_CONTENT,
   EMPLOYEE_SAVING_LABEL,
   USER_ROLE_OPTIONS,
 } from "./Users.constants";
@@ -119,6 +107,7 @@ import type {
   UserAccessDialogProps,
   UserAccessDialogEmits,
 } from "./Users.types";
+import { useUserDialogViewport } from "./useUserDialogViewport";
 
 const props = defineProps<UserAccessDialogProps>();
 const emit = defineEmits<UserAccessDialogEmits>();
@@ -129,20 +118,15 @@ useDialogNoticeHost(form, () => true);
 
 const titleId = useId();
 const dialogAttributes = { "aria-labelledby": titleId };
-const mobileViewport = shallowRef(false);
-let stopWatchingViewport: (() => void) | null = null;
-
-const dialogWidth = computed(() => (mobileViewport.value ? "100vw" : 400));
-const dialogMaxWidth = computed(() =>
-  mobileViewport.value ? "100vw" : "calc(100vw - 32px)",
-);
+const { mobileViewport, dialogWidth, dialogMaxWidth, dialogStyle } =
+  useUserDialogViewport(400);
 
 const dialogClass = computed(() => ({
   "user-access-dialog--sheet": mobileViewport.value,
 }));
 
 const contentProps = computed(() => ({
-  style: mobileViewport.value ? MODAL_SHEET_STYLE : USER_DIALOG_CONTENT.style,
+  style: dialogStyle.value,
   "aria-labelledby": titleId,
 }));
 
@@ -205,22 +189,6 @@ const roleOptions = computed(() =>
     };
   }),
 );
-
-onMounted(() => {
-  const viewport = globalThis.matchMedia(MOBILE_SHEET_QUERY);
-  const updateViewport = () => {
-    mobileViewport.value = viewport.matches;
-  };
-
-  updateViewport();
-  viewport.addEventListener("change", updateViewport);
-  stopWatchingViewport = () =>
-    viewport.removeEventListener("change", updateViewport);
-});
-
-onScopeDispose(() => {
-  stopWatchingViewport?.();
-});
 
 function requestClose(open: boolean) {
   if (!open && !submitting.value) {

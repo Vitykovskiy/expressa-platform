@@ -10,6 +10,8 @@ export const apiResponseContractErrorMessage =
   "Сервер вернул ответ, не соответствующий контракту API.";
 export const apiStatusContractErrorMessage =
   "Сервер вернул неожиданный статус ответа.";
+export const apiUuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const jsonContentTypeHeader = "content-type";
 export const jsonContentTypeValue = "application/json";
 export const networkErrorCode = "NETWORK_ERROR";

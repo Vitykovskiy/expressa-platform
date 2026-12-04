@@ -12,10 +12,8 @@ import {
   hasStaffAccess,
 } from "../domain/staff-access";
 import type { RolePolicy } from "../domain/auth.types";
-import type {
-  AuthenticatedRequest,
-  CurrentAuth,
-} from "./current-auth.decorator.types";
+import type { CurrentAuth } from "./current-auth.decorator.types";
+import { hasRequestHeaders } from "./request-headers";
 import { rolesMetadataKey } from "./roles.decorator.constants";
 
 @Injectable()
@@ -34,7 +32,7 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<unknown>();
 
-    if (!isAuthenticatedRequest(request) || request.auth === undefined) {
+    if (!hasRequestHeaders(request) || request.auth === undefined) {
       throw new UnauthorizedException();
     }
 
@@ -71,14 +69,4 @@ export class RolesGuard implements CanActivate {
 
     return false;
   }
-}
-
-function isAuthenticatedRequest(value: unknown): value is AuthenticatedRequest {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "headers" in value &&
-    typeof value.headers === "object" &&
-    value.headers !== null
-  );
 }

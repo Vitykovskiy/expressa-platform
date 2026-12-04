@@ -1,4 +1,4 @@
-import type { ApiClient } from "./client";
+import type { customerOrderStages } from "./orders.api.constants";
 
 export type OrdersApi = {
   createOrder(
@@ -13,8 +13,6 @@ export type CustomerOrdersApi = OrdersApi & {
   getOrder(accessToken: string, orderId: string): Promise<CustomerOrder>;
   listOrders(accessToken: string, cursor?: string): Promise<CustomerOrdersPage>;
 };
-
-export type OrdersApiClient = Pick<ApiClient, "request">;
 
 export type CreateOrderRequest = {
   pickupSlotStart?: string;
@@ -41,8 +39,8 @@ export type OrderRejection = {
 };
 
 export type OrderMetadata = {
-  pickupSlot?: OrderPickupSlot | null;
-  rejection?: OrderRejection | null;
+  pickupSlot: OrderPickupSlot | null;
+  rejection: OrderRejection | null;
 };
 
 export type Order = OrderMetadata & {
@@ -53,16 +51,10 @@ export type Order = OrderMetadata & {
   items: OrderItem[];
 };
 
-export type CustomerOrderStage =
-  "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
+export type CustomerOrderStage = (typeof customerOrderStages)[number];
 
-export type CustomerOrder = OrderMetadata & {
+export type CustomerOrder = Order & {
   createdAt: string;
-  id: string;
-  items: OrderItem[];
-  number: string;
-  stage: CustomerOrderStage;
-  total: number;
 };
 
 export type CustomerOrdersPage = {
@@ -87,13 +79,8 @@ export type OrderModifier = {
   priceDelta: number;
 };
 
-export type CustomerOrderResponse = OrderMetadata & {
+export type CustomerOrderResponse = OrderResponse & {
   createdAt: string;
-  id: string;
-  items: OrderItemResponse[];
-  number: string;
-  stage: CustomerOrderStage;
-  total: number;
 };
 
 export type CustomerOrdersPageResponse = {

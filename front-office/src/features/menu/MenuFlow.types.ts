@@ -19,7 +19,6 @@ export interface MenuFlowProps {
 }
 
 export type MenuFlowEmits = {
-  changeLevel: [level: MenuFlowScreen["id"]];
   menuScreenChange: [screen: MenuFlowScreen];
   menuShellCommandAck: [requestId: number];
 };

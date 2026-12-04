@@ -4,10 +4,7 @@ import {
 } from "../application/sms-sender.types";
 import type { RussianPhone } from "../domain/phone.types";
 import { smsRuEndpoint, smsRuTimeoutMs } from "./sms-ru-sms.sender.constants";
-import type {
-  SmsRuConfiguration,
-  SmsRuMessageResponse,
-} from "./sms-ru-sms.sender.types";
+import type { SmsRuConfiguration } from "./sms-ru-sms.sender.types";
 
 export class SmsRuSmsSender implements SmsSender {
   constructor(
@@ -78,9 +75,7 @@ async function isSuccessfulSmsRuResponse(
   return isRecord(message) && isSuccessfulSmsRuMessage(message[recipient]);
 }
 
-function isSuccessfulSmsRuMessage(
-  value: unknown,
-): value is SmsRuMessageResponse {
+function isSuccessfulSmsRuMessage(value: unknown): boolean {
   return (
     isRecord(value) &&
     value.status === "OK" &&

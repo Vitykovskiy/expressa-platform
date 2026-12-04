@@ -8,16 +8,10 @@ import {
 import { HttpAdapterHost } from "@nestjs/core";
 import { ObservabilityLogger } from "./observability-logger.service";
 import { ObservabilityMetrics } from "./observability-metrics.service";
+import type { RequestWithId } from "./request-observability.middleware.types";
 import { getRequestPath } from "./request-path";
 import { clientMessages } from "./unified-exception.filter.constants";
-import type {
-  RequestWithId,
-  StructuredErrorResponse,
-} from "./unified-exception.filter.types";
-
-function getErrorCode(statusCode: number): string {
-  return HttpStatus[statusCode]?.toString() ?? "INTERNAL_SERVER_ERROR";
-}
+import type { StructuredErrorResponse } from "./unified-exception.filter.types";
 
 function isStructuredErrorResponse(
   response: unknown,
@@ -62,7 +56,7 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
 
     if (!isStructuredErrorResponse(exceptionResponse)) {
       errorResponse = {
-        code: getErrorCode(statusCode),
+        code: HttpStatus[statusCode]?.toString() ?? "INTERNAL_SERVER_ERROR",
         message: clientMessages[statusCode] ?? "Internal server error",
         details: null,
       };
@@ -88,7 +82,7 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
 
     this.logger.log({
       event: "http_error",
-      level: statusCode >= HttpStatus.INTERNAL_SERVER_ERROR ? "error" : "info",
+      level: isServerError ? "error" : "info",
       method: request.method ?? "UNKNOWN",
       path: requestPath,
       requestId,

@@ -66,7 +66,6 @@ export const useSessionStore = defineStore("session", () => {
       proof = (await supplyProof?.(controller.signal)) ?? null;
     } catch {
       // Выход сотрудника допускает запрос только с сеансом, если `proof` получить не удалось.
-      proof = null;
     }
 
     if (!requestIsActive(controller)) {
@@ -155,12 +154,10 @@ export const useSessionStore = defineStore("session", () => {
     accessToken: string,
     expiresAt: number,
   ): SessionOutcome {
-    if (
-      identity.context !== "staff" ||
-      identity.employee === null ||
-      !identity.employee.accessEnabled
-    ) {
-      state.value = { kind: "denied", identity };
+    const { id, context, employee } = identity;
+
+    if (context !== "staff" || employee === null || !employee.accessEnabled) {
+      state.value = { kind: "denied" };
 
       return { kind: "denied" };
     }
@@ -174,13 +171,8 @@ export const useSessionStore = defineStore("session", () => {
     state.value = {
       kind: "staff",
       session: {
-        identity: {
-          ...identity,
-          context: "staff",
-          employee: { ...identity.employee, accessEnabled: true },
-        },
+        identity: { id, employee: { role: employee.role } },
         accessToken,
-        expiresAt,
       },
     };
     expiryTimer = setTimeout(invalidate, expiresAt - Date.now());

@@ -9,7 +9,7 @@
         class="menu-group__back"
         type="button"
         aria-label="Назад"
-        @click="returnToMenu"
+        @click="emit('returnToMenu')"
       >
         <ArrowLeft aria-hidden="true" :size="18" :stroke-width="2.5" />
       </ui-icon-btn>
@@ -29,7 +29,10 @@
       :aria-label="`Товары категории ${category.name}`"
     >
       <li v-for="product in category.products" :key="product.id">
-        <product-card :product="product" @select="selectProduct" />
+        <product-card
+          :product="product"
+          @select="emit('selectProduct', $event)"
+        />
       </li>
     </ul>
     <div v-else class="menu-group__empty" role="status">
@@ -40,7 +43,7 @@
       <ui-btn
         type="button"
         class="menu-group__empty-action"
-        @click="returnToMenu"
+        @click="emit('returnToMenu')"
       >
         К категориям
       </ui-btn>
@@ -78,14 +81,6 @@ function restoreScrollTop(scrollTop: number): void {
   if (productGrid.value) {
     productGrid.value.scrollTop = scrollTop;
   }
-}
-
-function selectProduct(productId: string): void {
-  emit("selectProduct", productId);
-}
-
-function returnToMenu(): void {
-  emit("returnToMenu");
 }
 </script>
 

@@ -20,12 +20,6 @@ export function getCheckoutStoreDependencies(): CheckoutStoreDependencies {
   return dependencies;
 }
 
-export function setCheckoutStoreDependencies(
-  nextDependencies: CheckoutStoreDependencies,
-): void {
-  dependencies = nextDependencies;
-}
-
 function createIdempotencyKey(): string {
   if (typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();

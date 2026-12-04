@@ -36,6 +36,11 @@ import {
   catalogCategoriesControllerPath,
   categoryErrorResponses,
 } from "./catalog-categories.controller.constants";
+import {
+  assertCatalogUuid,
+  isCatalogUuid,
+  requireCatalogRequestId,
+} from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 import {
   CategoryResponseDto,
@@ -78,7 +83,7 @@ export class CatalogCategoriesController {
       this.manageCategories.create({
         ...body,
         actorId: auth.userId,
-        requestId: getRequestId(request),
+        requestId: requireCatalogRequestId(request.requestId),
       }),
     );
   }
@@ -96,7 +101,7 @@ export class CatalogCategoriesController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: CategoryRequestContext,
   ): Promise<CategoryResponseDto> {
-    assertCategoryId(categoryId);
+    assertCatalogUuid(categoryId, "categoryId");
     assertCategoryBody(body);
 
     return executeCategoryCommand(() =>
@@ -104,7 +109,7 @@ export class CatalogCategoriesController {
         ...body,
         categoryId,
         actorId: auth.userId,
-        requestId: getRequestId(request),
+        requestId: requireCatalogRequestId(request.requestId),
       }),
     );
   }
@@ -126,7 +131,7 @@ export class CatalogCategoriesController {
       ]);
     }
 
-    if (body.categoryIds.some((id) => !isUuid(id))) {
+    if (body.categoryIds.some((id) => !isCatalogUuid(id))) {
       throw validationError([
         { path: "categoryIds", reason: "Must contain UUIDs" },
       ]);
@@ -136,7 +141,7 @@ export class CatalogCategoriesController {
       this.manageCategories.reorder({
         ...body,
         actorId: auth.userId,
-        requestId: getRequestId(request),
+        requestId: requireCatalogRequestId(request.requestId),
       }),
     );
   }
@@ -154,12 +159,12 @@ export class CatalogCategoriesController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: CategoryRequestContext,
   ): Promise<void> {
-    assertCategoryId(categoryId);
+    assertCatalogUuid(categoryId, "categoryId");
     await executeCategoryAction(() =>
       this.manageCategories.archive({
         categoryId,
         actorId: auth.userId,
-        requestId: getRequestId(request),
+        requestId: requireCatalogRequestId(request.requestId),
       }),
     );
   }
@@ -191,29 +196,6 @@ function assertCategoryBody(body: CreateCategoryDto): void {
   if (typeof body.isActive !== "boolean") {
     throw validationError([{ path: "isActive", reason: "Must be a boolean" }]);
   }
-}
-
-function assertCategoryId(categoryId: string): void {
-  if (!isUuid(categoryId)) {
-    throw validationError([{ path: "categoryId", reason: "Must be a UUID" }]);
-  }
-}
-
-function isUuid(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  );
-}
-
-function getRequestId(request: CategoryRequestContext): string {
-  if (typeof request.requestId !== "string" || request.requestId === "") {
-    throw validationError([{ path: "requestId", reason: "Must be present" }]);
-  }
-
-  return request.requestId;
 }
 
 async function executeCategoryCommand(

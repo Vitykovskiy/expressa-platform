@@ -25,7 +25,6 @@ export const apiPrefixExclusions = [
   "api/v3/backoffice/employees/:userId/access",
   "api/v3/backoffice/customers",
   "api/v3/backoffice/users",
-  "api/v3/backoffice/users/:userId/role",
   "api/v3/backoffice/users/:userId/block",
   "api/v3/backoffice/settings",
   "api/v3/orders",

@@ -3,6 +3,7 @@ import {
   apiErrorContractErrorMessage,
   apiResponseContractErrorMessage,
   apiStatusContractErrorMessage,
+  apiUuidPattern,
   jsonContentTypeHeader,
   jsonContentTypeValue,
   networkErrorCode,
@@ -14,16 +15,11 @@ import {
 import type {
   ApiClientOptions,
   ApiErrorData,
+  ApiFetchOptions,
   ApiRequestOptions,
   ResponseValidator,
 } from "./client.types";
 
-export type {
-  ApiClientOptions,
-  ApiErrorData,
-  ApiRequestOptions,
-  ResponseValidator,
-} from "./client.types";
 export { apiClientKey } from "./client.constants";
 
 export class ApiError extends Error implements ApiErrorData {
@@ -63,7 +59,7 @@ export class ApiClient {
   async request<T>(
     path: string,
     validate: ResponseValidator<T>,
-    options: ApiRequestOptions = {},
+    options: ApiRequestOptions,
   ): Promise<T> {
     const { expectedStatus, onResponseHeaders, ...requestOptions } = options;
     const response = await this.fetchResponse(path, requestOptions);
@@ -73,10 +69,10 @@ export class ApiClient {
         : await this.readPayload(response);
 
     if (!response.ok) {
-      throw this.createApiError(payload, response, response.status);
+      throw this.createApiError(payload, response);
     }
 
-    if (!matchesExpectedStatus(response.status, expectedStatus)) {
+    if (response.status !== expectedStatus) {
       throw new ApiError({
         code: apiContractErrorCode,
         details: payload,
@@ -103,7 +99,7 @@ export class ApiClient {
 
   private async fetchResponse(
     path: string,
-    options: ApiRequestOptions,
+    options: ApiFetchOptions,
   ): Promise<Response> {
     try {
       return await this.fetcher(
@@ -125,7 +121,7 @@ export class ApiClient {
     body,
     headers,
     ...options
-  }: ApiRequestOptions): RequestInit {
+  }: ApiFetchOptions): RequestInit {
     if (body === undefined) {
       return { ...options, headers };
     }
@@ -160,11 +156,8 @@ export class ApiClient {
     }
   }
 
-  private createApiError(
-    payload: unknown,
-    response: Response,
-    status: number,
-  ): ApiError {
+  private createApiError(payload: unknown, response: Response): ApiError {
+    const { status } = response;
     const retryAfterSeconds = parseRetryAfter(
       response.headers.get("retry-after"),
     );
@@ -207,21 +200,35 @@ function isApiErrorData(value: unknown): value is ApiErrorData {
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function matchesExpectedStatus(
-  status: number,
-  expected: ApiRequestOptions["expectedStatus"],
-): boolean {
-  if (expected === undefined) {
-    return true;
-  }
+export function isEmptyResponse(value: unknown): value is undefined {
+  return value === undefined;
+}
 
-  return typeof expected === "number"
-    ? status === expected
-    : expected.includes(status);
+export function isArrayOf<T>(
+  value: unknown,
+  predicate: (item: unknown) => item is T,
+): value is T[] {
+  return Array.isArray(value) && value.every(predicate);
+}
+
+export function isInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value);
+}
+
+export function isNonNegativeInt32(value: unknown): value is number {
+  return isInteger(value) && value >= 0 && value <= 2_147_483_647;
+}
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && apiUuidPattern.test(value);
+}
+
+export function bearerHeaders(accessToken: string): Record<string, string> {
+  return { authorization: `Bearer ${accessToken}` };
 }
 
 export function createApiClient(

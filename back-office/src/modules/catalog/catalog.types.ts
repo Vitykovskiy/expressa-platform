@@ -1,9 +1,9 @@
+import type { CatalogPricedChoice } from "./catalog-pricing.types";
+
 export interface CatalogCategory {
   readonly id: string;
   readonly name: string;
-  readonly description: string;
   readonly sortOrder: number;
-  readonly isActive: boolean;
 }
 
 export interface CatalogChoice {
@@ -11,15 +11,12 @@ export interface CatalogChoice {
   readonly portionLabel: string;
   readonly price: number;
   readonly sortOrder: number;
-  readonly isAvailable: boolean;
 }
 
 export interface CatalogProduct extends CatalogCategory {
   readonly categoryId: string;
   readonly price: number | null;
-  readonly portionLabel: string | null;
   readonly priceChoices: readonly CatalogChoice[];
-  readonly isAvailable: boolean;
 }
 
 export interface CatalogOption {
@@ -28,8 +25,6 @@ export interface CatalogOption {
   readonly name: string;
   readonly priceDelta: number;
   readonly sortOrder: number;
-  readonly isDefault: boolean;
-  readonly isAvailable: boolean;
 }
 
 export interface CatalogModifierGroup {
@@ -38,7 +33,6 @@ export interface CatalogModifierGroup {
   readonly selectionType: "single" | "multiple";
   readonly minSelect: number;
   readonly maxSelect: number;
-  readonly isActive: boolean;
 }
 
 export interface CatalogAssociation {
@@ -64,12 +58,10 @@ export type CatalogTarget =
   | {
       readonly kind: "category" | "group" | "product" | "option";
       readonly id: string;
-      readonly name: string;
     }
   | {
       readonly kind:
         "new-category" | "new-group" | "new-product" | "new-option";
-      readonly name: string;
     };
 
 export interface CatalogProductValues {
@@ -79,11 +71,7 @@ export interface CatalogProductValues {
     | { readonly kind: "fixed"; readonly amount: number }
     | {
         readonly kind: "choices";
-        readonly choices: readonly {
-          readonly id: string | null;
-          readonly label: string;
-          readonly amount: number;
-        }[];
+        readonly choices: readonly CatalogPricedChoice[];
       };
 }
 
@@ -102,7 +90,7 @@ export type CatalogCommand =
       readonly action: "save-group";
       readonly target: CatalogTarget & { readonly kind: "group" | "new-group" };
       readonly name: string;
-      readonly values: CatalogGroupValues;
+      readonly singleSelection: boolean;
     }
   | {
       readonly action: "save-product";
@@ -149,8 +137,4 @@ export interface CatalogListGroup {
     readonly name: string;
     readonly priceLabel: string;
   })[];
-}
-
-export interface CatalogGroupValues {
-  readonly singleSelection: boolean;
 }

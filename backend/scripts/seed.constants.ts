@@ -1,4 +1,3 @@
-import { retiredDevelopmentModifierOptions } from "../src/catalog/domain/retired-development-modifier-options.constants";
 import type {
   CatalogSeed,
   ModifierGroupSeed,
@@ -161,7 +160,6 @@ export const catalogSeed: CatalogSeed = {
       sortOrder: 10,
     },
   ],
-  productModifierGroups: [],
 };
 
 export const categoryUpsertSql = `
@@ -398,21 +396,18 @@ const customerProductId = (suffix: string) =>
   `10000000-0000-4000-8000-000000000${suffix}`;
 const customerPriceChoiceId = (suffix: string, choice: number) =>
   `10000000-0000-4000-8200-${suffix.padStart(8, "0")}${choice.toString().padStart(4, "0")}`;
-const retiredCustomerPriceChoiceId = "10000000-0000-4000-8200-000000000000";
 
 const customerProducts: ProductSeed[] = customerProductRows.map(
   (row, sortOrder) => {
     const [suffix, categoryIndex, name, description, pricing, portionLabel] =
       row;
-    const priceChoices = Array.isArray(pricing)
-      ? (pricing as readonly (readonly [string, number])[])
-      : null;
+    const priceChoices = typeof pricing === "number" ? null : pricing;
     const singlePriceChoice =
       priceChoices?.length === 1 ? priceChoices[0] : undefined;
 
     return {
       id: customerProductId(suffix),
-      categoryId: customerCategoryIds[categoryIndex as number]!,
+      categoryId: customerCategoryIds[categoryIndex],
       name,
       description,
       portionLabel: singlePriceChoice?.[0] ?? portionLabel ?? null,
@@ -430,50 +425,44 @@ const customerProductPriceChoices: ProductPriceChoiceSeed[] =
   customerProductRows.flatMap((row) => {
     const [suffix, , , , pricing] = row;
 
-    if (!Array.isArray(pricing) || pricing.length < 2) {
+    if (typeof pricing === "number" || pricing.length < 2) {
       return [];
     }
 
-    return (pricing as readonly (readonly [string, number])[]).map(
-      ([portionLabel, price], sortOrder) => ({
-        id: customerPriceChoiceId(suffix, sortOrder + 1),
-        productId: customerProductId(suffix),
-        portionLabel,
-        price,
-        sortOrder,
-        isAvailable: true,
-      }),
-    );
+    return pricing.map(([portionLabel, price], sortOrder) => ({
+      id: customerPriceChoiceId(suffix, sortOrder + 1),
+      productId: customerProductId(suffix),
+      portionLabel,
+      price,
+      sortOrder,
+      isAvailable: true,
+    }));
   });
 
 const customerModifierGroupRows: readonly (readonly [
   string,
   string,
-  "single",
-  number,
   number,
 ])[] = [
-  ["201", "Сладость", "single", 1, 1],
-  ["202", "Альт. молоко", "single", 0, 1],
-  ["203", "Декаф", "single", 0, 1],
-  ["204", "Джем", "single", 0, 1],
-  ["205", "Кофейный сироп", "single", 0, 1],
-  ["206", "Маршмеллоу", "single", 0, 1],
-  ["207", "Налить воды", "single", 0, 1],
-  ["208", "Доп. шот эспрессо", "single", 0, 1],
-  ["209", "Сахар", "single", 1, 1],
+  ["201", "Сладость", 1],
+  ["202", "Альт. молоко", 0],
+  ["203", "Декаф", 0],
+  ["204", "Джем", 0],
+  ["205", "Кофейный сироп", 0],
+  ["206", "Маршмеллоу", 0],
+  ["207", "Налить воды", 0],
+  ["208", "Доп. шот эспрессо", 0],
+  ["209", "Сахар", 1],
 ];
 const customerModifierGroups: ModifierGroupSeed[] =
-  customerModifierGroupRows.map(
-    ([suffix, name, selectionType, minSelect, maxSelect]) => ({
-      id: customerProductId(suffix),
-      name,
-      selectionType: selectionType as "single",
-      minSelect,
-      maxSelect,
-      isActive: true,
-    }),
-  );
+  customerModifierGroupRows.map(([suffix, name, minSelect]) => ({
+    id: customerProductId(suffix),
+    name,
+    selectionType: "single",
+    minSelect,
+    maxSelect: 1,
+    isActive: true,
+  }));
 
 const customerModifierOptionRows: readonly (readonly [
   string,
@@ -544,7 +533,6 @@ export const customerMenuCatalogSeed: CatalogSeed = {
   modifierGroups: customerModifierGroups,
   modifierOptions: customerModifierOptions,
   categoryModifierGroups: customerCategoryModifierGroups,
-  productModifierGroups: [],
 };
 
 export const developmentCatalogOwnedIds = {
@@ -560,12 +548,10 @@ export const developmentCatalogOwnedIds = {
   priceChoices: [
     ...cappuccinoPriceChoices.map((choice) => choice.id),
     ...customerProductPriceChoices.map((choice) => choice.id),
-    retiredCustomerPriceChoiceId,
   ],
   groups: [...customerModifierGroups.map((group) => group.id), milkGroupId],
   options: [
     ...customerModifierOptions.map((option) => option.id),
-    ...retiredDevelopmentModifierOptions.map((option) => option.id),
     "00000000-0000-4000-8000-000000000101",
     "00000000-0000-4000-8000-000000000102",
   ],

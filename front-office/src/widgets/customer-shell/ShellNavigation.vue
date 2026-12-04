@@ -35,7 +35,6 @@
           <ui-badge
             v-if="props.activeOrdersCount"
             class="shell-navigation__badge"
-            tone="info"
             aria-hidden="true"
           >
             {{ props.activeOrdersCount }}
@@ -48,11 +47,7 @@
           @click="emit('navigate', 'cart')"
         >
           <ShoppingCart aria-hidden="true" :size="17" :stroke-width="2.5" />
-          <ui-badge
-            v-if="props.cartCount"
-            class="shell-navigation__badge"
-            tone="info"
-          >
+          <ui-badge v-if="props.cartCount" class="shell-navigation__badge">
             {{ props.cartCount }}
           </ui-badge>
         </ui-icon-btn>
@@ -72,15 +67,12 @@
           v-for="item in navigationItems"
           :key="item.destination"
           :class="{
-            'shell-navigation__nav-button--active':
-              props.activeDestination === item.destination &&
-              (item.destination !== 'menu' || !props.selectedCategoryId),
+            'shell-navigation__nav-button--active': isActiveNavigationItem(
+              item.destination,
+            ),
           }"
           :aria-current="
-            props.activeDestination === item.destination &&
-            (item.destination !== 'menu' || !props.selectedCategoryId)
-              ? 'page'
-              : undefined
+            isActiveNavigationItem(item.destination) ? 'page' : undefined
           "
           :aria-description="
             item.destination === 'orders' ? activeOrdersDescription : undefined
@@ -93,14 +85,12 @@
           <ui-badge
             v-if="item.destination === 'cart' && props.cartCount"
             class="shell-navigation__badge"
-            tone="info"
           >
             {{ props.cartCount }}
           </ui-badge>
           <ui-badge
             v-else-if="item.destination === 'orders' && props.activeOrdersCount"
             class="shell-navigation__badge"
-            tone="info"
             aria-hidden="true"
           >
             {{ props.activeOrdersCount }}
@@ -133,10 +123,10 @@
         ref="desktopAccount"
         type="button"
         class="shell-navigation__account"
-        @click="accountControl.action()"
+        @click="emit('openAccount')"
       >
         <UserRound aria-hidden="true" />
-        {{ accountControl.label }}
+        {{ accountLabel }}
       </ui-btn>
     </aside>
   </div>
@@ -144,7 +134,6 @@
 
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
-import type { Component } from "vue";
 import { History, House, ShoppingCart, UserRound } from "lucide-vue-next";
 import UiBadge from "@/shared/ui/customer/badge/UiBadge.vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
@@ -155,6 +144,7 @@ import type {
   ShellNavigationEmits,
   ShellNavigationItem,
   ShellNavigationProps,
+  ShellNavigationTarget,
 } from "./ShellNavigation.types";
 
 defineOptions({ inheritAttrs: false });
@@ -175,12 +165,18 @@ const navigationItems = [
   { destination: "menu", label: "Меню", icon: House },
   { destination: "orders", label: "История", icon: History },
   { destination: "cart", label: "Корзина", icon: ShoppingCart },
-] satisfies (ShellNavigationItem & { icon: Component })[];
+] satisfies ShellNavigationItem[];
 
-const accountControl = computed(() => ({
-  label: props.isAuthenticated ? "Профиль" : "Войти",
-  action: () => emit("openAccount"),
-}));
+const accountLabel = computed(() =>
+  props.isAuthenticated ? "Профиль" : "Войти",
+);
+
+function isActiveNavigationItem(destination: ShellNavigationTarget): boolean {
+  return (
+    props.activeDestination === destination &&
+    (destination !== "menu" || !props.selectedCategoryId)
+  );
+}
 
 function getAccountTrigger(): HTMLElement | null {
   // Оба варианта остаются в DOM; CSS скрывает неактивную оболочку.

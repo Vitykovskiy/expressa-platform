@@ -231,7 +231,7 @@ function integer(value: unknown): number {
   return value;
 }
 
-export function parseIntake(value: unknown): AvailabilityIntakeDto | null {
+function parseIntake(value: unknown): AvailabilityIntakeDto | null {
   try {
     return readIntake(object(value));
   } catch {
@@ -240,12 +240,8 @@ export function parseIntake(value: unknown): AvailabilityIntakeDto | null {
 }
 
 function readIntake(value: Record<string, unknown>): AvailabilityIntakeDto {
-  const legacyLabel =
-    value.updatedByLabel === null ? null : text(value.updatedByLabel);
-  const name =
-    typeof value.updatedByName === "string" ? value.updatedByName.trim() : "";
   const updatedByName =
-    name && name !== value.updatedBy && name !== legacyLabel ? name : null;
+    value.updatedByName === null ? null : text(value.updatedByName).trim();
   const updatedAt = value.updatedAt;
 
   if (

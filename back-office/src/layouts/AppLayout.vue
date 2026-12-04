@@ -23,14 +23,14 @@
 import { provide, useTemplateRef } from "vue";
 import { OPERATIONS_PAGE_ACCOUNT_ACTIONS } from "../shared/ui/operations/OperationsPageHeader.constants";
 import AppNavigation from "./AppNavigation.vue";
+import type { AppNavigationProps } from "./AppNavigation.types";
 import type {
   AppLayoutHandle,
-  AppLayoutProps,
   AppLayoutEmits,
   AppLayoutSlots,
 } from "./AppLayout.types";
 
-defineProps<AppLayoutProps>();
+defineProps<AppNavigationProps>();
 const emit = defineEmits<AppLayoutEmits>();
 
 defineSlots<AppLayoutSlots>();

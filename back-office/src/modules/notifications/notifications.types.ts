@@ -3,10 +3,9 @@ export interface PushProof {
   readonly keys: { readonly p256dh: string; readonly auth: string };
 }
 
-export interface PushInspection {
-  readonly association: "none" | "current" | "other";
-  readonly version: string | null;
-}
+export type PushInspection =
+  | { readonly association: "none"; readonly version: null }
+  | { readonly association: "current" | "other"; readonly version: string };
 
 export type PushOutcome<T> =
   | { readonly kind: "confirmed"; readonly value: T }

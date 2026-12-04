@@ -33,11 +33,7 @@ scope: system
 | `DELETE /api/v2/backoffice/catalog/categories/{categoryId}`                 | архивировать категорию            | `catalog-categories.controller.ts`         |
 | `POST /api/v2/backoffice/catalog/categories/reorder`                        | изменить порядок категорий        | `catalog-categories.controller.ts`         |
 | `PUT /api/v2/backoffice/catalog/categories/{categoryId}/modifier-groups`    | заменить назначения групп         | `catalog-category-modifiers.controller.ts` |
-| `POST /api/v2/backoffice/catalog/modifier-groups`                           | создать группу                    | `catalog-modifiers.controller.ts`          |
-| `PATCH /api/v2/backoffice/catalog/modifier-groups/{groupId}`                | изменить группу                   | `catalog-modifiers.controller.ts`          |
 | `DELETE /api/v2/backoffice/catalog/modifier-groups/{groupId}`               | архивировать группу               | `catalog-modifiers.controller.ts`          |
-| `POST /api/v2/backoffice/catalog/modifier-groups/{groupId}/options`         | создать option                    | `catalog-modifiers.controller.ts`          |
-| `PATCH /api/v2/backoffice/catalog/modifier-groups/options/{optionId}`       | изменить option                   | `catalog-modifiers.controller.ts`          |
 | `DELETE /api/v2/backoffice/catalog/modifier-groups/options/{optionId}`      | архивировать option               | `catalog-modifiers.controller.ts`          |
 | `POST /api/v2/backoffice/catalog/modifier-groups/{groupId}/options/reorder` | изменить порядок options          | `catalog-modifiers.controller.ts`          |
 | `GET /api/v2/backoffice/availability`                                       | читать доступность                | `backoffice-availability.controller.ts`    |
@@ -50,9 +46,9 @@ scope: system
 
 `GET /api/v2/backoffice/orders` и `GET /api/v2/backoffice/orders/{orderId}` удалены. Чтение очереди и детали существует только под v3.
 
-Чтение доступности и изменение приёма заказов добавляют опциональное
-`updatedByName` с именем сотрудника. `null` означает, что имя не задано.
-`updatedByLabel` сохраняет прежний формат E.164 для совместимости.
+Чтение доступности и изменение приёма заказов всегда возвращают `updatedByName`.
+Сервер возвращает `null`, если имя не задано или совпадает с телефоном
+либо идентификатором автора. `updatedBy` хранит ID автора, `updatedAt` — время.
 
 ## Source API полного back-office
 
@@ -78,22 +74,24 @@ ServiceSettingsModule; SourceMenuController и source-ready/reject принад�
 | `POST /api/v3/backoffice/orders/{orderId}/reject`              | `BackofficeOrdersV3Controller` |
 | `GET /api/v3/backoffice/users`                                 | `StaffUsersController`         |
 | `POST /api/v3/backoffice/users`                                | `StaffUsersController`         |
-| `PATCH /api/v3/backoffice/users/{userId}/role`                 | `StaffUsersController`         |
 | `PATCH /api/v3/backoffice/users/{userId}/block`                | `StaffUsersController`         |
 | `GET /api/v3/backoffice/settings`                              | `OperatingSettingsController`  |
 | `PUT /api/v3/backoffice/settings`                              | `OperatingSettingsController`  |
 
 Клиентские снимки генерируются существующей командой backend `openapi:sync`.
-В схеме заказов опубликованы реальные nullable pickupSlot/rejection и имя
-клиента в staff-проекции; view-фильтр — new/confirmed/ready/all. Customer-поля
-добавлены опционально для совместимости. Пять стадий и все старые endpoint
-сохранены. Публичное наличие маршрутов и схем не подтверждает UI-приёмку,
-проверку конкурентных операций или development-поставку.
+Ответы заказов v3 всегда содержат `pickupSlot` и `rejection`. Если окно получения
+или отмена отсутствуют, соответствующее поле равно `null`. Staff-проекция
+возвращает имя клиента. View-фильтр принимает `new|confirmed|ready|all`.
+В модели заказов пять стадий. Публичное наличие маршрутов и схем не подтверждает
+UI-приёмку, проверку конкурентных операций или development-поставку.
+
+История заказа в back-office и ответы команд v2/v3 содержат события с `actorId`,
+`actorName`, `occurredAt`, `from` и `to`. Если имя сотрудника не задано,
+`actorName` равен `null`. Телефон клиента передаётся в данных клиента.
 
 Source-сохранение категории принимает упорядоченный `optionGroupIds:uuid[]`
 (при создании обязателен, при изменении отсутствие сохраняет связи, [] очищает).
 Группа принимает `{name,singleSelection:boolean}` и может быть пустой; опции
 сохраняются отдельными командами. Продуктовый source payload/response не содержит
-modifierGroupIds, admin-v3 catalog не содержит productModifierGroups. Поле
-productModifierGroups API доступности оставлено пустым для совместимости.
+modifierGroupIds. Каталог и доступность используют группы категорий.
 Политики первого варианта и atomic audit — [ADR-012](../20-architecture/ADR/ADR-012-back-office-source-contract.md#меню).

@@ -13,7 +13,11 @@
       </div>
       <p class="user-row__phone">{{ props.user.phone }}</p>
     </div>
-    <VMenu v-if="hasActions" location="bottom end" :transition="false">
+    <VMenu
+      v-if="props.user.canManage"
+      location="bottom end"
+      :transition="false"
+    >
       <template #activator="{ props: activatorProps }">
         <button
           v-bind="activatorProps"
@@ -28,21 +32,19 @@
       </template>
       <div class="user-menu" role="menu">
         <button
-          v-if="props.user.canChangeRole"
           class="user-menu__action"
           type="button"
           role="menuitem"
-          @click="emit('role', props.user, actionTrigger)"
+          @click="emit('role', props.user.id, actionTrigger)"
         >
           <img :src="USER_ASSETS.role" alt="" />Изменить роль
         </button>
         <button
-          v-if="props.user.canChangeAccess"
           class="user-menu__action"
           :class="accessAction.className"
           type="button"
           role="menuitem"
-          @click="emit('access', props.user, actionTrigger)"
+          @click="emit('access', props.user.id, actionTrigger)"
         >
           <img :src="accessAction.icon" alt="" />{{ accessAction.label }}
         </button>
@@ -71,10 +73,6 @@ const accessBadge = computed(() => {
 
   return { label: "Активен", className: "user-access--active" };
 });
-
-const hasActions = computed(
-  () => props.user.canChangeRole || props.user.canChangeAccess,
-);
 
 const accessAction = computed(() => {
   if (props.user.workUnavailable) {

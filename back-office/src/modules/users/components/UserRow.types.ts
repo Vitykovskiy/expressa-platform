@@ -5,12 +5,6 @@ export interface UserRowProps {
 }
 
 export interface UserRowEmits {
-  role: [
-    user: EmployeePresentation,
-    trigger: globalThis.HTMLButtonElement | null,
-  ];
-  access: [
-    user: EmployeePresentation,
-    trigger: globalThis.HTMLButtonElement | null,
-  ];
+  role: [userId: string, trigger: globalThis.HTMLButtonElement | null];
+  access: [userId: string, trigger: globalThis.HTMLButtonElement | null];
 }

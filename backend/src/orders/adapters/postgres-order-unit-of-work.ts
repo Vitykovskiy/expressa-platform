@@ -2,7 +2,6 @@ import type { OrderPorts } from "./postgres-order-unit-of-work.types";
 import { readPickupCandidates } from "./postgres-pickup-slots";
 import type { CustomerPickupSlots } from "../application/pickup-slots.types";
 import { readOrderMetadata } from "./order-metadata";
-import type { OrderStage } from "../domain/order-lifecycle.types";
 import {
   catalogAdvisoryLockKey,
   publicMenuAdvisoryLockSql,
@@ -23,7 +22,6 @@ import type {
   OrderCatalogPriceChoice,
   OrderRevalidationResult,
   OrderSnapshotItem,
-  OrderSnapshotModifier,
 } from "../domain/order.types";
 import type {
   CreateOrderCommand,
@@ -32,11 +30,24 @@ import type {
 } from "../application/order-unit-of-work.types";
 import type {
   AllocatedPickupSlot,
-  DatabaseRow,
   PostgresOrderUnitOfWorkDependencies,
   TransactionClient,
 } from "./postgres-order-unit-of-work.types";
 import { idempotencyLockSql } from "./postgres-order-unit-of-work.constants";
+import {
+  invalidOrderRowField,
+  readInteger,
+  readNonNegativeInteger,
+  readNullableString,
+  readOrderStage,
+  readPositiveInteger,
+  readString,
+} from "./order-row";
+import type { OrderRow } from "./order-row.types";
+import {
+  groupOrderSnapshotModifiers,
+  parseOrderSnapshotItem,
+} from "./order-snapshot-row";
 
 export class PostgresOrderUnitOfWork implements OrderPorts {
   constructor(
@@ -166,7 +177,7 @@ async function findOrderByIdempotencyKey(
   customerId: string,
   idempotencyKey: string,
 ): Promise<{ fingerprint: string; order: StoredOrder } | null> {
-  const result = await client.query<DatabaseRow>(
+  const result = await client.query<OrderRow>(
     `SELECT id, number, stage, total, request_fingerprint, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by
      FROM orders
      WHERE customer_id = $1 AND idempotency_key = $2`,
@@ -192,7 +203,7 @@ async function findOrderByIdempotencyKey(
       ...readOrderMetadata(row),
       id,
       number: readString(row, "number"),
-      stage: readOrderStage(row),
+      stage: readOrderStage(row, "stage"),
       total: readNonNegativeInteger(row, "total"),
       items,
     },
@@ -203,45 +214,27 @@ async function readSnapshotItems(
   client: TransactionClient,
   orderId: string,
 ): Promise<readonly OrderSnapshotItem[]> {
-  const items = await client.query<DatabaseRow>(
+  const items = await client.query<OrderRow>(
     `SELECT id, product_id, price_choice_id, product_name, portion_label, quantity, unit_total, line_total
      FROM order_items
      WHERE order_id = $1
      ORDER BY sort_order`,
     [orderId],
   );
-  const modifiers = await client.query<DatabaseRow>(
+  const modifiers = await client.query<OrderRow>(
     `SELECT order_item_id, modifier_option_id, modifier_name, price_delta
      FROM order_item_modifiers
      WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = $1)
      ORDER BY order_item_id, sort_order`,
     [orderId],
   );
-  const modifiersByItemId = new Map<string, OrderSnapshotModifier[]>();
-
-  for (const row of modifiers.rows) {
-    const itemId = readString(row, "order_item_id");
-    const itemModifiers = modifiersByItemId.get(itemId) ?? [];
-
-    itemModifiers.push({
-      modifierOptionId: readString(row, "modifier_option_id"),
-      modifierName: readString(row, "modifier_name"),
-      priceDelta: readInteger(row, "price_delta"),
-    });
-    modifiersByItemId.set(itemId, itemModifiers);
-  }
+  const modifiersByItemId = groupOrderSnapshotModifiers(modifiers.rows);
 
   return items.rows.map((row) => {
     const itemId = readString(row, "id");
 
     return {
-      productId: readString(row, "product_id"),
-      priceChoiceId: readNullableString(row, "price_choice_id"),
-      productName: readString(row, "product_name"),
-      portionLabel: readNullableString(row, "portion_label"),
-      quantity: readPositiveInteger(row, "quantity"),
-      unitTotal: readNonNegativeInteger(row, "unit_total"),
-      lineTotal: readNonNegativeInteger(row, "line_total"),
+      ...parseOrderSnapshotItem(row),
       modifiers: modifiersByItemId.get(itemId) ?? [],
     };
   });
@@ -252,11 +245,11 @@ async function readCurrentCatalog(
   productIds: readonly string[],
 ): Promise<OrderCatalog> {
   const [setting, products, choices, groups, options] = await Promise.all([
-    client.query<DatabaseRow>(
+    client.query<OrderRow>(
       `SELECT value FROM service_settings WHERE key = $1`,
       [acceptsNewOrdersSettingKey],
     ),
-    client.query<DatabaseRow>(
+    client.query<OrderRow>(
       `SELECT products.id, products.category_id, products.name, products.price, products.portion_label, products.is_available
        FROM products
        JOIN categories ON categories.id = products.category_id
@@ -265,7 +258,7 @@ async function readCurrentCatalog(
          AND products.id = ANY($1)`,
       [productIds],
     ),
-    client.query<DatabaseRow>(
+    client.query<OrderRow>(
       `SELECT choices.id, choices.product_id, choices.portion_label, choices.price, choices.is_available
        FROM product_price_choices choices
        JOIN products ON products.id = choices.product_id
@@ -275,7 +268,7 @@ async function readCurrentCatalog(
          AND products.id = ANY($1)`,
       [productIds],
     ),
-    client.query<DatabaseRow>(
+    client.query<OrderRow>(
       `SELECT DISTINCT assignments.category_id, groups.id, groups.selection_type, groups.min_select, groups.max_select
        FROM category_modifier_groups assignments
        JOIN modifier_groups groups ON groups.id = assignments.group_id
@@ -288,7 +281,7 @@ async function readCurrentCatalog(
 `,
       [productIds],
     ),
-    client.query<DatabaseRow>(
+    client.query<OrderRow>(
       `SELECT options.group_id, options.id, options.name, options.price_delta, options.is_default, options.is_available
        FROM modifier_options options
        JOIN modifier_groups groups ON groups.id = options.group_id
@@ -308,10 +301,10 @@ async function readCurrentCatalog(
 }
 
 function buildCatalogProducts(
-  productRows: DatabaseRow[],
-  choiceRows: DatabaseRow[],
-  groupRows: DatabaseRow[],
-  optionRows: DatabaseRow[],
+  productRows: OrderRow[],
+  choiceRows: OrderRow[],
+  groupRows: OrderRow[],
+  optionRows: OrderRow[],
 ): readonly OrderCatalogProduct[] {
   const choicesByProductId = new Map<string, OrderCatalogPriceChoice[]>();
 
@@ -390,7 +383,7 @@ async function insertOrder(
     orderDay.replaceAll("-", "") +
     "-" +
     dailyNumber.toString().padStart(3, "0");
-  const insertedOrder = await client.query<DatabaseRow>(
+  const insertedOrder = await client.query<OrderRow>(
     `INSERT INTO orders (
        number, customer_id, idempotency_key, request_fingerprint, total, order_day, daily_number, pickup_slot_start, pickup_slot_end
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -411,7 +404,7 @@ async function insertOrder(
   const orderId = readString(row, "id");
 
   for (const [itemSortOrder, item] of snapshot.items.entries()) {
-    const insertedItem = await client.query<DatabaseRow>(
+    const insertedItem = await client.query<OrderRow>(
       `INSERT INTO order_items (
          order_id, product_id, price_choice_id, product_name, portion_label, quantity, unit_total, line_total, sort_order
        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -454,7 +447,7 @@ async function insertOrder(
     pickupSlot,
     rejection: null,
     number: readString(row, "number"),
-    stage: readOrderStage(row),
+    stage: readOrderStage(row, "stage"),
     total: readNonNegativeInteger(row, "total"),
     items: snapshot.items,
   };
@@ -464,7 +457,7 @@ async function allocateDailyNumber(
   client: TransactionClient,
   orderDay: string,
 ): Promise<number> {
-  const result = await client.query<DatabaseRow>(
+  const result = await client.query<OrderRow>(
     `INSERT INTO order_daily_counters (order_day, last_number)
      VALUES ($1, 1)
      ON CONFLICT (order_day) DO UPDATE
@@ -480,30 +473,14 @@ async function allocateDailyNumber(
   );
 }
 
-function readAcceptsNewOrders(rows: DatabaseRow[]): boolean {
+function readAcceptsNewOrders(rows: OrderRow[]): boolean {
   return readBoolean(
     requireSingleRow(rows, "accepts_new_orders setting"),
     "value",
   );
 }
 
-function readOrderStage(row: DatabaseRow): OrderStage {
-  const stage = readString(row, "stage");
-
-  if (
-    stage === "CREATED" ||
-    stage === "ACCEPTED" ||
-    stage === "PREPARING" ||
-    stage === "READY" ||
-    stage === "ISSUED"
-  ) {
-    return stage;
-  }
-
-  throw new Error("Invalid PostgreSQL row field: stage");
-}
-
-function readSelectionType(row: DatabaseRow): "single" | "multiple" {
+function readSelectionType(row: OrderRow): "single" | "multiple" {
   const selectionType = readString(row, "selection_type");
 
   if (selectionType !== "single" && selectionType !== "multiple") {
@@ -513,65 +490,21 @@ function readSelectionType(row: DatabaseRow): "single" | "multiple" {
   return selectionType;
 }
 
-function readString(row: DatabaseRow, key: string): string {
-  const value = row[key];
-
-  if (typeof value !== "string") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNullableString(row: DatabaseRow, key: string): string | null {
-  return row[key] === null ? null : readString(row, key);
-}
-
-function readBoolean(row: DatabaseRow, key: string): boolean {
+function readBoolean(row: OrderRow, key: string): boolean {
   const value = row[key];
 
   if (typeof value !== "boolean") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
+    throw invalidOrderRowField(key);
   }
 
   return value;
 }
 
-function readInteger(row: DatabaseRow, key: string): number {
-  const value = row[key];
-
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readPositiveInteger(row: DatabaseRow, key: string): number {
-  const value = readInteger(row, key);
-
-  if (value < 1) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNonNegativeInteger(row: DatabaseRow, key: string): number {
-  const value = readInteger(row, key);
-
-  if (value < 0) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNullableInteger(row: DatabaseRow, key: string): number | null {
+function readNullableInteger(row: OrderRow, key: string): number | null {
   return row[key] === null ? null : readInteger(row, key);
 }
 
-function requireSingleRow(rows: DatabaseRow[], context: string): DatabaseRow {
+function requireSingleRow(rows: OrderRow[], context: string): OrderRow {
   if (rows.length !== 1 || rows[0] === undefined) {
     throw new Error("PostgreSQL returned invalid " + context + " row count");
   }

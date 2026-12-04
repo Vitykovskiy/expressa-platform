@@ -1,11 +1,8 @@
-import type {
-  AvailabilityItem,
-  AvailabilityPendingChange,
-} from "../availability.types";
+import type { AvailabilityItem } from "../availability.types";
 
 export interface AvailabilityToggleRowProps {
   readonly item: AvailabilityItem;
   readonly disabled: boolean;
-  readonly pendingPhase: AvailabilityPendingChange["phase"] | null;
+  readonly busy: boolean;
   readonly divider: boolean;
 }

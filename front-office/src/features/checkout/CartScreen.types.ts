@@ -1,11 +1,8 @@
-import type {
-  RepeatResult,
-  RepeatWarning,
-} from "@/entities/customer/model/cart.store.types";
 import type { CartItem } from "@/entities/customer/model/customer.types";
+import type { CheckoutStatus } from "./checkout.store.types";
 
-export type CartIntakeRecovery = {
-  status: "idle" | "pending" | "failed";
+type CartIntakeRecovery = {
+  pending: boolean;
   /** Последний подтверждённый отказ сохраняется до успешного свежего чтения. */
   confirmedClosed: boolean;
 };
@@ -18,8 +15,6 @@ type CartScreenBaseProps = {
   itemsLocked?: boolean;
   requiresPhoneConfirmation?: boolean;
   items: CartItem[];
-  repeatWarnings?: RepeatWarning[];
-  repeatResult?: RepeatResult | null;
   unavailableItemIds?: string[];
   optionsRequiredItemIds?: string[];
 };
@@ -30,15 +25,12 @@ type CartScreenReconfirmationProps = CartScreenBaseProps & {
 };
 
 type CartScreenRegularProps = CartScreenBaseProps & {
-  checkoutState?: Exclude<CartScreenCheckoutState, "reconfirmation-required">;
+  checkoutState?: Exclude<CheckoutStatus, "reconfirmation-required">;
   reconfirmedTotalRub?: never;
 };
 
 export type CartScreenProps =
   CartScreenReconfirmationProps | CartScreenRegularProps;
-
-export type CartScreenCheckoutState =
-  "idle" | "submitting" | "reconfirmation-required" | "succeeded" | "error";
 
 export type CartScreenEmits = {
   editItem: [itemId: string, listScrollTop: number];
@@ -46,5 +38,4 @@ export type CartScreenEmits = {
   updateQuantity: [itemId: string, nextQuantity: number];
   continueShopping: [];
   checkout: [];
-  reconfirm: [];
 };

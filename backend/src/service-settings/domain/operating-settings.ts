@@ -1,4 +1,8 @@
-import { minuteTimePattern, weekLength } from "./operating-settings.constants";
+import {
+  minuteTimePattern,
+  slotCapacityMaximum,
+  weekLength,
+} from "./operating-settings.constants";
 import type {
   DailyHours,
   OperatingSettingsInput,
@@ -34,12 +38,13 @@ export function isWeeklyHours(hours: unknown): hours is readonly DailyHours[] {
 }
 
 export function validateOperatingSettings(value: OperatingSettingsInput): void {
-  if (
-    !isWeeklyHours(value.weeklyHours) ||
-    !Number.isInteger(value.slotCapacity) ||
-    value.slotCapacity < 1 ||
-    value.slotCapacity > 2147483647
-  ) {
+  const { weeklyHours, slotCapacity } = value;
+
+  if (!isWeeklyHours(weeklyHours) || !isSlotCapacity(slotCapacity)) {
     throw new InvalidOperatingSettingsError();
   }
+}
+
+export function isSlotCapacity(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= slotCapacityMaximum;
 }

@@ -201,12 +201,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isRefreshToken(value: string): boolean {
-  const [sessionId, secret] = value.split(".");
+  const [sessionId, secret, extra] = value.split(".");
 
   if (
     sessionId === undefined ||
     secret === undefined ||
-    value.split(".").length !== 2 ||
+    extra !== undefined ||
     !isUuid(sessionId) ||
     !isBase64Url(secret)
   ) {

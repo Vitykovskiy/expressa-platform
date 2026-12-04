@@ -1,14 +1,14 @@
 <template>
-  <span class="operations-badge" :class="badgeClass">{{ props.label }}</span>
+  <span class="operations-badge" :class="`operations-badge--${props.tone}`">
+    {{ props.label }}
+  </span>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
 import type { OperationsBadgeProps } from "./OperationsBadge.types";
 import "./operations.tokens.css";
 
 const props = defineProps<OperationsBadgeProps>();
-const badgeClass = computed(() => `operations-badge--${props.tone}`);
 </script>
 
 <style scoped>

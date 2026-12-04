@@ -3,7 +3,7 @@
     <div class="settings-form__scroll">
       <SettingsFields
         :model-value="props.modelValue"
-        :disabled="fieldsDisabled"
+        :disabled="props.locked"
         :errors="props.errors"
         @update:model-value="emit('update:modelValue', $event)"
       />
@@ -13,7 +13,7 @@
         class="settings-form__save"
         :label="saveLabel"
         type="submit"
-        :disabled="saveDisabled"
+        :disabled="!props.canSave"
       />
     </footer>
   </form>
@@ -31,12 +31,10 @@ import type {
 const props = defineProps<SettingsFormProps>();
 const emit = defineEmits<SettingsFormEmits>();
 
-const fieldsDisabled = computed(() => props.saving || props.locked);
-const saveDisabled = computed(() => props.saving || !props.canSave);
 const saveLabel = computed(() => (props.saving ? "Сохранение…" : "Сохранить"));
 
 function save() {
-  if (saveDisabled.value) {
+  if (!props.canSave) {
     return;
   }
 

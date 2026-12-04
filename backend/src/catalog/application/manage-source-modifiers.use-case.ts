@@ -7,6 +7,7 @@ import { normalizeModifierDefaults } from "../domain/modifier-option-defaults";
 import type {
   AdminModifierGroup,
   AdminModifierOption,
+  ModifierGroupDetails,
 } from "../domain/modifier-admin.policy.types";
 import type { ModifiersUnitOfWork } from "./modifiers.repository.types";
 import type {
@@ -27,33 +28,28 @@ export class ManageSourceModifiersUseCase {
     return this.unitOfWork
       .run(
         async (repository) => {
-          let before: AdminModifierGroup | null = null;
-
-          if (groupId !== null) {
-            before = assertCurrentModifierGroup(
-              await repository.findGroupById(groupId),
-            );
-          }
+          const before =
+            groupId === null
+              ? null
+              : assertCurrentModifierGroup(
+                  await repository.findGroupById(groupId),
+                );
 
           const options = normalizeModifierDefaults(before?.options ?? []);
-          const details = {
+          const details: ModifierGroupDetails = {
             name: input.name,
-            selectionType: input.singleSelection
-              ? ("single" as const)
-              : ("multiple" as const),
+            selectionType: input.singleSelection ? "single" : "multiple",
             minSelect: 0,
             maxSelect: input.singleSelection ? 1 : options.length,
             isActive: before?.isActive ?? true,
           };
 
           assertPublishableModifierGroup(details, options);
-          let after: AdminModifierGroup;
 
-          if (before === null) {
-            after = await repository.createGroup(details, options);
-          } else {
-            after = await repository.updateGroup(before.id, details, options);
-          }
+          const after =
+            before === null
+              ? await repository.createGroup(details, options)
+              : await repository.updateGroup(before.id, details, options);
 
           return { before, after };
         },

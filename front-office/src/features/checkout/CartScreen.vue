@@ -99,13 +99,10 @@ const isEditingLocked = computed(
   () => isSubmitting.value || props.itemsLocked === true,
 );
 const isIntakeUnavailable = computed(() => props.acceptsNewOrders === false);
-const isIntakeChecking = computed(
-  () => props.intakeRecovery?.status === "pending",
-);
 const showIntakeStatus = computed(
   () =>
     isIntakeUnavailable.value &&
-    (props.intakeRecovery?.status !== "pending" ||
+    (props.intakeRecovery?.pending !== true ||
       props.intakeRecovery.confirmedClosed),
 );
 const intakeMessage = computed(() => {
@@ -122,7 +119,8 @@ const isCheckoutDisabled = computed(
   () =>
     isSubmitting.value ||
     (isIntakeUnavailable.value &&
-      (isIntakeChecking.value || unavailableItemIdSet.value.size === 0)),
+      (props.intakeRecovery?.pending === true ||
+        unavailableItemIdSet.value.size === 0)),
 );
 const checkoutLabel = computed(() =>
   props.requiresPhoneConfirmation && unavailableItemIdSet.value.size === 0
@@ -147,12 +145,6 @@ function editItem(itemId: string): void {
 
 function emitCheckout(): void {
   if (isCheckoutDisabled.value) {
-    return;
-  }
-
-  if (needsReconfirmation.value) {
-    emit("reconfirm");
-
     return;
   }
 

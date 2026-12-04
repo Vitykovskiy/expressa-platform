@@ -2,12 +2,8 @@ import { ExpiredOtpCodeError, InvalidOtpCodeError } from "./auth.errors";
 import type { OtpChallenge } from "./auth.types";
 import { otpCodePattern, otpMaxAttempts } from "./otp-policy.constants";
 
-export function isOtpCode(value: string): boolean {
-  return otpCodePattern.test(value);
-}
-
 export function assertValidOtpCode(value: string): void {
-  if (!isOtpCode(value)) {
+  if (!otpCodePattern.test(value)) {
     throw new InvalidOtpCodeError();
   }
 }

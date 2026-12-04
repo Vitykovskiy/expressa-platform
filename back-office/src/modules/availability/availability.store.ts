@@ -7,7 +7,6 @@ import type {
   AvailabilityContext,
   AvailabilityGroup,
   AvailabilityItem,
-  AvailabilityPendingChange,
   AvailabilityScrollPosition,
   AvailabilityTarget,
 } from "./availability.types";
@@ -17,7 +16,7 @@ export const useAvailabilityStore = defineStore("availability", () => {
   const groups = shallowRef<readonly AvailabilityGroup[]>([]);
   const selectedGroup = shallowRef<string | null>(null);
   const phase = shallowRef<"idle" | "loading" | "ready" | "error">("idle");
-  const pendingChange = shallowRef<AvailabilityPendingChange | null>(null);
+  const pendingChange = shallowRef<AvailabilityTarget | null>(null);
   const stale = shallowRef(false);
   const readRevision = shallowRef(0);
   const sessionExpired = shallowRef(false);
@@ -178,14 +177,14 @@ export const useAvailabilityStore = defineStore("availability", () => {
 
     const current = findCurrentItem(target);
 
-    if (current === undefined || current.disabledReason !== null) {
+    if (current === undefined || current.disabledByProduct) {
       return;
     }
 
     const controller = new AbortController();
 
     writing = controller;
-    pendingChange.value = { target, phase: "sending" };
+    pendingChange.value = { id: target.id, type: target.type };
     notice.clear("availability");
     const outcome = await changeAvailability(
       owner.accessToken,
@@ -214,7 +213,6 @@ export const useAvailabilityStore = defineStore("availability", () => {
     }
 
     // Ответ записи подтверждает одну строку; вся иерархия требует нового чтения.
-    pendingChange.value = { target, phase: "refreshing" };
     await load();
 
     if (context === owner) {

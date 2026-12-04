@@ -56,8 +56,6 @@ export function ordersLocation(
 ): RouteLocationRaw {
   const nextQuery = { ...query };
 
-  delete nextQuery.section;
-
   for (const [key, value] of [
     ["number", request.number],
     ["stage", request.stage],

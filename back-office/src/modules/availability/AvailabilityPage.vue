@@ -26,11 +26,6 @@
           announce
           @action="availability.refresh"
         />
-        <OperationsScreenState
-          v-else-if="empty"
-          :icon="emptyIcon"
-          title="Меню пусто"
-        />
         <AvailabilityGroups
           v-else
           :groups="availability.visibleGroups"
@@ -61,7 +56,6 @@ import { useOperationsReadState } from "../../shared/ui/operations/useOperations
 import { useAvailabilityStore } from "./availability.store";
 import AvailabilityFilters from "./components/AvailabilityFilters.vue";
 import AvailabilityGroups from "./components/AvailabilityGroups.vue";
-import emptyIcon from "./components/assets/empty.svg";
 import type {
   AvailabilityPageProps,
   AvailabilityScrollElement,
@@ -86,9 +80,6 @@ const showSkeleton = computed(
   () =>
     readFailure.value !== "offline" &&
     (availability.phase === "idle" || availability.phase === "loading"),
-);
-const empty = computed(
-  () => availability.phase === "ready" && availability.groups.length === 0,
 );
 const commandsDisabled = computed(
   () =>

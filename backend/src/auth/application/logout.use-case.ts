@@ -2,10 +2,8 @@ import type { AuthCrypto } from "./auth-crypto.types";
 import type { AuthRepository } from "./auth-repository.types";
 import type { Clock } from "./clock.types";
 import { AccessDeniedError } from "../domain/auth.errors";
-import type {
-  LogoutPushSubscription,
-  RefreshTokenParts,
-} from "./logout.use-case.types";
+import type { LogoutPushSubscription } from "./logout.use-case.types";
+import { readRefreshTokenSessionId } from "./refresh-token";
 
 export class LogoutUnavailableError extends Error {
   constructor() {
@@ -28,12 +26,12 @@ export class LogoutUseCase {
       return this.logoutSession(refreshToken);
     }
 
-    const parsedCredential = tryParseRefreshToken(refreshToken);
+    const sessionId = readRefreshTokenSessionId(refreshToken);
     const refreshHash = this.crypto.hashRefreshToken(refreshToken);
 
     try {
       await this.repository.logoutSessionWithPushSubscription(
-        parsedCredential?.sessionId ?? null,
+        sessionId,
         refreshHash,
         subscription,
         this.clock.now(),
@@ -44,7 +42,12 @@ export class LogoutUseCase {
   }
 
   private async logoutSession(refreshToken: string): Promise<void> {
-    const parsedCredential = parseRefreshToken(refreshToken);
+    const sessionId = readRefreshTokenSessionId(refreshToken);
+
+    if (sessionId === null) {
+      throw new AccessDeniedError();
+    }
+
     const refreshHash = this.crypto.hashRefreshToken(refreshToken);
 
     if (refreshHash === null) {
@@ -53,7 +56,7 @@ export class LogoutUseCase {
 
     try {
       await this.repository.logoutSession(
-        parsedCredential.sessionId,
+        sessionId,
         refreshHash,
         this.clock.now(),
       );
@@ -61,39 +64,4 @@ export class LogoutUseCase {
       throw new LogoutUnavailableError();
     }
   }
-}
-
-function tryParseRefreshToken(value: string): RefreshTokenParts | null {
-  try {
-    return parseRefreshToken(value);
-  } catch (error) {
-    if (error instanceof AccessDeniedError) {
-      return null;
-    }
-
-    throw error;
-  }
-}
-
-function parseRefreshToken(value: string): RefreshTokenParts {
-  const parts = value.split(".");
-  const [sessionId, secret] = parts;
-
-  if (
-    parts.length !== 2 ||
-    sessionId === undefined ||
-    secret === undefined ||
-    !isUuid(sessionId) ||
-    secret === ""
-  ) {
-    throw new AccessDeniedError();
-  }
-
-  return { sessionId, secret };
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
 }

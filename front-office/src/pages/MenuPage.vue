@@ -35,10 +35,11 @@ import { computed, onMounted, watch } from "vue";
 import MenuFlow from "@/features/menu/MenuFlow.vue";
 import MenuRootScreen from "@/features/menu/MenuRootScreen.vue";
 import type {
-  MenuFlowScreen,
+  MenuFlowEmits,
   MenuShellCommand,
 } from "@/features/menu/MenuFlow.types";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
+import { menuMessages } from "@/entities/customer/model/menu.store.constants";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
@@ -46,12 +47,8 @@ const menuStore = useMenuStore();
 const { notify } = useCustomerNotifications();
 const props = defineProps<{
   menuShellCommand?: MenuShellCommand | null;
-  menuScreen?: MenuFlowScreen;
 }>();
-const emit = defineEmits<{
-  menuScreenChange: [screen: MenuFlowScreen];
-  menuShellCommandAck: [requestId: number];
-}>();
+const emit = defineEmits<MenuFlowEmits>();
 const isLoading = computed(
   () => menuStore.status === "idle" || menuStore.status === "loading",
 );
@@ -63,8 +60,8 @@ onMounted(() => {
 watch(
   () => menuStore.status,
   (status) => {
-    if (status === "error" && menuStore.errorMessage) {
-      notify(menuStore.errorMessage);
+    if (status === "error") {
+      notify(menuMessages.loadFailed);
     }
   },
 );

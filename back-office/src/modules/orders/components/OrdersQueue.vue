@@ -18,10 +18,11 @@
 
 <script setup lang="ts">
 import OrderCard from "./OrderCard.vue";
-import type { OrdersQueueProps, OrdersQueueEmits } from "./OrdersQueue.types";
+import type { OrderCardEmits } from "./OrderCard.types";
+import type { OrdersQueueProps } from "./OrdersQueue.types";
 
 const props = defineProps<OrdersQueueProps>();
-const emit = defineEmits<OrdersQueueEmits>();
+const emit = defineEmits<OrderCardEmits>();
 </script>
 
 <style scoped>

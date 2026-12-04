@@ -160,27 +160,14 @@ const context = computed(() => ({
   accessToken: props.session.accessToken,
 }));
 const title = computed(() => route.meta.title ?? "Expressa");
-const showCatalog = computed(
-  () => section.value === "catalog" && administrator.value,
-);
-const showSettings = computed(
-  () => section.value === "settings" && administrator.value,
-);
 const routeRefusal = computed(() =>
   route.meta.administratorOnly && !administrator.value
     ? "Раздел доступен только администратору."
     : null,
 );
-const navigationQuery = computed(() => {
-  const query = { ...route.query };
-
-  delete query.section;
-
-  return query;
-});
 const ordersLocation = computed(() => ({
   name: "orders",
-  query: navigationQuery.value,
+  query: route.query,
   hash: route.hash,
 }));
 
@@ -198,7 +185,7 @@ const navigation = computed(() =>
         label: meta.title ?? "Expressa",
         to: {
           name: item.section,
-          query: navigationQuery.value,
+          query: route.query,
           hash: route.hash,
         },
       },
@@ -216,7 +203,7 @@ const pageProps = computed(() => {
     settings: {},
   } satisfies Record<AppSection, object>;
 
-  return byName[route.name as AppSection];
+  return byName[section.value];
 });
 const pageEvents = computed(() =>
   section.value === "settings"
@@ -271,13 +258,13 @@ function activateSectionOwners() {
   settings.deactivate();
   catalog.deactivate();
 
-  if (showCatalog.value) {
+  if (section.value === "catalog" && administrator.value) {
     void catalog.activate(context.value);
   }
 
   notifications.activate(context.value);
 
-  if (showSettings.value) {
+  if (section.value === "settings" && administrator.value) {
     void settings.activate(context.value);
   }
 }

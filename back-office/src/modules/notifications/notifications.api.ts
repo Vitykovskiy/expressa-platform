@@ -101,23 +101,17 @@ function parsePushInspection(body: unknown): PushInspection | null {
 export async function changePush(
   accessToken: string,
   command: PushCommand,
-): Promise<PushOutcome<string | null>> {
+): Promise<PushOutcome<PushInspection>> {
+  const body = {
+    subscription: command.proof,
+    expectedVersion: command.expectedVersion,
+  };
   const result = await requestApi(
     `${PUSH_ENDPOINT}/subscriptions/association`,
     {
       method: command.action === "disable" ? "DELETE" : "PUT",
       accessToken,
-      body:
-        command.action === "disable"
-          ? {
-              subscription: command.proof,
-              expectedVersion: command.expectedVersion,
-            }
-          : {
-              subscription: command.proof,
-              expectedVersion: command.expectedVersion,
-              action: "enable",
-            },
+      body: command.action === "disable" ? body : { ...body, action: "enable" },
     },
   );
 
@@ -126,7 +120,7 @@ export async function changePush(
     result.status === 204 &&
     command.action === "disable"
   ) {
-    return { kind: "confirmed", value: null };
+    return { kind: "confirmed", value: { association: "none", version: null } };
   }
 
   if (isStaffAccessDenied(result)) {
@@ -145,24 +139,11 @@ export async function changePush(
     return { kind: "unknown" };
   }
 
-  const body = result.body;
+  const inspection = parsePushInspection(result.body);
 
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    !("association" in body) ||
-    body.association !== "current"
-  ) {
+  if (inspection?.association !== "current") {
     return { kind: "unknown" };
   }
 
-  if (
-    !("version" in body) ||
-    typeof body.version !== "string" ||
-    !PUSH_UUID.test(body.version)
-  ) {
-    return { kind: "unknown" };
-  }
-
-  return { kind: "confirmed", value: body.version };
+  return { kind: "confirmed", value: inspection };
 }

@@ -1,4 +1,11 @@
-import type { AuthState } from "@/entities/customer/model/customer.types";
+export type AuthStep = "phone" | "otp" | "register";
+
+export interface AuthState {
+  step: AuthStep;
+  name: string;
+  phone: string;
+  errorMessage?: string;
+}
 
 export interface AuthFormProps {
   state: AuthState;

@@ -7,10 +7,8 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import type {
-  OriginGuardConfiguration,
-  OriginRequest,
-} from "./origin.guard.types";
+import type { OriginGuardConfiguration } from "./origin.guard.types";
+import { hasRequestHeaders } from "./request-headers";
 import { originGuardConfigurationToken } from "../auth.constants";
 
 @Injectable()
@@ -22,7 +20,7 @@ export class OriginGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<unknown>();
-    const origin = isOriginRequest(request)
+    const origin = hasRequestHeaders(request)
       ? normalizeOrigin(request.headers.origin)
       : null;
 
@@ -43,16 +41,6 @@ export class OriginGuard implements CanActivate {
 
     return true;
   }
-}
-
-function isOriginRequest(value: unknown): value is OriginRequest {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "headers" in value &&
-    typeof value.headers === "object" &&
-    value.headers !== null
-  );
 }
 
 function normalizeOrigin(value: unknown): string | null {

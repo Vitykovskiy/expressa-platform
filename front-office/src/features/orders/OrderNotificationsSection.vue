@@ -63,7 +63,6 @@ let observer: IntersectionObserver | null = null;
 let observationGeneration = 0;
 let observationDisposed = false;
 
-const failed = computed(() => notifications.state === "failed_enable");
 const visible = computed(
   () =>
     props.eligible &&
@@ -73,7 +72,7 @@ const visible = computed(
     !storageUnavailable.value &&
     (notifications.state === "off_current" ||
       notifications.state === "other_account" ||
-      failed.value) &&
+      notifications.state === "failed_enable") &&
     (!hasNotificationInvitationChoice(props.accountId) ||
       exposureRecordedThisVisit.value),
 );
@@ -84,22 +83,19 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   observationDisposed = true;
-  observationGeneration += 1;
-  observer?.disconnect();
+  stopObserving();
 });
 watch(visible, (isVisible) => {
   if (isVisible) {
     void observeExposure();
   } else {
-    observationGeneration += 1;
-    observer?.disconnect();
+    stopObserving();
   }
 });
 watch(
   () => props.accountId,
   () => {
-    observationGeneration += 1;
-    observer?.disconnect();
+    stopObserving();
     dismissed.value = false;
     exposureRecordedThisVisit.value = false;
     storageUnavailable.value = false;
@@ -107,16 +103,21 @@ watch(
   },
 );
 
+function stopObserving(): void {
+  observationGeneration += 1;
+  observer?.disconnect();
+}
+
 async function observeExposure(): Promise<void> {
   const accountId = props.accountId;
   const generation = observationGeneration;
+  const isCurrent = () =>
+    !observationDisposed &&
+    generation === observationGeneration &&
+    accountId === props.accountId;
 
   await nextTick();
-  if (
-    observationDisposed ||
-    generation !== observationGeneration ||
-    accountId !== props.accountId
-  ) {
+  if (!isCurrent()) {
     return;
   }
 
@@ -128,13 +129,7 @@ async function observeExposure(): Promise<void> {
   }
 
   observer = new IntersectionObserver((entries) => {
-    if (
-      observationDisposed ||
-      generation !== observationGeneration ||
-      accountId !== props.accountId ||
-      target !== section.value ||
-      !visible.value
-    ) {
+    if (!isCurrent() || target !== section.value || !visible.value) {
       return;
     }
 
@@ -165,7 +160,7 @@ async function observeExposure(): Promise<void> {
 async function enable(): Promise<void> {
   exposureRecordedThisVisit.value = true;
   rememberChoice();
-  await notifications.enable(notifications.association === "other");
+  await notifications.enable();
 
   if (notifications.state === "denied") {
     notify(orderNotificationsMessages.blocked);

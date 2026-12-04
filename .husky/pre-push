@@ -18,7 +18,7 @@ trap 'rm -f "$changed_paths"' EXIT HUP INT TERM
 run_all=0
 has_push_ref=0
 
-while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+while IFS=' ' read -r local_ref local_sha _remote_ref remote_sha; do
   [ -n "$local_ref" ] || continue
   has_push_ref=1
 
@@ -61,19 +61,8 @@ run_application() {
   )
 }
 
-if [ "$run_all" -eq 1 ]; then
-  run_application backend
-  run_application front-office
-  run_application back-office
-  exit 0
-fi
-
-if grep -q '^backend/' "$changed_paths"; then
-  run_application backend
-fi
-if grep -q '^front-office/' "$changed_paths"; then
-  run_application front-office
-fi
-if grep -q '^back-office/' "$changed_paths"; then
-  run_application back-office
-fi
+for contour in backend front-office back-office; do
+  if [ "$run_all" -eq 1 ] || grep -q "^$contour/" "$changed_paths"; then
+    run_application "$contour"
+  fi
+done

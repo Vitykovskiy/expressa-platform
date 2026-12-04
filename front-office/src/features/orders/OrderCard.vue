@@ -33,7 +33,7 @@
     </p>
     <div v-if="isOpen" :id="detailsId" class="order-card__details">
       <ul class="order-card__items" aria-label="Состав заказа">
-        <li v-for="item in props.order.items" :key="itemKey(item)">
+        <li v-for="item in props.order.items" :key="orderItemKey(item)">
           <span class="order-card__item-main">
             <span
               >{{ item.productName
@@ -78,10 +78,11 @@ import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import type { OrderCardEmits, OrderCardProps } from "./OrderCard.types";
-import type { OrderItem } from "@/shared/api/orders.api";
+import { orderItemKey } from "./order-item-key";
 import {
   formatCustomerOrderNumber,
   formatOrderCreatedAt,
+  isOrderIssued,
   isOrderRejected,
 } from "./order-status";
 import { orderStatusMessages } from "./order-status.constants";
@@ -101,9 +102,7 @@ const statusClass = computed(() =>
 const displayedStageLabel = computed(() =>
   rejected.value ? orderStatusMessages.rejected : props.stageLabel,
 );
-const canRepeat = computed(
-  () => !rejected.value && props.order.stage === "ISSUED",
-);
+const canRepeat = computed(() => isOrderIssued(props.order));
 
 const formattedCreatedAt = computed(() =>
   formatOrderCreatedAt(props.order.createdAt),
@@ -118,14 +117,6 @@ const disclosureAccessibleName = computed(
   () =>
     `Заказ №${displayedNumber.value}, ${displayedStageLabel.value}, ${formatRubles(props.order.total)}, ${formattedCreatedAt.value}. ${disclosureLabel.value}`,
 );
-
-function itemKey(item: OrderItem): string {
-  return [
-    item.productId,
-    item.priceChoiceId ?? "other",
-    ...item.modifiers.map((modifier) => modifier.modifierOptionId),
-  ].join(":");
-}
 </script>
 
 <style scoped lang="scss">
@@ -315,15 +306,11 @@ function itemKey(item: OrderItem): string {
 .order-card__repeat {
   align-self: start;
   padding: var(--customer-space-5) var(--customer-space-8);
-  color: var(--customer-color-blue-500);
-  background: var(--customer-color-blue-500-10);
+  color: var(--customer-color-text-on-brand);
+  background: var(--customer-color-action-primary);
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
-}
-.order-card__repeat {
-  color: var(--customer-color-text-on-brand);
-  background: var(--customer-color-action-primary);
 }
 .order-card--rejected .order-card__header {
   padding: var(--customer-space-13);

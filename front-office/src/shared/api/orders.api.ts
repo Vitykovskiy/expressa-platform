@@ -1,10 +1,17 @@
 import {
+  bearerHeaders,
+  isArrayOf,
+  isInteger,
+  isNonNegativeInt32,
+  isRecord,
+  isUuid,
+} from "./client";
+import type { ApiRequestClient } from "./client.types";
+import {
   customerOrderStages,
   ordersPaths,
-  ordersPickupSlotDurationMs,
   ordersStatuses,
   ordersTimestampPattern,
-  ordersUuidPattern,
 } from "./orders.api.constants";
 import type {
   CustomerActiveOrderCountResponse,
@@ -18,12 +25,11 @@ import type {
   OrderItemResponse,
   OrderModifier,
   OrderModifierResponse,
-  OrderMetadata,
   OrderPickupSlot,
   OrderRejection,
   OrderResponse,
-  OrdersApiClient,
 } from "./orders.api.types";
+import { pickupSlotDurationMs } from "./pickup-slots.api.constants";
 
 export type {
   CreateOrderItem,
@@ -32,11 +38,10 @@ export type {
   CustomerOrder,
   CustomerOrdersPage,
   OrderItem,
-  OrderModifier,
   OrdersApi,
 } from "./orders.api.types";
 
-export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
+export function createOrdersApi(client: ApiRequestClient): CustomerOrdersApi {
   return {
     async getActiveOrderCount(accessToken): Promise<number> {
       const { count } = await client.request(
@@ -44,7 +49,7 @@ export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
         isActiveOrderCountResponse,
         {
           expectedStatus: ordersStatuses.success,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "GET",
         },
       );
@@ -53,13 +58,13 @@ export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
     },
     async createOrder(accessToken, request, idempotencyKey): Promise<Order> {
       const response = await client.request(
-        ordersPaths.create,
+        ordersPaths.collection,
         isOrderResponse,
         {
           body: request,
           expectedStatus: ordersStatuses.created,
           headers: {
-            authorization: `Bearer ${accessToken}`,
+            ...bearerHeaders(accessToken),
             "idempotency-key": idempotencyKey,
           },
           method: "POST",
@@ -74,7 +79,7 @@ export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
         isCustomerOrderResponse,
         {
           expectedStatus: ordersStatuses.success,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "GET",
         },
       );
@@ -84,14 +89,14 @@ export function createOrdersApi(client: OrdersApiClient): CustomerOrdersApi {
     async listOrders(accessToken, cursor): Promise<CustomerOrdersPage> {
       const path =
         cursor === undefined
-          ? ordersPaths.list
-          : `${ordersPaths.list}?cursor=${encodeURIComponent(cursor)}`;
+          ? ordersPaths.collection
+          : `${ordersPaths.collection}?cursor=${encodeURIComponent(cursor)}`;
       const response = await client.request(
         path,
         isCustomerOrdersPageResponse,
         {
           expectedStatus: ordersStatuses.success,
-          headers: bearer(accessToken),
+          headers: bearerHeaders(accessToken),
           method: "GET",
         },
       );
@@ -108,10 +113,6 @@ function isActiveOrderCountResponse(
   value: unknown,
 ): value is CustomerActiveOrderCountResponse {
   return isRecord(value) && isNonNegativeInt32(value.count);
-}
-
-function bearer(accessToken: string): Record<string, string> {
-  return { authorization: `Bearer ${accessToken}` };
 }
 
 function isOrderResponse(value: unknown): value is OrderResponse {
@@ -149,11 +150,8 @@ function isCustomerOrderResponse(
 
 function isOrderMetadata(value: Record<string, unknown>): boolean {
   return (
-    (!("pickupSlot" in value) ||
-      value.pickupSlot === null ||
-      isPickupSlot(value.pickupSlot)) &&
-    (!("rejection" in value) ||
-      value.rejection === null ||
+    (value.pickupSlot === null || isPickupSlot(value.pickupSlot)) &&
+    (value.rejection === null ||
       (value.stage !== "ISSUED" && isRejection(value.rejection)))
   );
 }
@@ -164,7 +162,7 @@ function isPickupSlot(value: unknown): value is OrderPickupSlot {
     isTimestamp(value.startsAt) &&
     isTimestamp(value.endsAt) &&
     Date.parse(value.endsAt) - Date.parse(value.startsAt) ===
-      ordersPickupSlotDurationMs
+      pickupSlotDurationMs
   );
 }
 
@@ -223,36 +221,16 @@ function toOrder(response: OrderResponse): Order {
     stage: response.stage,
     total: response.total,
     items: response.items.map(toOrderItem),
-    ...toOrderMetadata(response),
+    pickupSlot:
+      response.pickupSlot === null ? null : { ...response.pickupSlot },
+    rejection: response.rejection === null ? null : { ...response.rejection },
   };
 }
 
 function toCustomerOrder(response: CustomerOrderResponse): CustomerOrder {
   return {
     createdAt: response.createdAt,
-    id: response.id,
-    items: response.items.map(toOrderItem),
-    number: response.number,
-    stage: response.stage,
-    total: response.total,
-    ...toOrderMetadata(response),
-  };
-}
-
-function toOrderMetadata(response: OrderMetadata): OrderMetadata {
-  return {
-    ...(response.pickupSlot === undefined
-      ? {}
-      : {
-          pickupSlot:
-            response.pickupSlot === null ? null : { ...response.pickupSlot },
-        }),
-    ...(response.rejection === undefined
-      ? {}
-      : {
-          rejection:
-            response.rejection === null ? null : { ...response.rejection },
-        }),
+    ...toOrder(response),
   };
 }
 
@@ -275,27 +253,4 @@ function toOrderModifier(response: OrderModifierResponse): OrderModifier {
     modifierName: response.modifierName,
     priceDelta: response.priceDelta,
   };
-}
-
-function isArrayOf<T>(
-  value: unknown,
-  predicate: (item: unknown) => item is T,
-): value is T[] {
-  return Array.isArray(value) && value.every(predicate);
-}
-
-function isInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value);
-}
-
-function isNonNegativeInt32(value: unknown): value is number {
-  return isInteger(value) && value >= 0 && value <= 2_147_483_647;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUuid(value: unknown): value is string {
-  return typeof value === "string" && ordersUuidPattern.test(value);
 }

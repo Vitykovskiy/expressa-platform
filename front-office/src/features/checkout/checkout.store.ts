@@ -1,7 +1,12 @@
 import { defineStore } from "pinia";
 
+import type { CartItem } from "@/entities/customer/model/customer.types";
 import { ApiError } from "@/shared/api/client";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
+import type {
+  CreateOrderItem,
+  CreateOrderRequest,
+} from "@/shared/api/orders.api";
 import { canonicalUtcPattern } from "@/shared/api/pickup-slots.api.constants";
 import {
   checkoutAttemptKeyPattern,
@@ -16,7 +21,6 @@ import { getCheckoutStoreDependencies } from "./checkout.store.dependencies";
 import type {
   CheckoutAttempt,
   CheckoutErrorCode,
-  CheckoutRequest,
   CheckoutSubmission,
   StoredCheckoutAttempt,
 } from "./checkout.store.types";
@@ -27,10 +31,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
     hasPendingAttemptFor(customerId: string | undefined): boolean {
       return this.attempt !== null && this.attempt.customerId === customerId;
     },
-    restoreAttempt(
-      customerId: string,
-      cartItems: CheckoutSubmission["cartItems"],
-    ): void {
+    restoreAttempt(customerId: string, cartItems: readonly CartItem[]): void {
       if (this.attempt !== null || cartItems.length === 0) {
         return;
       }
@@ -71,7 +72,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       Object.assign(this, initialCheckoutState);
       removeStoredAttempt();
     },
-    confirm(submission: CheckoutSubmission): Promise<unknown> {
+    submit(submission: CheckoutSubmission): Promise<void> {
       if (this.submitPromise !== null) {
         return this.submitPromise;
       }
@@ -80,16 +81,16 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         this.hasPendingAttemptFor(submission.customerId) &&
         this.errorCode === checkoutErrorCodes.network
       ) {
-        return this.retry(submission.accessToken, submission.customerId);
+        return this.send(submission.accessToken);
       }
 
-      if (this.status === checkoutStatuses.reconfirmationRequired) {
-        return Promise.resolve(null);
-      }
-
+      const expectedTotal =
+        this.status === checkoutStatuses.reconfirmationRequired
+          ? this.reconfirmedTotal
+          : undefined;
       const request = createCheckoutRequest(
         submission.cartItems,
-        undefined,
+        expectedTotal,
         submission.pickupSlotStart,
       );
 
@@ -99,7 +100,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
           checkoutMessages.invalidCart,
         );
 
-        return Promise.resolve(null);
+        return Promise.resolve();
       }
 
       this.attempt = createAttempt(
@@ -110,73 +111,13 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       persistAttempt(this.attempt, submission.cartItems);
 
       return this.send(submission.accessToken);
-    },
-    reconfirm(submission: CheckoutSubmission): Promise<unknown> {
-      if (this.submitPromise !== null) {
-        return this.submitPromise;
-      }
-
-      if (
-        this.hasPendingAttemptFor(submission.customerId) &&
-        this.errorCode === checkoutErrorCodes.network
-      ) {
-        return this.retry(submission.accessToken, submission.customerId);
-      }
-
-      if (this.status !== checkoutStatuses.reconfirmationRequired) {
-        return Promise.resolve(null);
-      }
-
-      const request = createCheckoutRequest(
-        submission.cartItems,
-        this.reconfirmedTotal,
-        submission.pickupSlotStart,
-      );
-
-      if (request === null) {
-        this.setError(
-          checkoutErrorCodes.invalidCart,
-          checkoutMessages.invalidCart,
-        );
-
-        return Promise.resolve(null);
-      }
-
-      this.attempt = createAttempt(
-        request,
-        submission.cartItems,
-        submission.customerId,
-      );
-      persistAttempt(this.attempt, submission.cartItems);
-
-      return this.send(submission.accessToken);
-    },
-    retry(accessToken: string, customerId?: string): Promise<unknown> {
-      if (this.submitPromise !== null) {
-        return this.submitPromise;
-      }
-
-      if (
-        !this.hasPendingAttemptFor(customerId) ||
-        this.errorCode !== checkoutErrorCodes.network
-      ) {
-        return Promise.resolve(null);
-      }
-
-      return this.send(accessToken);
-    },
-    reset(): void {
-      if (this.attempt !== null) {
-        return;
-      }
-
-      Object.assign(this, initialCheckoutState);
     },
     resetAfterCartChange(): void {
-      const unavailable = this.unavailableCartItemIds;
-
-      this.reset();
-      this.unavailableCartItemIds = unavailable;
+      if (this.attempt === null) {
+        Object.assign(this, initialCheckoutState, {
+          unavailableCartItemIds: this.unavailableCartItemIds,
+        });
+      }
     },
     setError(code: CheckoutErrorCode, message: string): void {
       this.errorCode = code;
@@ -185,11 +126,11 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       this.status = checkoutStatuses.error;
       this.unavailableCartItemIds = [];
     },
-    send(accessToken: string): Promise<unknown> {
+    send(accessToken: string): Promise<void> {
       const attempt = this.attempt;
 
       if (attempt === null) {
-        return Promise.resolve(null);
+        return Promise.resolve();
       }
 
       this.status = checkoutStatuses.submitting;
@@ -206,21 +147,17 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         )
         .then((order) => {
           if (this.attempt !== attempt) {
-            return null;
+            return;
           }
 
           this.order = order;
           this.status = checkoutStatuses.succeeded;
           this.attempt = null;
-
-          return order;
         })
         .catch((error: unknown) => {
           if (this.attempt === attempt) {
             this.handleError(error, attempt);
           }
-
-          return null;
         })
         .finally(() => {
           if (this.submitPromise === submitPromise) {
@@ -232,13 +169,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
 
       return submitPromise;
     },
-    handleError(
-      error: unknown,
-      attempt: {
-        cartItemIdsByAddressableId: Record<string, string[]>;
-        request: CheckoutRequest;
-      },
-    ): void {
+    handleError(error: unknown, attempt: CheckoutAttempt): void {
       if (!(error instanceof ApiError)) {
         this.setError(checkoutErrorCodes.network, checkoutMessages.retryFailed);
 
@@ -330,11 +261,11 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
 });
 
 function createCheckoutRequest(
-  cartItems: CheckoutSubmission["cartItems"],
+  cartItems: readonly CartItem[],
   expectedTotal?: number | null,
   pickupSlotStart?: string,
-): CheckoutRequest | null {
-  const items: CheckoutRequest["items"] = [];
+): CreateOrderRequest | null {
+  const items: CreateOrderItem[] = [];
 
   for (const cartItem of cartItems) {
     const item = toCheckoutRequestItem(cartItem);
@@ -360,9 +291,9 @@ function createCheckoutRequest(
 }
 
 function createAttempt(
-  request: CheckoutRequest,
-  cartItems: CheckoutSubmission["cartItems"],
-  customerId: string | undefined,
+  request: CreateOrderRequest,
+  cartItems: readonly CartItem[],
+  customerId: string,
   idempotencyKey = getCheckoutStoreDependencies().createIdempotencyKey(),
 ): CheckoutAttempt {
   return {
@@ -385,9 +316,7 @@ function createAttempt(
   };
 }
 
-function getCartFingerprint(
-  cartItems: CheckoutSubmission["cartItems"],
-): string | null {
+function getCartFingerprint(cartItems: readonly CartItem[]): string | null {
   const request = createCheckoutRequest(cartItems);
 
   return request === null
@@ -397,11 +326,11 @@ function getCartFingerprint(
 
 function persistAttempt(
   attempt: CheckoutAttempt,
-  cartItems: CheckoutSubmission["cartItems"],
+  cartItems: readonly CartItem[],
 ): void {
   const cartFingerprint = getCartFingerprint(cartItems);
 
-  if (attempt.customerId === undefined || cartFingerprint === null) {
+  if (cartFingerprint === null) {
     return;
   }
 
@@ -462,13 +391,7 @@ function isStoredCheckoutAttempt(
   );
 }
 
-function getAddressableIds(
-  item: CheckoutSubmission["cartItems"][number],
-): string[] {
-  if (!isPersistedCartItem(item)) {
-    return [];
-  }
-
+function getAddressableIds(item: CartItem): string[] {
   return [
     item.productId,
     ...(item.type === "PRICED" && item.selectedPriceChoice !== null
@@ -478,9 +401,7 @@ function getAddressableIds(
   ];
 }
 
-function toCheckoutRequestItem(
-  cartItem: CheckoutSubmission["cartItems"][number],
-): CheckoutRequest["items"][number] | null {
+function toCheckoutRequestItem(cartItem: CartItem): CreateOrderItem | null {
   if (!isPersistedCartItem(cartItem)) {
     return null;
   }
@@ -497,12 +418,7 @@ function toCheckoutRequestItem(
   };
 }
 
-function isPersistedCartItem(
-  value: CheckoutSubmission["cartItems"][number],
-): value is Extract<
-  CheckoutSubmission["cartItems"][number],
-  { type: "PRICED" | "OTHER" }
-> {
+function isPersistedCartItem(value: CartItem): boolean {
   if (value.type !== "PRICED" && value.type !== "OTHER") {
     return false;
   }
@@ -530,12 +446,8 @@ function isPersistedCartItem(
     : true;
 }
 
-function getCartTotal(
-  cartItems: CheckoutSubmission["cartItems"],
-): number | null {
-  const total = cartItems.reduce((total, item) => {
-    return total + ("lineTotal" in item ? item.lineTotal : NaN);
-  }, 0);
+function getCartTotal(cartItems: readonly CartItem[]): number | null {
+  const total = cartItems.reduce((total, item) => total + item.lineTotal, 0);
 
   return isNonNegativeInteger(total) ? total : null;
 }

@@ -33,3 +33,9 @@ export function getSafeAuthReturnTo(value: unknown): string | undefined {
     return undefined;
   }
 }
+
+export function getSafeAuthReturnQuery(value: unknown): { returnTo?: string } {
+  const returnTo = getSafeAuthReturnTo(value);
+
+  return returnTo === undefined ? {} : { returnTo };
+}

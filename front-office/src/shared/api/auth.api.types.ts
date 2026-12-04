@@ -1,4 +1,4 @@
-import type { ApiClient } from "./client";
+import type { PushSubscriptionRequest } from "./push.api.types";
 
 export type AuthApi = {
   getCurrentUser(accessToken: string): Promise<CurrentUser>;
@@ -8,13 +8,7 @@ export type AuthApi = {
   verifyOtp(phone: string, code: string): Promise<AccessSession>;
 };
 
-export type LogoutPushSubscription = {
-  endpoint: string;
-  keys: {
-    auth: string;
-    p256dh: string;
-  };
-};
+export type LogoutPushSubscription = PushSubscriptionRequest;
 
 export type AccessSession = {
   accessToken: string;
@@ -36,17 +30,7 @@ export type CurrentUser = {
 
 export type CurrentUserProfile = CurrentUser;
 
-export type CurrentUserProfileDto = CurrentUserProfile & {
-  role: "customer" | "barista" | "administrator";
-};
-
-export type AuthProfileApi = Omit<AuthApi, "getCurrentUser"> & {
-  getCurrentUser(accessToken: string): Promise<CurrentUserProfile>;
-};
-
 export type OtpRequestMetadata = {
   expiresInSeconds: number;
   retryAfterSeconds: number;
 };
-
-export type AuthApiClient = Pick<ApiClient, "request">;

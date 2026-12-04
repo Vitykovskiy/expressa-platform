@@ -6,6 +6,8 @@ const order: CustomerOrder = {
   id: "00000000-0000-4000-8000-000000000001",
   number: "1042",
   stage: "ACCEPTED",
+  pickupSlot: null,
+  rejection: null,
   total: 560,
   createdAt: "2026-08-16T12:00:00.000Z",
   items: [

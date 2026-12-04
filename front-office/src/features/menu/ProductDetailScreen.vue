@@ -26,13 +26,13 @@
       </p>
 
       <fieldset
-        v-if="product.priceChoices?.length"
+        v-if="product.priceChoices.length"
         class="product-detail__options"
         aria-label="Размер / порция"
       >
         <div class="product-detail__choices">
           <ui-btn
-            v-for="choice in product.priceChoices ?? []"
+            v-for="choice in product.priceChoices"
             :key="choice.id"
             class="product-detail__choice product-detail__choice--size"
             :class="{
@@ -89,7 +89,10 @@
         <ui-icon-btn
           type="button"
           aria-label="Уменьшить количество"
-          :disabled="!canConfigure || configuration.quantity === 1"
+          :disabled="
+            !canConfigure ||
+            configuration.quantity === minimumProductConfigurationQuantity
+          "
           @click="setQuantity(configuration.quantity - 1)"
         >
           <Minus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -133,13 +136,15 @@ import { formatRubles } from "@/entities/customer/model/money";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
   createProductConfiguration,
-  getProductConfigurationTotals,
+  getProductConfigurationLineTotal,
+  getSelectedOptionIds,
   isProductConfigurationValid,
   selectProductConfigurationPriceChoice,
   setProductConfigurationQuantity,
   toCartItemDraft,
   toggleProductConfigurationOption,
 } from "./product-configuration";
+import { minimumProductConfigurationQuantity } from "./product-configuration.constants";
 import type {
   ProductDetailScreenEmits,
   ProductDetailScreenProps,
@@ -151,10 +156,9 @@ const emit = defineEmits<ProductDetailScreenEmits>();
 const { notify } = useCustomerNotifications();
 
 const configuration = ref(createInitialConfiguration());
-const totals = computed(() =>
-  getProductConfigurationTotals(configuration.value),
+const total = computed(() =>
+  getProductConfigurationLineTotal(configuration.value),
 );
-const total = computed(() => totals.value?.lineTotal ?? null);
 const canConfigure = computed(
   () => props.product.isAvailable && !props.submitPending,
 );
@@ -206,11 +210,7 @@ function toggleOption(groupId: string, optionId: string): void {
 }
 
 function isOptionSelected(groupId: string, optionId: string): boolean {
-  return (
-    configuration.value.selectedModifierGroups
-      .find((group) => group.groupId === groupId)
-      ?.optionIds.includes(optionId) ?? false
-  );
+  return getSelectedOptionIds(configuration.value, groupId).includes(optionId);
 }
 
 function isOptionDisabled(
@@ -225,14 +225,12 @@ function isOptionDisabled(
   const group = configuration.value.product.modifierGroups.find(
     (candidate) => candidate.id === groupId,
   );
-  const selected =
-    configuration.value.selectedModifierGroups.find(
-      (candidate) => candidate.groupId === groupId,
-    )?.optionIds ?? [];
 
   if (group === undefined) {
     return true;
   }
+
+  const selected = getSelectedOptionIds(configuration.value, groupId);
 
   return (
     !selected.includes(optionId) &&
@@ -306,8 +304,6 @@ function createInitialConfiguration(product = props.product) {
   font-weight: var(--customer-font-weight-bold);
   letter-spacing: var(--customer-letter-spacing-overline);
   text-transform: uppercase;
-}
-.product-detail__eyebrow {
   margin: 0 0 var(--customer-space-5);
 }
 .product-detail__title {
@@ -471,9 +467,6 @@ function createInitialConfiguration(product = props.product) {
     width: min(100%, var(--customer-size-content-detail));
     margin-right: 0;
     margin-left: 0;
-  }
-  .product-detail__header {
-    padding: var(--customer-spacing-xl);
   }
   .product-detail__context-row {
     padding-right: 0;

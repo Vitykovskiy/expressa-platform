@@ -58,6 +58,8 @@ function mountCard(
         items: [],
         number: "20260910-001",
         stage,
+        pickupSlot: null,
+        rejection: null,
         total: 320,
       },
       stageLabel: "Статус",

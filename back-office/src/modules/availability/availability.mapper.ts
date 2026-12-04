@@ -68,8 +68,7 @@ function mapModifierGroup(
         controlLabel: `${group.name}, ${option.name}`,
         description: `${option.priceDelta} ₽`,
         persistedAvailable: option.isAvailable,
-        effectiveAvailable: option.isAvailable,
-        disabledReason: null,
+        disabledByProduct: false,
       })),
   };
 }
@@ -89,8 +88,7 @@ function mapProduct(
       description: `${choice.price} ₽`,
       // Выключение товара не меняет сохранённые настройки его размеров.
       persistedAvailable: choice.isAvailable,
-      effectiveAvailable: product.isAvailable && choice.isAvailable,
-      disabledReason: product.isAvailable ? null : "product-unavailable",
+      disabledByProduct: !product.isAvailable,
     }));
 
   return {
@@ -100,16 +98,12 @@ function mapProduct(
     controlLabel: product.name,
     description: product.price === null ? "" : `${product.price} ₽`,
     persistedAvailable: product.isAvailable,
-    effectiveAvailable:
-      product.isAvailable &&
-      (children.length === 0 ||
-        children.some((choice) => choice.effectiveAvailable)),
-    disabledReason: null,
+    disabledByProduct: false,
     children,
   };
 }
 
-export function mapIntake(dto: AvailabilityIntakeDto): AvailabilityStandalone {
+function mapIntake(dto: AvailabilityIntakeDto): AvailabilityStandalone {
   const timestamp =
     dto.updatedAt === null
       ? null
@@ -130,7 +124,6 @@ export function mapIntake(dto: AvailabilityIntakeDto): AvailabilityStandalone {
     controlLabel: "Принимать новые заказы",
     description,
     persistedAvailable: dto.acceptsNewOrders,
-    effectiveAvailable: dto.acceptsNewOrders,
-    disabledReason: null,
+    disabledByProduct: false,
   };
 }

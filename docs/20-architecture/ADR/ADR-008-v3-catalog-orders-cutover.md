@@ -33,6 +33,6 @@ v2 сохранён только там, где путь действитель�
 
 Удалены v2 public menu, v2 product API, v2 customer/staff order reads и customer order commands, прямые push subscription routes. `variant`, `S/M/L`, `product_variants`, `variantId`, `size` и `pricingMode` удалены из schema, domain, OpenAPI и клиентов. Товар имеет одну цену с nullable `portionLabel` или упорядоченные `priceChoices` со стабильными id.
 
-Старый ключ корзины `expressa.customer.cart` удаляется без чтения или преобразования; используется `expressa.customer.cart.v3`. Данные local, test и development намеренно уничтожаются и создаются текущими schema/seed. Такое удаление разрешено [ADR-007](ADR-007-disposable-database-bootstrap.md); migration, backfill, rollback и сохранение прежних данных не поддерживаются.
+Корзина использует ключ `expressa.customer.cart.v3`. Данные local, test и development намеренно уничтожаются и создаются текущими schema/seed. Такое удаление разрешено [ADR-007](ADR-007-disposable-database-bootstrap.md); migration, backfill, rollback и сохранение прежних данных не поддерживаются.
 
 ADR-006 superseded этой записью; его исторический текст не является текущим контрактом.

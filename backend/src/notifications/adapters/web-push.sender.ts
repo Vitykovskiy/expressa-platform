@@ -1,12 +1,13 @@
 import webpush from "web-push";
 import type {
+  PushNotification,
   PushSender,
   PushSubscription,
 } from "../application/push-notifications.types";
 import type { WebPushSenderDependencies } from "./web-push.sender.types";
 
 export class WebPushSender implements PushSender {
-  constructor(private readonly dependencies: WebPushSenderDependencies) {
+  constructor(dependencies: WebPushSenderDependencies) {
     webpush.setVapidDetails(
       dependencies.subject,
       dependencies.publicKey,
@@ -16,7 +17,7 @@ export class WebPushSender implements PushSender {
 
   async send(
     subscription: PushSubscription,
-    notification: { title: string; body: string; orderId: string },
+    notification: PushNotification,
   ): Promise<void> {
     await webpush.sendNotification(
       {

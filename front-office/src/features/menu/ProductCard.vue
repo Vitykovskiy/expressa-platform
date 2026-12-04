@@ -29,9 +29,9 @@
         'product-card__prices--without-description': !description,
       }"
     >
-      <template v-if="props.product.priceChoices?.length">
+      <template v-if="props.product.priceChoices.length">
         <span
-          v-for="choice in props.product.priceChoices ?? []"
+          v-for="choice in props.product.priceChoices"
           :key="choice.id"
           class="product-card__price"
           :class="{ 'product-card__price--unavailable': !choice.isAvailable }"

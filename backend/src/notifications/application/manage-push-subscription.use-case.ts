@@ -2,17 +2,15 @@ import { hasCustomerOrStaffAccess } from "../../auth/domain/staff-access";
 import type { AuthContext } from "../../auth/domain/auth.types";
 import type {
   PushAssociationActor,
-  PushAssociationRepository,
   PushAssociationTransaction,
+  PushAssociationUnitOfWork,
 } from "./push-association.types";
-import type {
-  PushAssociation,
-  PushSubscriptionCommand,
-} from "./push-notifications.types";
+import type { PushAssociation } from "./push-notifications.types";
 import {
   hasPushSubscriptionProof,
   isValidPushSubscriptionProof,
 } from "../domain/push-subscription-proof";
+import type { PushSubscriptionProof } from "../domain/push-subscription-proof.types";
 import { pushAssociationConflictCode } from "./manage-push-subscription.use-case.constants";
 
 export class PushAssociationConflictError extends Error {
@@ -23,11 +21,11 @@ export class PushAssociationUnauthorizedError extends Error {}
 export class PushAssociationAccessDeniedError extends Error {}
 
 export class ManagePushSubscriptionUseCase {
-  constructor(private readonly repository: PushAssociationRepository) {}
+  constructor(private readonly repository: PushAssociationUnitOfWork) {}
 
   async inspect(
     userId: string,
-    subscription: PushSubscriptionCommand,
+    subscription: PushSubscriptionProof,
     actor?: PushAssociationActor,
   ): Promise<PushAssociation> {
     return this.withAuthorization(
@@ -61,7 +59,7 @@ export class ManagePushSubscriptionUseCase {
 
   async associate(
     userId: string,
-    subscription: PushSubscriptionCommand,
+    subscription: PushSubscriptionProof,
     action: "enable" | "transfer",
     expectedVersion: string | null,
     actor?: PushAssociationActor,
@@ -85,7 +83,7 @@ export class ManagePushSubscriptionUseCase {
   private async associateSubscription(
     repository: PushAssociationTransaction,
     userId: string,
-    subscription: PushSubscriptionCommand,
+    subscription: PushSubscriptionProof,
     action: "enable" | "transfer",
     expectedVersion: string | null,
     context: AuthContext,
@@ -130,12 +128,9 @@ export class ManagePushSubscriptionUseCase {
     if (
       !stored ||
       !hasPushSubscriptionProof(stored, subscription) ||
-      stored.associationVersion !== expectedVersion
+      stored.associationVersion !== expectedVersion ||
+      stored.context !== context
     ) {
-      throw new PushAssociationConflictError();
-    }
-
-    if (stored.context !== context) {
       throw new PushAssociationConflictError();
     }
 
@@ -162,7 +157,7 @@ export class ManagePushSubscriptionUseCase {
 
   async deleteAssociation(
     userId: string,
-    subscription: PushSubscriptionCommand,
+    subscription: PushSubscriptionProof,
     expectedVersion: string,
     actor?: PushAssociationActor,
   ): Promise<void> {
@@ -207,10 +202,6 @@ export class ManagePushSubscriptionUseCase {
     ) => Promise<Result>,
   ): Promise<Result> {
     const authorized = requirePushAssociationActor(actor, userId);
-
-    if (this.repository.run === undefined) {
-      throw new Error("Push association transaction is unavailable");
-    }
 
     return this.repository.run(authorized, endpoint, (repository) =>
       operation(repository, authorized.context),

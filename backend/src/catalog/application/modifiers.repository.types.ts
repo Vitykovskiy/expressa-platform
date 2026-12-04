@@ -2,7 +2,6 @@ import type {
   AdminModifierGroup,
   AdminModifierOption,
   ModifierGroupDetails,
-  ModifierOptionDetails,
   ModifierOptionInput,
 } from "../domain/modifier-admin.policy.types";
 
@@ -26,7 +25,6 @@ export type ModifierAuditEvent = {
 export interface ModifiersRepository {
   findGroupById(id: string): Promise<AdminModifierGroup | null>;
   findOptionById(id: string): Promise<AdminModifierOption | null>;
-  findCurrentOptionsByGroup(groupId: string): Promise<AdminModifierOption[]>;
   createGroup(
     details: ModifierGroupDetails,
     options: readonly ModifierOptionInput[],
@@ -37,19 +35,10 @@ export interface ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup>;
   archiveGroup(id: string): Promise<AdminModifierGroup>;
-  createOption(
-    groupId: string,
-    details: ModifierOptionDetails,
-  ): Promise<AdminModifierOption>;
-  updateOption(
-    id: string,
-    details: ModifierOptionDetails,
-  ): Promise<AdminModifierOption>;
   reorderOptions(
     options: readonly AdminModifierOption[],
     optionIds: readonly string[],
   ): Promise<AdminModifierOption[]>;
-  archiveOption(id: string): Promise<AdminModifierOption>;
   writeAudit(event: ModifierAuditEvent): Promise<void>;
 }
 export interface ModifiersUnitOfWork {
@@ -58,29 +47,8 @@ export interface ModifiersUnitOfWork {
     audit: (repository: ModifiersRepository, result: Result) => Promise<void>,
   ): Promise<Result>;
 }
-export type CreateModifierGroupCommand = ModifierGroupDetails & {
-  options: ModifierOptionInput[];
-  actorId: string;
-  requestId: string;
-};
-export type UpdateModifierGroupCommand = ModifierGroupDetails & {
-  options: ModifierOptionInput[];
-  groupId: string;
-  actorId: string;
-  requestId: string;
-};
 export type ArchiveModifierGroupCommand = {
   groupId: string;
-  actorId: string;
-  requestId: string;
-};
-export type CreateModifierOptionCommand = ModifierOptionDetails & {
-  groupId: string;
-  actorId: string;
-  requestId: string;
-};
-export type UpdateModifierOptionCommand = ModifierOptionDetails & {
-  optionId: string;
   actorId: string;
   requestId: string;
 };

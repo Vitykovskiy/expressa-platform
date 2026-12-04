@@ -29,7 +29,6 @@ import type {
   OrderTransitionAction,
 } from "../domain/order-lifecycle.types";
 import {
-  OrderLifecycleError,
   OrderNotFoundError,
   OrderStageConflictError,
 } from "../domain/order-lifecycle.errors";
@@ -41,6 +40,8 @@ import {
   backofficeOrdersApiTag,
   backofficeOrdersControllerPath,
 } from "./backoffice-orders.controller.constants";
+import { assertBackofficeOrderId } from "./order-request.validation";
+import { toBackofficeOrderEventDto } from "./order-response.mapper";
 
 @ApiTags(backofficeOrdersApiTag)
 @Controller(backofficeOrdersControllerPath)
@@ -136,7 +137,7 @@ export class BackofficeOrdersController {
     action: OrderTransitionAction,
     actorId: string,
   ): Promise<BackofficeOrderDetailsDto> {
-    assertUuid(orderId);
+    assertBackofficeOrderId(orderId);
 
     return execute(() =>
       this.transitionOrder.execute({
@@ -147,27 +148,6 @@ export class BackofficeOrdersController {
       }),
     ).then(toDetailsDto);
   }
-}
-
-function assertUuid(value: string): void {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  ) {
-    throwValidationError();
-  }
-}
-
-function throwValidationError(): never {
-  throw new HttpException(
-    {
-      code: "VALIDATION_ERROR",
-      message: "Параметры запроса недопустимы.",
-      details: null,
-    },
-    HttpStatus.BAD_REQUEST,
-  );
 }
 
 async function execute<T>(operation: () => Promise<T>): Promise<T> {
@@ -186,10 +166,6 @@ async function execute<T>(operation: () => Promise<T>): Promise<T> {
         backofficeOrderErrorResponses.conflict,
         backofficeOrderErrorStatus.conflict,
       );
-    }
-
-    if (error instanceof OrderLifecycleError) {
-      throw error;
     }
 
     throw error;
@@ -214,13 +190,6 @@ function toDetailsDto(order: OrderDetails): BackofficeOrderDetailsDto {
       lineTotal: item.lineTotal,
       modifiers: [...item.modifiers],
     })),
-    events: order.events.map((event) => ({
-      actorId: event.actorId,
-      actorLabel: event.actorLabel,
-      actorName: event.actorName ?? null,
-      occurredAt: event.occurredAt.toISOString(),
-      from: event.from,
-      to: event.to,
-    })),
+    events: order.events.map(toBackofficeOrderEventDto),
   };
 }

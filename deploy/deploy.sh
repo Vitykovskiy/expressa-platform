@@ -34,6 +34,15 @@ export VAPID_SUBJECT="$DELIVERY_VAPID_SUBJECT" VAPID_PUBLIC_KEY="$DELIVERY_VAPID
 export AUTH_SMS_PROVIDER="${DELIVERY_AUTH_SMS_PROVIDER:-}" SMS_PILOT_API_KEY="${DELIVERY_SMS_PILOT_API_KEY:-}" SMS_PILOT_TEST_PHONE="${DELIVERY_SMS_PILOT_TEST_PHONE:-}"
 compose() { docker compose --file "$compose_file" "$@"; }
 
+wait_for_health() {
+  local container=$1 service=$2
+  for _ in {1..30}; do
+    [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] && break
+    sleep 2
+  done
+  [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] || fail "$service did not become healthy"
+}
+
 validate_development_reset_context() {
   [[ "$DEPLOY_ENV" == development && "$COMPOSE_PROJECT_NAME" == expressa-development ]] || fail 'development database reset context is invalid'
   [[ "$POSTGRES_DB" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$POSTGRES_USER" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail 'database identifiers are invalid'
@@ -54,11 +63,7 @@ reset_development_database() {
 compose config -q
 compose up -d postgres
 postgres_id="$(compose ps -q postgres)"
-for _ in {1..30}; do
-  [[ "$(docker inspect --format '{{.State.Health.Status}}' "$postgres_id")" == healthy ]] && break
-  sleep 2
-done
-[[ "$(docker inspect --format '{{.State.Health.Status}}' "$postgres_id")" == healthy ]] || fail 'postgres did not become healthy'
+wait_for_health "$postgres_id" postgres
 compose pull
 # Validate the candidate's runtime configuration before stopping services and resetting data.
 compose run --rm --no-deps -T backend -e 'require("./dist/src/platform/config/environment.js").validateEnvironment(process.env)'
@@ -71,10 +76,6 @@ passed seed
 compose up -d
 for service in backend front back; do
   container="$(compose ps -q "$service")"
-  for _ in {1..30}; do
-    [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] && break
-    sleep 2
-  done
-  [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] || fail "$service did not become healthy"
+  wait_for_health "$container" "$service"
   passed "$service health"
 done

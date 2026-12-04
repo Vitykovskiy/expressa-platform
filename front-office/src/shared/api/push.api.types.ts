@@ -1,5 +1,3 @@
-import type { ApiClient } from "./client";
-
 export type PushApi = {
   associateSubscription(
     accessToken: string,
@@ -15,8 +13,6 @@ export type PushApi = {
     subscription: PushSubscriptionRequest,
   ): Promise<PushSubscriptionInspection>;
 };
-
-export type PushApiClient = Pick<ApiClient, "request">;
 
 export type PushSubscriptionRequest = {
   endpoint: string;

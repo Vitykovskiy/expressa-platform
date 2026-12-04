@@ -6,5 +6,5 @@ export interface UiToggleProps {
 }
 
 export interface UiToggleEmits {
-  "update:modelValue": [value: boolean | null];
+  "update:modelValue": [value: boolean];
 }

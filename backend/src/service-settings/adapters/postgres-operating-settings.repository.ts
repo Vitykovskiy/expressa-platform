@@ -33,15 +33,14 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
         `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1 FOR UPDATE`,
       );
       const before = readOperatingSettings(old.rows);
+      const weeklyHoursUnchanged = before.weeklyHours.every((day, index) => {
+        const next = command.settings.weeklyHours[index];
+
+        return day.opensAt === next?.opensAt && day.closesAt === next.closesAt;
+      });
 
       if (
-        before.weeklyHours.every((day, index) => {
-          const next = command.settings.weeklyHours[index];
-
-          return (
-            day.opensAt === next?.opensAt && day.closesAt === next.closesAt
-          );
-        }) &&
+        weeklyHoursUnchanged &&
         before.slotCapacity === command.settings.slotCapacity
       ) {
         await client.query("COMMIT");

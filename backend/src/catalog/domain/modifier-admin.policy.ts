@@ -1,10 +1,10 @@
 import { maximumModifierInteger } from "./modifier-admin.policy.constants";
+import { hasRequiredModifierDefaults } from "./modifier-option-defaults";
 import type {
   AdminModifierGroup,
   AdminModifierOption,
   ModifierAdminErrorCode,
   ModifierGroupDetails,
-  ModifierOptionInput,
   ModifierOptionDetails,
 } from "./modifier-admin.policy.types";
 import type {
@@ -26,7 +26,7 @@ export class ModifierAdminError extends Error {
   }
 }
 
-export function assertModifierGroupDetails(value: ModifierGroupDetails): void {
+function assertModifierGroupDetails(value: ModifierGroupDetails): void {
   if (value.name.trim() === "") {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "name", reason: "Must be a non-empty string" },
@@ -56,9 +56,7 @@ export function assertModifierGroupDetails(value: ModifierGroupDetails): void {
   }
 }
 
-export function assertModifierOptionDetails(
-  value: ModifierOptionDetails,
-): void {
+function assertModifierOptionDetails(value: ModifierOptionDetails): void {
   if (value.name.trim() === "") {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "name", reason: "Must be a non-empty string" },
@@ -96,91 +94,17 @@ export function assertPublishableModifierGroup(
     orders.add(option.sortOrder);
   }
 
-  if (!group.isActive || group.minSelect === 0) {
-    return;
-  }
+  assertRequiredModifierDefaults(group, options);
+}
 
-  const defaults = options.filter(
-    (option) => option.isAvailable && option.isDefault,
-  );
-
-  if (
-    options.filter((option) => option.isAvailable).length < group.minSelect ||
-    defaults.length < group.minSelect ||
-    defaults.length > group.maxSelect ||
-    defaults.some((option) => option.priceDelta !== 0)
-  ) {
+function assertRequiredModifierDefaults(
+  group: ModifierGroupDetails,
+  options: readonly ModifierOptionDetails[],
+): void {
+  if (group.isActive && !hasRequiredModifierDefaults(group, options)) {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "options", reason: "Must satisfy active group selection rules" },
     ]);
-  }
-}
-
-export function assertModifierGroupAggregate(
-  group: ModifierGroupDetails,
-  options: readonly ModifierOptionInput[],
-): void {
-  assertModifierGroupDetails(group);
-  const errors: CatalogValidationField[] = [];
-  const orders = new Set<number>();
-  const ids = new Set<string>();
-
-  options.forEach((option, index) => {
-    try {
-      assertModifierOptionDetails(option);
-    } catch (error) {
-      if (error instanceof ModifierAdminError) {
-        errors.push(
-          ...error.fields.map((field) => ({
-            ...field,
-            path: `options.${index}.${field.path}`,
-          })),
-        );
-      }
-    }
-
-    if (orders.has(option.sortOrder)) {
-      errors.push({
-        path: `options.${index}.sortOrder`,
-        reason: "Must be unique",
-      });
-    }
-
-    orders.add(option.sortOrder);
-    if (option.id !== undefined && (ids.has(option.id) || option.id === "")) {
-      errors.push({
-        path: `options.${index}.id`,
-        reason: "Must be unique when present",
-      });
-    }
-
-    if (option.id !== undefined) {
-      ids.add(option.id);
-    }
-  });
-  if (errors.length > 0) {
-    throw new ModifierAdminError(
-      "MODIFIER_INVALID",
-      errors as unknown as CatalogValidationFields,
-    );
-  }
-
-  try {
-    assertPublishableModifierGroup(group, options);
-  } catch (error) {
-    if (
-      error instanceof ModifierAdminError &&
-      error.code === "MODIFIER_INVALID"
-    ) {
-      throw new ModifierAdminError(
-        "MODIFIER_INVALID",
-        error.fields.map((field) =>
-          field.path === "options" ? { ...field, path: "options" } : field,
-        ) as unknown as CatalogValidationFields,
-      );
-    }
-
-    throw error;
   }
 }
 
@@ -232,15 +156,11 @@ export function assertFullModifierOptionReorder(
   }
 }
 
-function isInteger(value: unknown): value is number {
+function isNonNegativeInteger(value: unknown): boolean {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
-    value >= -maximumModifierInteger &&
+    value >= 0 &&
     value <= maximumModifierInteger
   );
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return isInteger(value) && value >= 0;
 }

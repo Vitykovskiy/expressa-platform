@@ -55,8 +55,10 @@ export function useAuthEntry() {
       : Math.max(0, Math.ceil((deadline - clockMs.value) / COOLDOWN_SECOND_MS));
   });
   const busy = computed(() => pending.value || sending.value);
-  const shownPhone = computed(() =>
-    requestedPhone.value ? displayPhone(requestedPhone.value) : phone.value,
+  const visiblePhone = computed(() =>
+    step.value === "phone" || requestedPhone.value === ""
+      ? phone.value
+      : displayPhone(requestedPhone.value),
   );
   const phoneError = computed(() => {
     const current = notice.current;
@@ -357,8 +359,7 @@ export function useAuthEntry() {
 
   return {
     step: readonly(step),
-    phone: readonly(phone),
-    shownPhone,
+    visiblePhone,
     code: readonly(code),
     phoneInvalid: readonly(phoneInvalid),
     phoneError,

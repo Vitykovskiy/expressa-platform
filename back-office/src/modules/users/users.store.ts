@@ -8,13 +8,12 @@ import { validateEmployeeDraft } from "./users.validation";
 import type {
   Employee,
   EmployeeCommand,
+  EmployeeRole,
   UsersContext,
   UsersTab,
 } from "./users.types";
 import type {
   CreateUserInput,
-  EmployeePresentation,
-  UserRole,
   UsersDialog,
   UsersFilter,
 } from "./components/Users.types";
@@ -36,13 +35,13 @@ export const useUsersStore = defineStore("staff-users", () => {
     query: "",
     phase: "idle",
     hasSnapshot: false,
-    error: null,
+    readFailed: false,
   });
   const query = shallowRef("");
   const filter = shallowRef<UsersFilter>("all");
   const phase = shallowRef<UsersReadPhase>("idle");
   const hasSnapshot = shallowRef(false);
-  const readError = shallowRef<string | null>(null);
+  const readFailed = shallowRef(false);
   const readRevision = shallowRef(0);
   const dialog = shallowRef<UsersDialog | null>(null);
   const commandController = shallowRef<AbortController | null>(null);
@@ -73,8 +72,10 @@ export const useUsersStore = defineStore("staff-users", () => {
   const activePhase = computed(() =>
     tab.value === "employees" ? phase.value : customerDirectory.value.phase,
   );
-  const activeReadError = computed(() =>
-    tab.value === "employees" ? readError.value : customerDirectory.value.error,
+  const activeReadFailed = computed(() =>
+    tab.value === "employees"
+      ? readFailed.value
+      : customerDirectory.value.readFailed,
   );
   const createForm = computed(() =>
     dialog.value?.kind === "create"
@@ -89,11 +90,12 @@ export const useUsersStore = defineStore("staff-users", () => {
     ),
   );
   const submitting = computed(() => formState.value === "pending");
-  const canSubmit = computed(
-    () =>
-      formState.value === "dirty" &&
-      (dialog.value?.kind !== "create" || createForm.value?.command != null),
+  const submittableCommand = computed(() =>
+    formState.value === "dirty" && dialog.value !== null
+      ? createCommand(dialog.value)
+      : null,
   );
+  const canSubmit = computed(() => submittableCommand.value !== null);
   const busy = computed(() => dialog.value !== null || submitting.value);
 
   function clear() {
@@ -110,13 +112,13 @@ export const useUsersStore = defineStore("staff-users", () => {
       query: "",
       phase: "idle",
       hasSnapshot: false,
-      error: null,
+      readFailed: false,
     };
     query.value = "";
     filter.value = "all";
     phase.value = "idle";
     hasSnapshot.value = false;
-    readError.value = null;
+    readFailed.value = false;
     dialog.value = null;
     sessionExpired.value = false;
     scrollTop.value = 0;
@@ -181,7 +183,7 @@ export const useUsersStore = defineStore("staff-users", () => {
     const requestContext = sessionContext;
 
     if (requestContext === null || requestContext.role !== "administrator") {
-      return false;
+      return;
     }
 
     if (tab.value === "customers") {
@@ -201,7 +203,7 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     // Отмена запроса не гарантирует, что его завершение не придёт позже.
     if (sessionContext !== requestContext || readController !== controller) {
-      return false;
+      return;
     }
 
     readController = null;
@@ -209,28 +211,24 @@ export const useUsersStore = defineStore("staff-users", () => {
     if (outcome.kind === "session-expired") {
       expireSession();
 
-      return false;
+      return;
     }
 
     if (outcome.kind === "loaded") {
       records.value = outcome.employees;
       hasSnapshot.value = true;
       phase.value = "ready";
-      readError.value = null;
+      readFailed.value = false;
       readRevision.value += 1;
 
-      return true;
+      return;
     }
 
     phase.value = hasSnapshot.value ? "ready" : "error";
 
     if (outcome.kind !== "cancelled") {
-      readError.value = hasSnapshot.value
-        ? USERS_MESSAGES.readFailed
-        : USERS_MESSAGES.initialFailed;
+      readFailed.value = true;
     }
-
-    return false;
   }
 
   async function loadCustomerDirectory(requestContext: UsersContext) {
@@ -254,7 +252,7 @@ export const useUsersStore = defineStore("staff-users", () => {
       readController !== controller ||
       tab.value !== "customers"
     ) {
-      return false;
+      return;
     }
 
     readController = null;
@@ -262,7 +260,7 @@ export const useUsersStore = defineStore("staff-users", () => {
     if (outcome.kind === "session-expired") {
       expireSession();
 
-      return false;
+      return;
     }
 
     if (outcome.kind === "loaded") {
@@ -271,30 +269,20 @@ export const useUsersStore = defineStore("staff-users", () => {
         records: outcome.customers,
         phase: "ready",
         hasSnapshot: true,
-        error: null,
+        readFailed: false,
       };
       readRevision.value += 1;
 
-      return true;
+      return;
     }
 
     const previous = customerDirectory.value;
 
-    let error: string | null = null;
-
-    if (outcome.kind !== "cancelled") {
-      error = previous.hasSnapshot
-        ? USERS_MESSAGES.readFailed
-        : USERS_MESSAGES.initialFailed;
-    }
-
     customerDirectory.value = {
       ...previous,
       phase: previous.hasSnapshot ? "ready" : "error",
-      error,
+      readFailed: outcome.kind !== "cancelled",
     };
-
-    return false;
   }
 
   function selectTab(value: UsersTab) {
@@ -362,18 +350,18 @@ export const useUsersStore = defineStore("staff-users", () => {
     };
   }
 
-  function openUser(user: EmployeePresentation, kind: "role" | "access") {
+  function openUser(userId: string, kind: "role" | "access") {
     if (
       sessionContext === null ||
       tab.value !== "employees" ||
       sessionContext.role !== "administrator" ||
-      user.id === sessionContext.identityId ||
+      userId === sessionContext.identityId ||
       busy.value
     ) {
       return;
     }
 
-    const current = records.value.find((record) => record.id === user.id);
+    const current = records.value.find((record) => record.id === userId);
 
     if (current === undefined) {
       return;
@@ -403,28 +391,17 @@ export const useUsersStore = defineStore("staff-users", () => {
     }
   }
 
-  function selectRole(role: UserRole) {
+  function selectRole(role: EmployeeRole) {
     if (dialog.value?.kind === "role" && !submitting.value) {
       dialog.value = { ...dialog.value, selectedRole: role };
     }
   }
 
   async function submit() {
-    const current = dialog.value;
+    const command = submittableCommand.value;
     const requestContext = sessionContext;
 
-    if (
-      !canSubmit.value ||
-      current === null ||
-      requestContext === null ||
-      !pageActive
-    ) {
-      return;
-    }
-
-    const command = createCommand(current);
-
-    if (command === null) {
+    if (command === null || requestContext === null || !pageActive) {
       return;
     }
 
@@ -500,7 +477,7 @@ export const useUsersStore = defineStore("staff-users", () => {
     query: activeQuery,
     filter: readonly(filter),
     phase: activePhase,
-    readError: activeReadError,
+    readFailed: activeReadFailed,
     readRevision: readonly(readRevision),
     dialog: readonly(dialog),
     formState,

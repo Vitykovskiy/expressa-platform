@@ -7,5 +7,3 @@ export function installPlugins(app: App): void {
   app.use(createPinia());
   app.use(vuetify);
 }
-
-export { vuetify };

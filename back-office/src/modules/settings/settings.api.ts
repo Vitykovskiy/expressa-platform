@@ -4,7 +4,7 @@ import {
   parseApiHttpError,
 } from "../../shared/api/http-error";
 import { SETTINGS_ENDPOINT } from "./settings.constants";
-import { parseSettingsDto } from "./settings.dto";
+import { isSettingsDto } from "./settings.dto";
 import { mapSettings, sameSettings } from "./settings.mapper";
 import type {
   SettingsInput,
@@ -30,17 +30,15 @@ export async function readSettings(
     return { kind: "cancelled" };
   }
 
-  if (result.kind !== "http" || result.status !== 200) {
+  if (
+    result.kind !== "http" ||
+    result.status !== 200 ||
+    !isSettingsDto(result.body)
+  ) {
     return { kind: "failed" };
   }
 
-  const dto = parseSettingsDto(result.body);
-
-  if (dto === null) {
-    return { kind: "failed" };
-  }
-
-  return { kind: "loaded", settings: mapSettings(dto) };
+  return { kind: "loaded", settings: mapSettings(result.body) };
 }
 
 export async function saveSettings(
@@ -70,16 +68,14 @@ export async function saveSettings(
     return { kind: "rejected" };
   }
 
-  if (result.status !== 200) {
-    return { kind: "failed" };
-  }
-
-  const dto = parseSettingsDto(result.body);
-
   // Только ответ записи с теми же часами и вместимостью подтверждает команду.
-  if (dto === null || !sameSettings(dto, input)) {
+  if (
+    result.status !== 200 ||
+    !isSettingsDto(result.body) ||
+    !sameSettings(result.body, input)
+  ) {
     return { kind: "failed" };
   }
 
-  return { kind: "confirmed", settings: mapSettings(dto) };
+  return { kind: "confirmed", settings: mapSettings(result.body) };
 }

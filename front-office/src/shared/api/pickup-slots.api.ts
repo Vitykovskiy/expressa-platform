@@ -1,8 +1,10 @@
-import type { ApiClient } from "./client";
+import { bearerHeaders, isRecord } from "./client";
+import type { ApiRequestClient } from "./client.types";
 import { formatServiceTimeRange, getServiceDay } from "../lib/service-time";
 import { serviceTimeZone } from "../lib/service-time.constants";
 import {
   canonicalUtcPattern,
+  pickupSlotDurationMinutes,
   pickupSlotDurationMs,
   pickupSlotsPath,
 } from "./pickup-slots.api.constants";
@@ -11,7 +13,7 @@ import type {
   PickupSlotsResponse,
 } from "./pickup-slots.api.types";
 
-export function createPickupSlotsApi(client: ApiClient) {
+export function createPickupSlotsApi(client: ApiRequestClient) {
   return {
     async load(accessToken: string): Promise<PickupAvailability> {
       let serverClock: PickupAvailability["serverClock"];
@@ -22,7 +24,7 @@ export function createPickupSlotsApi(client: ApiClient) {
         {
           method: "GET",
           expectedStatus: 200,
-          headers: { authorization: `Bearer ${accessToken}` },
+          headers: bearerHeaders(accessToken),
           onResponseHeaders(headers) {
             const timestamp = Date.parse(headers.get("date") ?? "");
 
@@ -53,7 +55,7 @@ function isPickupSlotsResponse(value: unknown): value is PickupSlotsResponse {
     typeof value.serviceDay !== "string" ||
     !isCanonicalTimestamp(`${value.serviceDay}T00:00:00.000Z`) ||
     value.timeZone !== serviceTimeZone ||
-    value.slotMinutes !== 10 ||
+    value.slotMinutes !== pickupSlotDurationMinutes ||
     typeof value.acceptsNewOrders !== "boolean" ||
     !Array.isArray(value.slots)
   ) {
@@ -93,8 +95,4 @@ function isCanonicalTimestamp(value: unknown): value is string {
   return (
     Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

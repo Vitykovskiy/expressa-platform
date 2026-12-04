@@ -1,3 +1,4 @@
+import { toOrderV3ItemDto } from "./order-response.mapper";
 import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case";
 import { GetActiveOrderCountUseCase } from "../application/get-active-order-count.use-case";
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
@@ -63,6 +64,7 @@ import type {
   CustomerOrdersV3PageDto,
   OrderV3Dto,
 } from "./order-v3.dto.types";
+import { isOrderRequestObject, isOrderUuid } from "./order-request.validation";
 
 @ApiTags("orders-v3")
 @Controller("api/v3/orders")
@@ -137,20 +139,8 @@ export class OrdersV3Controller {
     @CurrentAuth() auth: CurrentAuthData,
   ): Promise<CustomerOrderV3Dto> {
     assertUuid(orderId);
-    try {
-      return toCustomerDto(
-        await this.getOrders.detailsForCustomer(auth.userId, orderId),
-      );
-    } catch (error) {
-      if (error instanceof OrderNotFoundError) {
-        throw new HttpException(
-          { code: error.code, message: error.message, details: null },
-          HttpStatus.NOT_FOUND,
-        );
-      }
 
-      throw error;
-    }
+    return toCustomerDto(await this.readCustomerOrder(auth.userId, orderId));
   }
 
   @Post()
@@ -172,9 +162,7 @@ export class OrdersV3Controller {
     @CurrentAuth() auth: CurrentAuthData,
   ): Promise<OrderV3Dto> {
     assertBody(body);
-    if (!isUuid(idempotencyKey)) {
-      invalid();
-    }
+    assertUuid(idempotencyKey);
 
     return this.execute(body, idempotencyKey, auth.userId);
   }
@@ -198,22 +186,9 @@ export class OrdersV3Controller {
     @CurrentAuth() auth: CurrentAuthData,
   ): Promise<OrderV3Dto> {
     assertUuid(orderId);
-    if (!isUuid(idempotencyKey)) {
-      invalid();
-    }
+    assertUuid(idempotencyKey);
 
-    const source = await this.getOrders
-      .detailsForCustomer(auth.userId, orderId)
-      .catch((error: unknown) => {
-        if (error instanceof OrderNotFoundError) {
-          throw new HttpException(
-            { code: error.code, message: error.message, details: null },
-            HttpStatus.NOT_FOUND,
-          );
-        }
-
-        throw error;
-      });
+    const source = await this.readCustomerOrder(auth.userId, orderId);
     const body: CreateOrderV3Body = {
       expectedTotal: source.total,
       items: source.snapshot.map((item) => ({
@@ -229,6 +204,24 @@ export class OrdersV3Controller {
     };
 
     return this.execute(body, idempotencyKey, auth.userId);
+  }
+
+  private async readCustomerOrder(
+    customerId: string,
+    orderId: string,
+  ): Promise<CustomerOrder> {
+    try {
+      return await this.getOrders.detailsForCustomer(customerId, orderId);
+    } catch (error) {
+      if (error instanceof OrderNotFoundError) {
+        throw new HttpException(
+          { code: error.code, message: error.message, details: null },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      throw error;
+    }
   }
 
   private async execute(
@@ -271,16 +264,7 @@ function toOrderDto(order: StoredOrder): OrderV3Dto {
     number: order.number,
     stage: order.stage,
     total: order.total,
-    items: order.items.map((item) => ({
-      productId: item.productId,
-      priceChoiceId: item.priceChoiceId,
-      productName: item.productName,
-      portionLabel: item.portionLabel,
-      quantity: item.quantity,
-      unitTotal: item.unitTotal,
-      lineTotal: item.lineTotal,
-      modifiers: item.modifiers.map((modifier) => ({ ...modifier })),
-    })),
+    items: order.items.map(toOrderV3ItemDto),
   };
 }
 
@@ -292,7 +276,7 @@ function toCustomerDto(order: CustomerOrder): CustomerOrderV3Dto {
 }
 
 function assertBody(body: unknown): asserts body is CreateOrderV3Body {
-  if (!isRecord(body)) {
+  if (!isOrderRequestObject(body)) {
     invalid();
   }
 
@@ -349,8 +333,8 @@ function readCustomerOrdersCursor(value: unknown): CustomerOrdersCursor | null {
   }
 
   if (
-    !isRecord(decoded) ||
-    !isUuid(decoded.id) ||
+    !isOrderRequestObject(decoded) ||
+    !isOrderUuid(decoded.id) ||
     typeof decoded.createdAt !== "string" ||
     decoded.createdAt.startsWith("0000-") ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(decoded.createdAt) ||
@@ -374,17 +358,17 @@ function throwInvalidCursor(): never {
 }
 
 function isItem(value: unknown): boolean {
-  if (!isRecord(value)) {
+  if (!isOrderRequestObject(value)) {
     return false;
   }
 
   const quantity = value.quantity;
 
   return (
-    isUuid(value.productId) &&
-    (value.priceChoiceId === undefined || isUuid(value.priceChoiceId)) &&
+    isOrderUuid(value.productId) &&
+    (value.priceChoiceId === undefined || isOrderUuid(value.priceChoiceId)) &&
     Array.isArray(value.modifierOptionIds) &&
-    value.modifierOptionIds.every(isUuid) &&
+    value.modifierOptionIds.every(isOrderUuid) &&
     new Set(value.modifierOptionIds).size === value.modifierOptionIds.length &&
     typeof quantity === "number" &&
     Number.isInteger(quantity) &&
@@ -392,21 +376,8 @@ function isItem(value: unknown): boolean {
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUuid(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  );
-}
-
 function assertUuid(value: unknown): asserts value is string {
-  if (!isUuid(value)) {
+  if (!isOrderUuid(value)) {
     invalid();
   }
 }

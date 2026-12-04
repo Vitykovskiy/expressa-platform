@@ -1,13 +1,10 @@
 <template>
   <VApp>
-    <main
-      v-if="!bootstrapState.ready"
-      class="session-boundary"
-      aria-busy="true"
-    >
-      <UiProgress
-        kind="circular"
-        label="Загрузка"
+    <main v-if="!ready" class="session-boundary" aria-busy="true">
+      <v-progress-circular
+        class="ui-progress"
+        aria-label="Загрузка"
+        aria-busy="true"
         color="surface"
         indeterminate
       />
@@ -20,12 +17,10 @@
       :cart-count="cartStore.itemCount"
       :categories="menuStore.menu?.categories ?? []"
       :is-authenticated="accountRegistered"
-      :is-logout-pending="logoutPending"
       :selected-category-id="selectedCategoryId"
       @navigate="navigate"
       @select-category="selectCategory"
       @open-account="openAccount"
-      @sign-out="logout"
     >
       <RouterView
         v-slot="{ Component, route: routedRoute }"
@@ -33,9 +28,8 @@
       >
         <component
           :is="Component"
-          v-if="routedRoute.path === appRoute.home"
+          v-if="routedRoute.path === routePaths.home"
           :menu-shell-command="pendingMenuShellCommand"
-          :menu-screen="observedMenuScreen"
           @menu-screen-change="handleMenuScreenChange"
           @menu-shell-command-ack="handleMenuShellCommandAck"
         />
@@ -51,7 +45,7 @@
       :logout-error="logoutError"
       :logout-pending="logoutPending"
       :return-focus-to="resolveAccountSettingsTrigger"
-      @feedback="showAccountFeedback"
+      @feedback="notify"
       @sign-out="logout"
     >
       <template #notification>
@@ -89,7 +83,6 @@ import {
   inject,
   onMounted,
   provide,
-  reactive,
   ref,
   useTemplateRef,
   watch,
@@ -101,12 +94,14 @@ import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue
 import { useCustomerViewport } from "./useCustomerViewport";
 import { useActiveOrderCount } from "./useActiveOrderCount";
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
-import UiProgress from "@/shared/ui/customer/progress/UiProgress.vue";
 import AuthDialog from "@/features/auth/AuthDialog.vue";
 import AccountSettingsDialog from "@/features/account/AccountSettingsDialog.vue";
 import { configureOrderNotificationsDependencies } from "@/entities/customer/model/order-notifications.store.dependencies";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
-import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
+import {
+  getSafeAuthReturnQuery,
+  getSafeAuthReturnTo,
+} from "@/shared/lib/auth-return";
 import { apiClientKey } from "@/shared/api/client";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCartStore } from "@/entities/customer/model/cart.store";
@@ -116,6 +111,7 @@ import CustomerShell from "@/widgets/customer-shell/CustomerShell.vue";
 import type {
   AccountNavigationHandle,
   ShellNavigationDestination,
+  ShellNavigationTarget,
 } from "@/widgets/customer-shell/ShellNavigation.types";
 import type {
   MenuFlowScreen,
@@ -123,11 +119,10 @@ import type {
   MenuShellTarget,
 } from "@/features/menu/MenuFlow.types";
 
-import { appRoute, profileAuthOriginKey } from "./App.constants";
+import { profileAuthOriginKey } from "./App.constants";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import { customerRegistrationKey } from "@/features/auth/customer-registration.context.constants";
 import { createCustomerRegistrationApi } from "@/shared/api/customer-registration.api";
-import type { AppBootstrapState } from "./App.types";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 
 const cartStore = useCartStore();
@@ -162,7 +157,7 @@ if (apiClient !== undefined) {
 const route = useRoute();
 const router = useRouter();
 const activeOrdersCount = useActiveOrderCount();
-const bootstrapState = reactive<AppBootstrapState>({ ready: false });
+const ready = ref(false);
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
 const observedMenuScreen = ref<MenuFlowScreen>({ id: "root" });
 const logoutPending = ref(false);
@@ -224,23 +219,19 @@ const customerShell = useTemplateRef<AccountNavigationHandle>("customerShell");
 const logoutError = ref<string | null>(null);
 let nextMenuShellCommandId = 0;
 const activeDestination = computed<ShellNavigationDestination>(() => {
-  if (route.path === "/cart") {
+  if (route.path === routePaths.cart) {
     return "cart";
   }
 
-  if (
-    route.path === routePaths.authPhone ||
-    route.path === routePaths.authCode ||
-    route.path === routePaths.authName
-  ) {
-    const path = getInternalAuthReturnPath(route.query.returnTo);
+  if (isAuthPath(route.path)) {
+    const path = getSafeAuthReturnTo(route.query.returnTo);
 
     if (path !== undefined) {
-      if (path === "/cart") {
+      if (path === routePaths.cart) {
         return "cart";
       }
 
-      if (path === "/orders" || path.startsWith("/orders/")) {
+      if (isOrdersPath(path)) {
         return "orders";
       }
     }
@@ -248,17 +239,26 @@ const activeDestination = computed<ShellNavigationDestination>(() => {
     return "auth";
   }
 
-  if (route.path === "/orders" || route.path.startsWith("/orders/")) {
+  if (isOrdersPath(route.path)) {
     return "orders";
   }
 
   return "menu";
 });
-const accountLabel = computed(
-  () => sessionStore.currentUser?.phoneE164 ?? sessionStore.phone ?? "",
-);
+const accountLabel = computed(() => sessionStore.currentUser?.phoneE164 ?? "");
+const notificationSession = computed(() => {
+  const profile = sessionStore.currentProfile;
+
+  return [
+    profile?.id ?? null,
+    profile === null ? null : sessionStore.accessToken,
+  ] as const;
+});
 const selectedCategoryId = computed(() => {
-  if (route.path !== appRoute.home || observedMenuScreen.value.id === "root") {
+  if (
+    route.path !== routePaths.home ||
+    observedMenuScreen.value.id === "root"
+  ) {
     return undefined;
   }
 
@@ -269,7 +269,7 @@ watch(
   () => route.path,
   (path) => {
     dismissNotice();
-    if ((backgroundRoute.value?.path ?? path) !== appRoute.home) {
+    if ((backgroundRoute.value?.path ?? path) !== routePaths.home) {
       pendingMenuShellCommand.value = null;
       observedMenuScreen.value = { id: "root" };
     }
@@ -280,21 +280,19 @@ watch(
   () => sessionStore.status,
   async (status) => {
     if (
-      !bootstrapState.ready ||
+      !ready.value ||
       status !== "anonymous" ||
       !route.meta.requiresCustomer
     ) {
       return;
     }
 
-    const returnTo =
-      route.path === routePaths.authName
-        ? getSafeAuthReturnTo(route.query.returnTo)
-        : route.fullPath;
-
     await router.replace({
       path: routePaths.authPhone,
-      query: returnTo === undefined ? {} : { returnTo },
+      query:
+        route.path === routePaths.authName
+          ? getSafeAuthReturnQuery(route.query.returnTo)
+          : { returnTo: route.fullPath },
     });
   },
 );
@@ -314,16 +312,13 @@ onMounted(async () => {
 
   if (sessionStore.status === "unknown" && sessionStore.errorMessage !== null) {
     sessionStore.clear();
-    await router.replace(appRoute.home);
+    await router.replace(routePaths.home);
   }
 
   // Восстановление сессии может завершиться после начального перехода маршрутизатора.
   await resumeRegistration();
-  notificationStore.setSession(
-    sessionStore.currentProfile?.id ?? null,
-    sessionStore.currentProfile === null ? null : sessionStore.accessToken,
-  );
-  bootstrapState.ready = true;
+  notificationStore.setSession(...notificationSession.value);
+  ready.value = true;
 });
 
 watch(
@@ -335,15 +330,9 @@ watch(
   },
 );
 
-watch(
-  () =>
-    [
-      sessionStore.currentProfile?.id ?? null,
-      sessionStore.currentProfile === null ? null : sessionStore.accessToken,
-    ] as const,
-  ([accountId, accessToken]) =>
-    notificationStore.setSession(accountId, accessToken),
-);
+watch(notificationSession, ([accountId, accessToken]) => {
+  notificationStore.setSession(accountId, accessToken);
+});
 
 async function logout(): Promise<void> {
   if (logoutPending.value) {
@@ -357,7 +346,7 @@ async function logout(): Promise<void> {
     await sessionStore.logout();
     checkout.clearAttempt();
     accountSettingsOpen.value = false;
-    await router.replace(appRoute.home);
+    await router.replace(routePaths.home);
   } catch (error) {
     logoutError.value = getCustomerErrorMessage(
       error,
@@ -366,10 +355,6 @@ async function logout(): Promise<void> {
   } finally {
     logoutPending.value = false;
   }
-}
-
-function showAccountFeedback(message: string): void {
-  notify(message);
 }
 
 function openAccount(): void {
@@ -406,56 +391,41 @@ function isAuthPath(path: string): boolean {
   );
 }
 
+function isOrdersPath(path: string): boolean {
+  return path === routePaths.orders || path.startsWith(`${routePaths.orders}/`);
+}
+
 function closeAuthDialog(): void {
   if (backgroundRoute.value !== null) {
     router.back();
   }
 }
 
-async function navigate(
-  destination: ShellNavigationDestination,
-): Promise<void> {
+async function navigate(destination: ShellNavigationTarget): Promise<void> {
   if (destination === "menu") {
-    if (route.path === appRoute.home) {
+    if (route.path === routePaths.home) {
       issueMenuShellCommand({ id: "root" });
 
       return;
     }
 
-    await router.push(appRoute.home);
+    await router.push(routePaths.home);
 
     return;
   }
 
-  if (destination === "cart") {
-    await router.push("/cart");
-
-    return;
-  }
-
-  if (destination === "orders") {
-    await router.push("/orders");
-
-    return;
-  }
-
-  const returnTo = getAuthReturnTo();
-
-  await router.push({
-    path: routePaths.authPhone,
-    query: returnTo === undefined ? {} : { returnTo },
-  });
+  await router.push(routePaths[destination]);
 }
 
 function selectCategory(categoryId: string): void {
-  if (route.path === appRoute.home) {
+  if (route.path === routePaths.home) {
     issueMenuShellCommand({ id: "category", categoryId });
 
     return;
   }
 
-  void router.push(appRoute.home).then(() => {
-    if (route.path === appRoute.home) {
+  void router.push(routePaths.home).then(() => {
+    if (route.path === routePaths.home) {
       issueMenuShellCommand({ id: "category", categoryId });
     }
   });
@@ -470,34 +440,18 @@ function issueMenuShellCommand(target: MenuShellTarget): void {
 }
 
 function handleMenuScreenChange(screen: MenuFlowScreen): void {
-  if (route.path === appRoute.home) {
+  if (route.path === routePaths.home) {
     observedMenuScreen.value = screen;
   }
 }
 
 function handleMenuShellCommandAck(requestId: number): void {
   if (
-    route.path === appRoute.home &&
+    route.path === routePaths.home &&
     pendingMenuShellCommand.value?.requestId === requestId
   ) {
     pendingMenuShellCommand.value = null;
   }
-}
-
-function getAuthReturnTo(): string | undefined {
-  if (
-    route.path === routePaths.authPhone ||
-    route.path === routePaths.authCode ||
-    route.path === routePaths.authName
-  ) {
-    return undefined;
-  }
-
-  return route.fullPath;
-}
-
-function getInternalAuthReturnPath(value: unknown): string | undefined {
-  return getSafeAuthReturnTo(value);
 }
 
 async function resumeRegistration(): Promise<void> {
@@ -519,13 +473,11 @@ async function resumeRegistration(): Promise<void> {
     return;
   }
 
-  const returnTo = isAuthDestination
-    ? getSafeAuthReturnTo(route.query.returnTo)
-    : route.fullPath;
-
   await router.replace({
     path: routePaths.authName,
-    query: returnTo === undefined ? {} : { returnTo },
+    query: isAuthDestination
+      ? getSafeAuthReturnQuery(route.query.returnTo)
+      : { returnTo: route.fullPath },
   });
 }
 </script>

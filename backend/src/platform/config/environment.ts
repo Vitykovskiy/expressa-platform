@@ -1,7 +1,9 @@
+import { otpCodePattern } from "../../auth/domain/otp-policy.constants";
 import {
   deliveryEnvironments,
   developmentEnvironments,
   localEnvironment,
+  phonePattern,
   smsPilotEmulatorApiKey,
   smsPilotProvider,
 } from "./environment.constants";
@@ -10,10 +12,15 @@ import type { DeliveryEnvironment } from "./environment.types";
 function requireEnvironmentVariable(
   environment: NodeJS.ProcessEnv,
   name: string,
+  pattern?: RegExp,
 ): string {
   const value = environment[name];
 
-  if (value === undefined || value.trim() === "") {
+  if (
+    value === undefined ||
+    value.trim() === "" ||
+    pattern?.test(value) === false
+  ) {
     throw new Error(`Invalid environment variable: ${name}`);
   }
 
@@ -21,17 +28,13 @@ function requireEnvironmentVariable(
 }
 
 function isDeliveryEnvironment(value: string): value is DeliveryEnvironment {
-  return deliveryEnvironments.includes(value as DeliveryEnvironment);
+  return deliveryEnvironments.some((environment) => environment === value);
 }
 
 function validatePort(value: string): void {
-  if (!/^\d+$/.test(value)) {
-    throw new Error("Invalid environment variable: PORT");
-  }
-
   const port = Number(value);
 
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+  if (!/^\d+$/.test(value) || !(port >= 1 && port <= 65_535)) {
     throw new Error("Invalid environment variable: PORT");
   }
 }
@@ -51,12 +54,6 @@ function validateDatabaseUrl(value: string): void {
   }
 }
 
-function validatePhone(value: string, name: string): void {
-  if (!/^\+7\d{10}$/.test(value)) {
-    throw new Error(`Invalid environment variable: ${name}`);
-  }
-}
-
 export function validateEnvironment(
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
@@ -73,10 +70,10 @@ export function validateEnvironment(
   validateVapidConfiguration(environment);
   getCorsOrigins(environment);
   validateEnvironmentSpecificVariables(environment, nodeEnvironment);
-  const bootstrapPhone = environment.BOOTSTRAP_ADMIN_PHONE;
+  const phone = environment.BOOTSTRAP_ADMIN_PHONE;
 
-  if (bootstrapPhone !== undefined && bootstrapPhone.trim() !== "") {
-    validatePhone(bootstrapPhone, "BOOTSTRAP_ADMIN_PHONE");
+  if (phone !== undefined && phone.trim() && !phonePattern.test(phone)) {
+    throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
   }
 
   return environment;
@@ -110,14 +107,11 @@ export function getCorsOrigins(environment: {
   const value = requireEnvironmentVariable(environment, "CORS_ORIGINS");
   const origins = value.split(",");
 
-  if (origins.length === 0 || new Set(origins).size !== origins.length) {
+  if (
+    new Set(origins).size !== origins.length ||
+    origins.some((origin) => !isExactOrigin(origin))
+  ) {
     throw new Error("Invalid environment variable: CORS_ORIGINS");
-  }
-
-  for (const origin of origins) {
-    if (!isExactOrigin(origin)) {
-      throw new Error("Invalid environment variable: CORS_ORIGINS");
-    }
   }
 
   return origins;
@@ -174,7 +168,7 @@ function validateEnvironmentSpecificVariables(
     const phones = allowlist.split(",");
 
     if (
-      phones.some((phone) => !/^\+7\d{10}$/.test(phone)) ||
+      phones.some((phone) => !phonePattern.test(phone)) ||
       new Set(phones).size !== phones.length
     ) {
       throw new Error(
@@ -214,9 +208,8 @@ function validateSmsPilotConfiguration(
   const testPhone = requireEnvironmentVariable(
     environment,
     "SMS_PILOT_TEST_PHONE",
+    phonePattern,
   );
-
-  validatePhone(testPhone, "SMS_PILOT_TEST_PHONE");
 
   if (nodeEnvironment === "development") {
     const adminPhone = requireEnvironmentVariable(
@@ -235,11 +228,7 @@ function validateSmsPilotConfiguration(
 }
 
 function validateOtpCode(environment: NodeJS.ProcessEnv, name: string): void {
-  const code = requireEnvironmentVariable(environment, name);
-
-  if (!/^\d{6}$/.test(code)) {
-    throw new Error(`Invalid environment variable: ${name}`);
-  }
+  requireEnvironmentVariable(environment, name, otpCodePattern);
 }
 
 function isExactOrigin(value: string): boolean {

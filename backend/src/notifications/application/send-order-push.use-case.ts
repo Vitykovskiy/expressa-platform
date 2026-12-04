@@ -1,5 +1,6 @@
 import type {
   OrderPush,
+  PushNotification,
   PushSender,
   PushSubscriptionRepository,
 } from "./push-notifications.types";
@@ -31,11 +32,7 @@ export class SendOrderPushUseCase {
   }
 }
 
-function toNotification(order: OrderPush): {
-  title: string;
-  body: string;
-  orderId: string;
-} {
+function toNotification(order: OrderPush): PushNotification {
   if (order.recipient === "staff") {
     return {
       title: "Новый заказ",
@@ -75,7 +72,6 @@ function isInvalidSubscription(error: unknown): boolean {
     typeof error === "object" &&
     error !== null &&
     "statusCode" in error &&
-    ((error as { statusCode?: unknown }).statusCode === 404 ||
-      (error as { statusCode?: unknown }).statusCode === 410)
+    (error.statusCode === 404 || error.statusCode === 410)
   );
 }

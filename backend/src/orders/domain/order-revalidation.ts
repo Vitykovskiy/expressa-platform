@@ -1,4 +1,4 @@
-import { retiredDevelopmentModifierOptions } from "../../catalog/domain/retired-development-modifier-options.constants";
+import { hasRequiredModifierDefaults } from "../../catalog/domain/modifier-option-defaults";
 import {
   maximumOrderItemQuantity,
   minimumOrderItemQuantity,
@@ -45,7 +45,7 @@ export function revalidateOrder(
       item.modifierOptionIds,
     );
 
-    assertAvailable(product, modifiers);
+    assertModifiersAvailable(modifiers);
     const basePrice = choice?.price ?? product.price;
 
     if (basePrice === null) {
@@ -69,17 +69,7 @@ export function revalidateOrder(
       quantity: item.quantity,
       unitTotal,
       lineTotal,
-      modifiers: Object.freeze(
-        modifiers
-          .filter(
-            (modifier) =>
-              modifier.priceDelta !== 0 ||
-              !retiredDevelopmentModifierOptions.some(
-                (retired) => retired.id === modifier.id,
-              ),
-          )
-          .map(toSnapshotModifier),
-      ),
+      modifiers: Object.freeze(modifiers.map(toSnapshotModifier)),
     });
   });
   const mergedItems = mergeEquivalentItems(items);
@@ -189,22 +179,9 @@ function getPriceChoice(
 }
 
 function getValidModifiers(
-  catalogGroups: readonly OrderCatalogModifierGroup[],
+  groups: readonly OrderCatalogModifierGroup[],
   optionIds: readonly string[],
 ): readonly OrderCatalogModifierOption[] {
-  const groups = catalogGroups.map((group) => {
-    const retiredOptions = retiredDevelopmentModifierOptions.filter(
-      (option) =>
-        group.minSelect === 0 &&
-        option.groupId === group.id &&
-        optionIds.includes(option.id) &&
-        !group.options.some((current) => current.id === option.id),
-    );
-
-    return retiredOptions.length === 0
-      ? group
-      : { ...group, options: [...group.options, ...retiredOptions] };
-  });
   const optionsById = new Map<string, OrderCatalogModifierOption>();
 
   for (const group of groups) {
@@ -258,16 +235,7 @@ function isValidGroup(group: OrderCatalogModifierGroup): boolean {
     return false;
   }
 
-  const defaults = group.options.filter(
-    (option) => option.isAvailable && option.isDefault,
-  );
-
-  return (
-    group.minSelect === 0 ||
-    (defaults.length >= group.minSelect &&
-      defaults.length <= group.maxSelect &&
-      defaults.every((option) => option.priceDelta === 0))
-  );
+  return hasRequiredModifierDefaults(group, group.options);
 }
 
 function isValidOption(option: OrderCatalogModifierOption): boolean {
@@ -278,14 +246,9 @@ function isValidOption(option: OrderCatalogModifierOption): boolean {
   );
 }
 
-function assertAvailable(
-  product: OrderCatalogProduct,
+function assertModifiersAvailable(
   modifiers: readonly OrderCatalogModifierOption[],
 ): void {
-  if (!product.isAvailable) {
-    throw new MenuItemUnavailableError(product.id);
-  }
-
   const unavailableModifier = modifiers.find(
     (modifier) => !modifier.isAvailable,
   );

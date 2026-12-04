@@ -1,10 +1,5 @@
 import type { AuthApi, CurrentUser } from "@/shared/api/auth.api.types";
 
-export type {
-  CurrentUser,
-  OtpRequestMetadata,
-} from "@/shared/api/auth.api.types";
-
 export type SessionStatus = "unknown" | "anonymous" | "authenticated";
 
 export interface OtpRequestState {
@@ -20,7 +15,6 @@ export interface SessionState {
   otpRequestId: number;
   otpRequests: Partial<Record<string, OtpRequestState>>;
   pendingPhone: string | null;
-  phone: string | null;
   restorePromise: Promise<void> | null;
   registrationPending: boolean;
   status: SessionStatus;

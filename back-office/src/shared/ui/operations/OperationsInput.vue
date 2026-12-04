@@ -1,8 +1,11 @@
 <template>
   <label class="operations-field" :class="fieldClasses">
-    <span class="operations-field__label" :class="labelClasses">{{
-      props.label
-    }}</span>
+    <span
+      class="operations-field__label"
+      :class="{ 'operations-field__label--hidden': props.hideLabel }"
+    >
+      {{ props.label }}
+    </span>
     <span class="operations-field__control">
       <img
         v-if="isSearchField"
@@ -11,7 +14,7 @@
         alt=""
       />
       <select
-        v-if="isSelectField"
+        v-if="props.type === 'select'"
         v-bind="{ ...$attrs, ...nativeFieldAttributes }"
         class="operations-field__input operations-field__input--select"
         @change="emitNativeValue"
@@ -60,7 +63,6 @@ const { emitPhoneChange, handlePhoneDeletion } = usePhoneField((phone) =>
 
 const isPhoneField = computed(() => props.type === "tel");
 const isSearchField = computed(() => props.type === "search");
-const isSelectField = computed(() => props.type === "select");
 
 // Маска времени управляет текстовым полем с цифровой клавиатурой.
 const inputType = computed(() =>
@@ -83,9 +85,6 @@ const fieldClasses = computed(() => ({
   "operations-field--search": isSearchField.value,
   "operations-field--time": props.type === "time",
   "operations-field--reason": props.type === "reason",
-}));
-const labelClasses = computed(() => ({
-  "operations-field__label--hidden": props.hideLabel,
 }));
 
 function onInput(event: globalThis.Event) {

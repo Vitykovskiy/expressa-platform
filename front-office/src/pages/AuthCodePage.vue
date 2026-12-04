@@ -17,16 +17,21 @@ import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { routePaths } from "@/shared/config/customer-routes.constants";
+import {
+  expiredOtpQueryReason,
+  routePaths,
+} from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
+import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
-import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
-import { authCodeRoute } from "./AuthCodePage.constants";
-import type { AuthCodePageState } from "./AuthCodePage.types";
+import {
+  getSafeAuthReturnQuery,
+  getSafeAuthReturnTo,
+} from "@/shared/lib/auth-return";
 
 const route = useRoute();
 const router = useRouter();
@@ -53,20 +58,18 @@ onBeforeUnmount(() => {
 
 if (!hasActiveOtpRequest()) {
   void router.replace({
-    path: authCodeRoute.phone,
+    path: routePaths.authPhone,
     query: {
-      ...returnToQuery(),
-      reason: authCodeRoute.expiredQuery,
+      ...getSafeAuthReturnQuery(route.query.returnTo),
+      reason: expiredOtpQueryReason,
     },
   });
 }
 
-const authState = computed<AuthCodePageState>(() => ({
-  errorMessage: "",
+const authState = computed<AuthState>(() => ({
   name: "",
   phone: sessionStore.pendingPhone ?? "",
   step: "otp",
-  verified: false,
 }));
 
 async function verifyOtp(code: string = otp.value): Promise<void> {
@@ -90,7 +93,7 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
     if (sessionStore.needsCustomerRegistration) {
       await router.replace({
         path: routePaths.authName,
-        query: returnToQuery(),
+        query: getSafeAuthReturnQuery(route.query.returnTo),
       });
 
       return;
@@ -99,7 +102,9 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
     if (inProfileDialog) {
       router.back();
     } else {
-      await router.replace(returnTo());
+      await router.replace(
+        getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
+      );
     }
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
@@ -147,21 +152,10 @@ async function resendOtp(): Promise<void> {
 }
 
 function backToPhone(): void {
-  void router.replace({ path: authCodeRoute.phone, query: returnToQuery() });
-}
-
-function returnTo(): string {
-  const returnTo = route.query.returnTo;
-
-  return getSafeAuthReturnTo(returnTo) ?? authCodeRoute.defaultReturnTo;
-}
-
-function returnToQuery(): { returnTo?: string } {
-  const returnTo = route.query.returnTo;
-
-  const safeReturnTo = getSafeAuthReturnTo(returnTo);
-
-  return safeReturnTo === undefined ? {} : { returnTo: safeReturnTo };
+  void router.replace({
+    path: routePaths.authPhone,
+    query: getSafeAuthReturnQuery(route.query.returnTo),
+  });
 }
 
 function hasActiveOtpRequest(): boolean {

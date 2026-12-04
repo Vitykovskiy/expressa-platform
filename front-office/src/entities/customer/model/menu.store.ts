@@ -1,12 +1,7 @@
 import { defineStore } from "pinia";
 
-import {
-  initialMenuState,
-  menuMessages,
-  menuStatuses,
-  menuStoreId,
-} from "./menu.store.constants";
-import { getMenuStoreDependencies } from "./menu.store.dependencies";
+import { initialMenuState, menuStoreId } from "./menu.store.constants";
+import { getMenuApi } from "./menu.store.dependencies";
 import type { MenuState } from "./menu.store.types";
 
 export const useMenuStore = defineStore(menuStoreId, {
@@ -17,23 +12,21 @@ export const useMenuStore = defineStore(menuStoreId, {
         return this.loadPromise;
       }
 
-      if (!force && this.status === menuStatuses.ready) {
+      if (!force && this.status === "ready") {
         return Promise.resolve();
       }
 
-      this.status = menuStatuses.loading;
-      this.errorMessage = null;
+      this.status = "loading";
       this.menu = null;
 
-      const loadPromise = getMenuStoreDependencies()
-        .publicMenuApi.getMenu()
+      const loadPromise = getMenuApi()
+        .getMenu()
         .then((menu) => {
           this.menu = menu;
-          this.status = menuStatuses.ready;
+          this.status = "ready";
         })
         .catch(() => {
-          this.errorMessage = menuMessages.loadFailed;
-          this.status = menuStatuses.error;
+          this.status = "error";
         })
         .finally(() => {
           this.loadPromise = null;

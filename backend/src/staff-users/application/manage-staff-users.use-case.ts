@@ -1,10 +1,8 @@
 import {
   accountContextForRole,
-  assertAccountRoleContext,
   assertAccessChange,
   requireStaffUser,
   StaffUserError,
-  isAccountRoleNoop,
 } from "../domain/staff-user.policy";
 import type {
   StaffUser,
@@ -15,7 +13,6 @@ import type {
 } from "../domain/staff-user.types";
 import type {
   ChangeStaffUserBlockCommand,
-  ChangeStaffUserRoleCommand,
   CreateStaffUserCommand,
   EnrollEmployeeCommand,
   ChangeEmployeeRoleCommand,
@@ -80,53 +77,14 @@ export class ManageStaffUsersUseCase {
         after,
       });
 
-      return this.requireEmployee(await repository.findEmployee(after.id));
-    });
-  }
-
-  changeRole(command: ChangeStaffUserRoleCommand): Promise<StaffUser> {
-    return this.unitOfWork.run(async (repository) => {
-      const before = await this.lockTarget(repository, command);
-
-      assertAccountRoleContext(before, command.role);
-
-      if (isAccountRoleNoop(before, command.role)) {
-        return before;
-      }
-
-      assertAccessChange(
-        before,
-        command.actorId,
-        command.role,
-        before.blocked,
-        await repository.countActiveAdministrators(),
-      );
-      const after = await repository.changeRole(before.id, command.role);
-      const employeeChanged =
-        before.employee?.role !== after.employee?.role ||
-        before.employee?.accessEnabled !== after.employee?.accessEnabled;
-
-      if (employeeChanged) {
-        await repository.revokeAccess(before.id, "staff");
-      }
-
-      await repository.writeAudit({
-        ...command,
-        action: "USER_ROLE_CHANGED",
-        before,
-        after,
-      });
-
-      return after;
+      return this.requireEmployee(repository, after.id);
     });
   }
 
   changeEmployeeRole(command: ChangeEmployeeRoleCommand): Promise<Employee> {
     return this.unitOfWork.run(async (repository) => {
       const before = await this.lockTarget(repository, command);
-      const employee = this.requireEmployee(
-        await repository.findEmployee(before.id),
-      );
+      const employee = await this.requireEmployee(repository, before.id);
 
       if (employee.role === command.role) {
         return employee;
@@ -149,7 +107,7 @@ export class ManageStaffUsersUseCase {
         after,
       });
 
-      return this.requireEmployee(await repository.findEmployee(before.id));
+      return this.requireEmployee(repository, before.id);
     });
   }
 
@@ -158,9 +116,7 @@ export class ManageStaffUsersUseCase {
   ): Promise<Employee> {
     return this.unitOfWork.run(async (repository) => {
       const before = await this.lockTarget(repository, command);
-      const employee = this.requireEmployee(
-        await repository.findEmployee(before.id),
-      );
+      const employee = await this.requireEmployee(repository, before.id);
 
       if (command.enabled && before.blocked) {
         throw new StaffUserError("USER_ACCESS_CONFLICT");
@@ -193,7 +149,7 @@ export class ManageStaffUsersUseCase {
         after,
       });
 
-      return this.requireEmployee(await repository.findEmployee(before.id));
+      return this.requireEmployee(repository, before.id);
     });
   }
 
@@ -242,7 +198,12 @@ export class ManageStaffUsersUseCase {
     return requireStaffUser(await repository.findById(command.userId));
   }
 
-  private requireEmployee(employee: Employee | null): Employee {
+  private async requireEmployee(
+    repository: StaffUsersTransaction,
+    userId: string,
+  ): Promise<Employee> {
+    const employee = await repository.findEmployee(userId);
+
     if (employee === null) {
       throw new StaffUserError("USER_NOT_FOUND");
     }

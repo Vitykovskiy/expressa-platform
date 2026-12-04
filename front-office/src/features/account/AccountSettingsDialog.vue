@@ -148,11 +148,14 @@ async function toggleNotifications(): Promise<void> {
   const accountId = props.accountId;
   const wasEnabled = isEnabled.value;
 
-  rememberChoice();
+  if (accountId !== null) {
+    rememberNotificationInvitationChoice(accountId);
+  }
+
   if (wasEnabled) {
     await notifications.disable();
   } else {
-    await notifications.enable(notifications.association === "other");
+    await notifications.enable();
   }
 
   if (props.accountId !== accountId || !props.modelValue) {
@@ -170,12 +173,6 @@ async function toggleNotifications(): Promise<void> {
         ? orderNotificationsMessages.failedDisable
         : orderNotificationsMessages.failedEnable,
     );
-  }
-}
-
-function rememberChoice(): void {
-  if (props.accountId !== null) {
-    rememberNotificationInvitationChoice(props.accountId);
   }
 }
 </script>
@@ -283,8 +280,6 @@ function rememberChoice(): void {
   border-radius: var(--customer-radius-md);
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-extrabold);
-}
-.account-settings__logout {
   width: 100%;
   gap: var(--customer-space-6);
 }

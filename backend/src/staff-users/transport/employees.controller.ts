@@ -38,12 +38,9 @@ import {
   parseUserBody,
   parseUserId,
   invalidUserField,
+  readUserCommandContext,
 } from "./staff-users.validation";
-import {
-  executeIdentityCommand,
-  toEmployeeDto,
-  parseCommandRequestId,
-} from "./membership.projection";
+import { executeIdentityCommand, toEmployeeDto } from "./membership.projection";
 import type { StaffUsersRequestContext } from "./staff-users.controller.types";
 
 @ApiTags("backoffice-employees")
@@ -105,15 +102,13 @@ export class EmployeesController {
   ): Promise<EmployeeDto> {
     const details = parseEnrollEmployee(body);
 
-    return executeIdentityCommand(async () =>
-      toEmployeeDto(
-        await this.users.enrollEmployee({
+    return executeIdentityCommand(
+      () =>
+        this.users.enrollEmployee({
           ...details,
-          actorId: auth.userId,
-          sessionId: auth.sessionId,
-          requestId: parseCommandRequestId(request),
+          ...readUserCommandContext(auth, request),
         }),
-      ),
+      toEmployeeDto,
     );
   }
   @Patch(":userId/role")
@@ -142,16 +137,14 @@ export class EmployeesController {
   ): Promise<EmployeeDto> {
     const role = parseStaffRole(parseUserBody(body, ["role"]).role);
 
-    return executeIdentityCommand(async () =>
-      toEmployeeDto(
-        await this.users.changeEmployeeRole({
+    return executeIdentityCommand(
+      () =>
+        this.users.changeEmployeeRole({
           userId: parseUserId(userId),
           role,
-          actorId: auth.userId,
-          sessionId: auth.sessionId,
-          requestId: parseCommandRequestId(request),
+          ...readUserCommandContext(auth, request),
         }),
-      ),
+      toEmployeeDto,
     );
   }
   @Patch(":userId/access")
@@ -184,16 +177,14 @@ export class EmployeesController {
       throw invalidUserField("enabled");
     }
 
-    return executeIdentityCommand(async () =>
-      toEmployeeDto(
-        await this.users.changeEmployeeAccess({
+    return executeIdentityCommand(
+      () =>
+        this.users.changeEmployeeAccess({
           userId: parseUserId(userId),
           enabled,
-          actorId: auth.userId,
-          sessionId: auth.sessionId,
-          requestId: parseCommandRequestId(request),
+          ...readUserCommandContext(auth, request),
         }),
-      ),
+      toEmployeeDto,
     );
   }
 }

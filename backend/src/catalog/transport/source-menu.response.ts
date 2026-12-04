@@ -1,15 +1,7 @@
-import type {
-  AdminModifierGroup,
-  AdminModifierOption,
-} from "../domain/modifier-admin.policy.types";
 import type { SourceCategoryResult } from "../application/source-menu.types";
 import type { SourceCategoryResponseDto } from "./source-menu.dto";
 import type { V3AdminProduct } from "../domain/product-admin.policy.types";
 import type { V3ProductResponseDto } from "./catalog-products-v3.dto";
-import type {
-  ModifierGroupResponseDto,
-  ModifierOptionResponseDto,
-} from "./catalog-modifiers.controller.dto";
 
 export function sourceCategoryResponse(
   value: SourceCategoryResult,
@@ -45,29 +37,4 @@ export function sourceProductResponse(
       }),
     ),
   };
-}
-
-export function sourceGroupResponse(
-  value: AdminModifierGroup,
-): ModifierGroupResponseDto {
-  const { id, name, selectionType, minSelect, maxSelect, isActive } = value;
-
-  return {
-    id,
-    name,
-    selectionType,
-    minSelect,
-    maxSelect,
-    isActive,
-    options: value.options.map(sourceOptionResponse),
-  };
-}
-
-export function sourceOptionResponse(
-  value: AdminModifierOption,
-): ModifierOptionResponseDto {
-  const { id, groupId, name, priceDelta, sortOrder, isDefault, isAvailable } =
-    value;
-
-  return { id, groupId, name, priceDelta, sortOrder, isDefault, isAvailable };
 }

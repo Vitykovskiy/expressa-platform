@@ -4,10 +4,8 @@ import type {
   SourceOptionWrite,
   SourceProductWrite,
 } from "../application/source-menu.types";
-import {
-  sourceMenuMaximumInteger,
-  sourceMenuUuidPattern,
-} from "./source-menu.constants";
+import { sourceMenuMaximumInteger } from "./source-menu.constants";
+import { assertCatalogUuid } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 
 export function parseSourceCategory(
@@ -109,9 +107,7 @@ function parseSourceGroupIds(value: unknown): string[] {
 }
 
 export function parseSourceUuid(value: unknown, path: string): string {
-  if (typeof value !== "string" || !sourceMenuUuidPattern.test(value)) {
-    invalid(path, "Must be a UUID");
-  }
+  assertCatalogUuid(value, path);
 
   return value;
 }

@@ -23,10 +23,6 @@ export type UserCommandContext = {
 };
 export type CreateStaffUserCommand = UserCommandContext & StaffUserDetails;
 export type EnrollEmployeeCommand = UserCommandContext & EmployeeDetails;
-export type ChangeStaffUserRoleCommand = UserCommandContext & {
-  userId: string;
-  role: UserRole;
-};
 export type ChangeEmployeeRoleCommand = UserCommandContext & {
   userId: string;
   role: StaffRole;

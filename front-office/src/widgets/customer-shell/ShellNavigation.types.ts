@@ -1,4 +1,7 @@
-export type ShellNavigationDestination = "auth" | "cart" | "menu" | "orders";
+import type { Component } from "vue";
+
+export type ShellNavigationTarget = "cart" | "menu" | "orders";
+export type ShellNavigationDestination = ShellNavigationTarget | "auth";
 
 export interface AccountNavigationHandle {
   getAccountTrigger(): HTMLElement | null;
@@ -15,17 +18,17 @@ export interface ShellNavigationProps {
   categories: ShellNavigationCategory[];
   cartCount: number;
   isAuthenticated: boolean;
-  isLogoutPending: boolean;
   selectedCategoryId?: string;
 }
 
 export interface ShellNavigationEmits {
-  navigate: [destination: ShellNavigationDestination];
+  navigate: [destination: ShellNavigationTarget];
   openAccount: [];
   selectCategory: [categoryId: string];
 }
 
 export type ShellNavigationItem = {
-  destination: ShellNavigationDestination;
+  destination: ShellNavigationTarget;
+  icon: Component;
   label: string;
 };

@@ -13,7 +13,15 @@ import type {
   V3ProductDetails,
 } from "../domain/product-admin.policy.types";
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
-import type { DatabaseRow } from "./postgres-products.repository.types";
+import {
+  readBoolean,
+  readNonNegativeInteger,
+  readNullableDate,
+  readNullableInteger,
+  readNullableString,
+  readString,
+} from "./catalog-row";
+import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresProductsRepository implements V3ProductsUnitOfWork {
   constructor(private readonly runner: PostgresCatalogCommandRunner) {}
@@ -64,7 +72,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     );
   }
   async findV3ById(id: string): Promise<V3AdminProduct | null> {
-    const products = await this.client.query<DatabaseRow>(
+    const products = await this.client.query<CatalogRow>(
       "SELECT id, category_id, name, description, price, portion_label, sort_order, is_active, is_available, archived_at FROM products WHERE id = $1",
       [id],
     );
@@ -74,7 +82,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       return null;
     }
 
-    const choices = await this.client.query<DatabaseRow>(
+    const choices = await this.client.query<CatalogRow>(
       "SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at FROM product_price_choices WHERE product_id = $1 AND archived_at IS NULL ORDER BY sort_order",
       [id],
     );
@@ -102,7 +110,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     };
   }
   async findCurrentV3ByCategory(categoryId: string): Promise<V3AdminProduct[]> {
-    const products = await this.client.query<DatabaseRow>(
+    const products = await this.client.query<CatalogRow>(
       "SELECT id FROM products WHERE category_id = $1 AND archived_at IS NULL ORDER BY sort_order, id",
       [categoryId],
     );
@@ -114,7 +122,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     );
   }
   async createV3(details: V3ProductDetails): Promise<V3AdminProduct> {
-    const created = await this.client.query<DatabaseRow>(
+    const created = await this.client.query<CatalogRow>(
       "INSERT INTO products (category_id,name,description,price,portion_label,sort_order,is_active,is_available) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
       [
         details.categoryId,
@@ -188,7 +196,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       "UPDATE product_price_choices SET archived_at = CURRENT_TIMESTAMP WHERE product_id = $1 AND archived_at IS NULL",
       [id],
     );
-    const result = await this.client.query<DatabaseRow>(
+    const result = await this.client.query<CatalogRow>(
       "UPDATE products SET archived_at = CURRENT_TIMESTAMP WHERE id = $1 AND archived_at IS NULL RETURNING id",
       [id],
     );
@@ -250,7 +258,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
   }
 }
 
-function requiredId(row: DatabaseRow | undefined): string {
+function requiredId(row: CatalogRow | undefined): string {
   if (row === undefined) {
     throw new Error("Product command returned no row");
   }
@@ -268,70 +276,4 @@ function requiredV3Product(value: V3AdminProduct | null): V3AdminProduct {
 
 function normalizePortionLabel(value: string | null): string | null {
   return value === null ? null : normalizeLabel(value);
-}
-
-function readString(row: DatabaseRow, key: string): string {
-  const value = row[key];
-
-  if (typeof value !== "string") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readBoolean(row: DatabaseRow, key: string): boolean {
-  const value = row[key];
-
-  if (typeof value !== "boolean") {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNullableInteger(row: DatabaseRow, key: string): number | null {
-  const value = row[key];
-
-  return value === null ? null : readInteger(row, key);
-}
-
-function readNullableString(row: DatabaseRow, key: string): string | null {
-  const value = row[key];
-
-  return value === null ? null : readString(row, key);
-}
-
-function readInteger(row: DatabaseRow, key: string): number {
-  const value = row[key];
-
-  if (typeof value !== "number" || !Number.isInteger(value)) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNonNegativeInteger(row: DatabaseRow, key: string): number {
-  const value = readInteger(row, key);
-
-  if (value < 0) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
-}
-
-function readNullableDate(row: DatabaseRow, key: string): Date | null {
-  const value = row[key];
-
-  if (value === null) {
-    return null;
-  }
-
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw new Error("Invalid PostgreSQL row field: " + key);
-  }
-
-  return value;
 }

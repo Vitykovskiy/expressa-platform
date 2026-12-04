@@ -49,7 +49,7 @@
       <p class="cart-item__price">
         <span v-if="props.priceOutdated">Цена до обновления</span>
         <strong data-testid="cart-item-line-total">{{
-          formatRubAmount(props.item.lineTotalRub)
+          formatRubles(props.item.lineTotalRub)
         }}</strong>
       </p>
       <div class="cart-item__quantity" aria-label="Количество">
@@ -89,7 +89,6 @@
 import { computed } from "vue";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
-import { isRetiredModifierOption } from "@/entities/customer/model/retired-modifier-options";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import type { CartItemEmits, CartItemProps } from "./CartItem.types";
 
@@ -100,10 +99,6 @@ const portionLabel = computed(() =>
   "portionLabel" in props.item ? props.item.portionLabel : undefined,
 );
 
-function formatRubAmount(value: number): string {
-  return formatRubles(value);
-}
-
 const addonRows = computed(() => {
   const addonsById = new Map<
     string,
@@ -111,10 +106,6 @@ const addonRows = computed(() => {
   >();
 
   for (const addon of props.item.addons) {
-    if (isRetiredModifierOption(addon.id, addon.priceRub)) {
-      continue;
-    }
-
     const existingAddon = addonsById.get(addon.id);
 
     if (existingAddon) {

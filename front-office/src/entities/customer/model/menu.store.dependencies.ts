@@ -1,24 +1,20 @@
-import { createPublicMenuApi } from "@/shared/api/public-menu.api";
+import {
+  createPublicMenuApi,
+  type PublicMenuApi,
+} from "@/shared/api/public-menu.api";
 import type { ApiClient } from "@/shared/api/client";
 import { menuMessages } from "./menu.store.constants";
-import type { MenuStoreDependencies } from "./menu.store.types";
 
-let dependencies: MenuStoreDependencies | undefined;
+let menuApi: PublicMenuApi | undefined;
 
 export function configureMenuStoreDependencies(apiClient: ApiClient): void {
-  dependencies = { publicMenuApi: createPublicMenuApi(apiClient) };
+  menuApi = createPublicMenuApi(apiClient);
 }
 
-export function getMenuStoreDependencies(): MenuStoreDependencies {
-  if (dependencies === undefined) {
+export function getMenuApi(): PublicMenuApi {
+  if (menuApi === undefined) {
     throw new Error(menuMessages.dependenciesNotConfigured);
   }
 
-  return dependencies;
-}
-
-export function setMenuStoreDependencies(
-  nextDependencies: MenuStoreDependencies,
-): void {
-  dependencies = nextDependencies;
+  return menuApi;
 }

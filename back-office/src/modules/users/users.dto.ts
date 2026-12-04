@@ -23,17 +23,25 @@ function isUserTimestamp(value: unknown): value is string {
   );
 }
 
-export function parseEmployee(value: unknown): EmployeeDto | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
+function hasUserIdentity(
+  value: unknown,
+): value is Pick<EmployeeDto, "id" | "phoneE164"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    USER_ID_PATTERN.test(value.id) &&
+    "phoneE164" in value &&
+    typeof value.phoneE164 === "string" &&
+    USER_PHONE_PATTERN.test(value.phoneE164)
+  );
+}
 
-  if (
-    !("id" in value) ||
-    typeof value.id !== "string" ||
-    !USER_ID_PATTERN.test(value.id)
-  ) {
-    return null;
+export function isEmployeeDto(value: unknown): value is EmployeeDto {
+  if (!hasUserIdentity(value)) {
+    return false;
   }
 
   if (
@@ -43,22 +51,14 @@ export function parseEmployee(value: unknown): EmployeeDto | null {
       (typeof value.name === "string" && value.name.trim() !== "")
     )
   ) {
-    return null;
-  }
-
-  if (
-    !("phoneE164" in value) ||
-    typeof value.phoneE164 !== "string" ||
-    !USER_PHONE_PATTERN.test(value.phoneE164)
-  ) {
-    return null;
+    return false;
   }
 
   if (
     !("role" in value) ||
     !(value.role === "barista" || value.role === "administrator")
   ) {
-    return null;
+    return false;
   }
 
   if (
@@ -67,28 +67,26 @@ export function parseEmployee(value: unknown): EmployeeDto | null {
     !("accountBlocked" in value) ||
     typeof value.accountBlocked !== "boolean"
   ) {
-    return null;
+    return false;
   }
 
-  if (
-    !("createdAt" in value) ||
-    !isUserTimestamp(value.createdAt) ||
-    !("updatedAt" in value) ||
-    !isUserTimestamp(value.updatedAt)
-  ) {
-    return null;
-  }
+  return (
+    "createdAt" in value &&
+    isUserTimestamp(value.createdAt) &&
+    "updatedAt" in value &&
+    isUserTimestamp(value.updatedAt)
+  );
+}
 
-  return {
-    id: value.id,
-    name: value.name,
-    phoneE164: value.phoneE164,
-    role: value.role,
-    accessEnabled: value.accessEnabled,
-    accountBlocked: value.accountBlocked,
-    createdAt: value.createdAt,
-    updatedAt: value.updatedAt,
-  };
+function isCustomerDto(row: unknown): row is CustomerDto {
+  return (
+    hasUserIdentity(row) &&
+    "name" in row &&
+    typeof row.name === "string" &&
+    row.name.trim() !== "" &&
+    "registeredAt" in row &&
+    isUserTimestamp(row.registeredAt)
+  );
 }
 
 export function parseEmployees(value: unknown): readonly EmployeeDto[] | null {
@@ -101,21 +99,9 @@ export function parseEmployees(value: unknown): readonly EmployeeDto[] | null {
     return null;
   }
 
-  const employees: EmployeeDto[] = [];
-  const ids = new Set<string>();
+  const rows: readonly unknown[] = value.employees;
 
-  for (const row of value.employees) {
-    const employee = parseEmployee(row);
-
-    if (employee === null || ids.has(employee.id)) {
-      return null;
-    }
-
-    ids.add(employee.id);
-    employees.push(employee);
-  }
-
-  return employees;
+  return areUniqueRows(rows, isEmployeeDto) ? rows : null;
 }
 
 export function parseCustomers(value: unknown): readonly CustomerDto[] | null {
@@ -128,40 +114,24 @@ export function parseCustomers(value: unknown): readonly CustomerDto[] | null {
     return null;
   }
 
-  const customers: CustomerDto[] = [];
+  const rows: readonly unknown[] = value.customers;
+
+  return areUniqueRows(rows, isCustomerDto) ? rows : null;
+}
+
+function areUniqueRows<Row extends { readonly id: string }>(
+  rows: readonly unknown[],
+  isRow: (value: unknown) => value is Row,
+): rows is readonly Row[] {
   const ids = new Set<string>();
 
-  const customerRows: readonly unknown[] = value.customers;
-
-  for (const row of customerRows) {
-    if (
-      typeof row !== "object" ||
-      row === null ||
-      Array.isArray(row) ||
-      !("id" in row) ||
-      typeof row.id !== "string" ||
-      !USER_ID_PATTERN.test(row.id) ||
-      !("name" in row) ||
-      typeof row.name !== "string" ||
-      row.name.trim() === "" ||
-      !("phoneE164" in row) ||
-      typeof row.phoneE164 !== "string" ||
-      !USER_PHONE_PATTERN.test(row.phoneE164) ||
-      !("registeredAt" in row) ||
-      !isUserTimestamp(row.registeredAt) ||
-      ids.has(row.id)
-    ) {
-      return null;
+  for (const row of rows) {
+    if (!isRow(row) || ids.has(row.id)) {
+      return false;
     }
 
     ids.add(row.id);
-    customers.push({
-      id: row.id,
-      name: row.name,
-      phoneE164: row.phoneE164,
-      registeredAt: row.registeredAt,
-    });
   }
 
-  return customers;
+  return true;
 }

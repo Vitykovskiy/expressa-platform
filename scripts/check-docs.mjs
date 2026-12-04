@@ -9,7 +9,15 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, extname, normalize, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  normalize,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 
 const root = process.cwd();
 const SCOPES = {
@@ -88,9 +96,7 @@ function markdownFiles(scope) {
 }
 
 function applicationRoot(scope) {
-  return (
-    scope.appRoot ?? (scope.name === "root" ? root : resolve(root, scope.name))
-  );
+  return scope.name === "root" ? root : resolve(root, scope.name);
 }
 
 function scopeNavigationFiles(scope, files) {
@@ -186,8 +192,7 @@ function frontmatter(text) {
 }
 
 function isKnowledgeNote(file, scope) {
-  const local = relative(resolve(root, scope.docs), file).split(sep);
-  const name = local.at(-1);
+  const name = basename(file);
   if (
     name === "README.md" ||
     name === "INDEX.md" ||
@@ -195,31 +200,16 @@ function isKnowledgeNote(file, scope) {
     name.startsWith("_MOC-")
   )
     return false;
-  return (
-    !local.includes("_journal") &&
-    !local.includes("_sources") &&
-    !local.includes("backlog")
-  );
+  return !isHistoricalNote(file, scope);
 }
 
 function isHistoricalNote(file, scope) {
-  const local = relative(resolve(root, scope.docs), file).split(sep);
-  return (
-    local.some((segment) => HISTORICAL_DIRECTORIES.has(segment)) ||
-    local.includes("backlog")
-  );
+  const segments = relative(resolve(root, scope.docs), file).split(sep);
+  return hasHistoricalDirectory(segments) || segments.includes("backlog");
 }
 
-function isExcludedFromLinkChecks(file, scope) {
-  return relative(resolve(root, scope.docs), file)
-    .split(sep)
-    .some((segment) => HISTORICAL_DIRECTORIES.has(segment));
-}
-
-function isHistoricalDirectory(directory, scope) {
-  return relative(resolve(root, scope.docs), directory)
-    .split(sep)
-    .some((segment) => HISTORICAL_DIRECTORIES.has(segment));
+function hasHistoricalDirectory(segments) {
+  return segments.some((segment) => HISTORICAL_DIRECTORIES.has(segment));
 }
 
 function localTarget(raw) {
@@ -294,7 +284,8 @@ function wikilinks(text) {
 function checkLinks(scope, files) {
   const docsDirectory = resolve(root, scope.docs);
   for (const file of files) {
-    if (isExcludedFromLinkChecks(file, scope)) continue;
+    if (hasHistoricalDirectory(relative(docsDirectory, file).split(sep)))
+      continue;
     const text = readFileSync(file, "utf8");
     for (const link of wikilinks(text))
       fail(scope.name, file, `Obsidian wikilink is not allowed: ${link}`);
@@ -350,7 +341,8 @@ function docsDirectories(scope) {
   const directories = [docsDirectory];
   const visit = (directory) => {
     for (const child of directSubdirectories(directory)) {
-      if (isHistoricalDirectory(child, scope)) continue;
+      if (hasHistoricalDirectory(relative(docsDirectory, child).split(sep)))
+        continue;
       directories.push(child);
       visit(child);
     }
@@ -440,7 +432,7 @@ function requiredRootNavigationFiles() {
   const required = [resolve(root, "README.md"), resolve(root, "AGENTS.md")];
   for (const [name, definition] of Object.entries(SCOPES)) {
     const scope = { name, ...definition };
-    const appRoot = scope.name === "root" ? root : resolve(root, scope.name);
+    const appRoot = applicationRoot(scope);
     required.push(resolve(appRoot, "README.md"), resolve(appRoot, "AGENTS.md"));
     required.push(
       ...docsDirectories(scope)
@@ -451,30 +443,10 @@ function requiredRootNavigationFiles() {
   return [...new Set(required)];
 }
 
-function rootReachableFiles() {
-  const start = resolve(root, "README.md");
-  const seen = new Set();
-  const visit = (file) => {
-    if (seen.has(file) || !existsSync(file) || extname(file) !== ".md") return;
-    seen.add(file);
-    for (const target of links(readFileSync(file, "utf8"))) {
-      const next = resolveTarget(file, target, root);
-      if (next && existsSync(next) && extname(next) === ".md") visit(next);
-    }
-  };
-  visit(start);
-  return seen;
-}
-
 function checkRootReachability() {
-  const reachable = rootReachableFiles();
+  const reachable = reachableMarkdownFiles(resolve(root, "README.md"), root);
   for (const file of requiredRootNavigationFiles()) {
-    if (
-      relative(root, file)
-        .split(sep)
-        .some((segment) => HISTORICAL_DIRECTORIES.has(segment))
-    )
-      continue;
+    if (hasHistoricalDirectory(relative(root, file).split(sep))) continue;
     if (!reachable.has(file)) fail("root", file, "unreachable from README.md");
   }
 }
@@ -489,9 +461,7 @@ function checkMetadata(scope, files) {
   }
 }
 
-function reachableFiles(scope) {
-  const docsDirectory = resolve(root, scope.docs);
-  const start = resolve(root, scope.index);
+function reachableMarkdownFiles(start, docsDirectory) {
   const seen = new Set();
   const visit = (file) => {
     if (seen.has(file) || !existsSync(file) || extname(file) !== ".md") return;
@@ -506,10 +476,12 @@ function reachableFiles(scope) {
 }
 
 function checkReachability(scope, files) {
-  const reachable = reachableFiles(scope);
+  const reachable = reachableMarkdownFiles(
+    resolve(root, scope.index),
+    resolve(root, scope.docs),
+  );
   for (const file of files) {
-    if (!isKnowledgeNote(file, scope) || isHistoricalNote(file, scope))
-      continue;
+    if (!isKnowledgeNote(file, scope)) continue;
     if (!reachable.has(file))
       fail(scope.name, file, `unreachable from ${scope.index}`);
   }
@@ -686,7 +658,7 @@ function readOpenapiPaths(scope) {
 }
 
 function registry(scope) {
-  const appRoot = scope.name === "root" ? root : resolve(root, scope.name);
+  const appRoot = applicationRoot(scope);
   const sourceRoot = resolve(appRoot, "src");
   const files = walk(sourceRoot, (file) => /\.(?:ts|vue)$/.test(file));
   const routeFiles = files.filter((file) => /router(?:\.|$)/.test(file));

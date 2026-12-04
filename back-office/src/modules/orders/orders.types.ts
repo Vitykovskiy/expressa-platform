@@ -9,28 +9,22 @@ export interface OrdersContext {
 }
 
 export interface OrderSnapshotModifier {
-  readonly modifierOptionId: string;
   readonly modifierName: string;
   readonly priceDelta: number;
 }
 
 export interface OrderSnapshotItem {
-  readonly productId: string;
-  readonly priceChoiceId: string | null;
   readonly productName: string;
   readonly portionLabel: string | null;
   readonly quantity: number;
-  readonly unitTotal: number;
   readonly lineTotal: number;
   readonly modifiers: readonly OrderSnapshotModifier[];
 }
 
 export interface OrderHistoryEvent {
   readonly actorId: string;
-  readonly actorLabel: string;
-  readonly actorName?: string | null;
+  readonly actorName: string | null;
   readonly occurredAt: string;
-  readonly from: OrderStage;
   readonly to: OrderStage;
 }
 
@@ -56,7 +50,6 @@ export interface OrderDto extends OrderCoreDto {
   readonly rejection: {
     readonly reason: string;
     readonly at: string;
-    readonly actorId: string;
   } | null;
 }
 

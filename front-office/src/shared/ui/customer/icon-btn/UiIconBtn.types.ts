@@ -1,11 +1,3 @@
-export type UiIconBtnType = "button" | "submit" | "reset";
+import type { UiBtnProps } from "../btn/UiBtn.types";
 
-export interface UiIconBtnProps {
-  disabled?: boolean;
-  loading?: boolean;
-  type?: UiIconBtnType;
-}
-
-export interface UiIconBtnEmits {
-  click: [event: MouseEvent];
-}
+export type UiIconBtnProps = Pick<UiBtnProps, "disabled" | "loading" | "type">;

@@ -40,7 +40,6 @@ export const initialSessionState: SessionState = {
   otpRequestId: 0,
   otpRequests: {},
   pendingPhone: null,
-  phone: null,
   restorePromise: null,
   registrationPending: false,
   status: sessionStatuses.unknown,

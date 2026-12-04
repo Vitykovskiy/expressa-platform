@@ -4,7 +4,6 @@ export interface OperationsScreenStateProps {
   readonly title?: string;
   readonly description?: string;
   readonly icon?: string;
-  readonly heading?: "h1" | "h2";
   readonly accessDenied?: boolean;
   readonly announce?: boolean;
   readonly actionLabel?: string;
