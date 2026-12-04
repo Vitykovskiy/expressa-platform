@@ -16,8 +16,7 @@ scope: system
 Backend выдаёт `/health/live` для процесса, `/health/ready` после PostgreSQL и
 непрефиксный `/metrics` для Prometheus. Каждый scrape `/metrics` выполняет
 `SELECT 1` через существующий PostgreSQL boundary и публикует
-`expressa_backend_readiness`: `1` при успехе, `0` при ошибке. Compose health-check backend использует live, а deploy
-script проверяет готовность после пересоздания базы, `db:init` и seed. [Health controller](../../backend/src/platform/health/health.controller.ts),
+`expressa_backend_readiness`: `1` при успехе, `0` при ошибке. Compose проверяет readiness backend после миграций и до подключения к внешней сети. [Health controller](../../backend/src/platform/health/health.controller.ts),
 [метрики](../../backend/src/platform/observability/observability-metrics.service.ts),
 [Compose](../../deploy/compose.yml), [deploy](../../deploy/deploy.sh).
 
@@ -29,7 +28,7 @@ filter добавляет requestId в безопасный error envelope. Ме
 [metrics](../../backend/src/platform/observability/observability-metrics.service.ts).
 
 `deploy/ops-compose.yml` запускается отдельно для одной среды и подключается к
-её edge-сети. Он содержит закреплённые образы Prometheus, Grafana, Alertmanager
+её edge-сети. Поставка закрепляет имя `backend` на edge-сети этой среды за активным API для сбора метрик по `backend:3000/metrics`. Compose содержит закреплённые образы Prometheus, Grafana, Alertmanager
 и node-exporter. Grafana получает readiness PostgreSQL, 5xx, OTP failures,
 заказов и резервных копий. Prometheus вызывает alerts при недоступности backend,
 росте 5xx и отсутствии суточной копии. Alert readiness срабатывает при backend

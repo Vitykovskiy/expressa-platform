@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import { normalizeModifierDefaults } from "../src/catalog/domain/modifier-option-defaults";
 import {
   getBootstrapAdministrators,
@@ -6,8 +6,6 @@ import {
 } from "../src/platform/config/environment";
 import {
   catalogSeed,
-  customerMenuCatalogSeed,
-  developmentCatalogOwnedIds,
   categoryModifierGroupUpsertSql,
   categoryUpsertSql,
   modifierGroupUpsertSql,
@@ -19,10 +17,7 @@ import {
 } from "./seed.constants";
 import { upsertOperationsAccount } from "./upsert-operations-account";
 
-async function seedCatalog(
-  pool: Pool | PoolClient,
-  seed = catalogSeed,
-): Promise<void> {
+async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
   for (const category of seed.categories) {
     await pool.query(categoryUpsertSql, [
       category.id,
@@ -96,100 +91,25 @@ async function seedCatalog(
   }
 }
 
-async function seedDevelopmentCustomerMenu(pool: Pool): Promise<void> {
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock($1)", [7_249_001]);
-    await client.query(
-      "DELETE FROM category_modifier_groups WHERE category_id = ANY($1::uuid[]) OR group_id = ANY($2::uuid[])",
-      [
-        developmentCatalogOwnedIds.categories,
-        developmentCatalogOwnedIds.groups,
-      ],
-    );
-    await client.query(
-      "UPDATE product_price_choices SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[])",
-      [developmentCatalogOwnedIds.priceChoices],
-    );
-    await client.query(
-      "UPDATE modifier_options SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[])",
-      [developmentCatalogOwnedIds.options],
-    );
-    await client.query(
-      "UPDATE products SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[])",
-      [developmentCatalogOwnedIds.products],
-    );
-    await client.query(
-      "UPDATE modifier_groups SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[])",
-      [developmentCatalogOwnedIds.groups],
-    );
-    await client.query(
-      "UPDATE categories SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[])",
-      [developmentCatalogOwnedIds.categories],
-    );
-    const categoryOffset = await readSortOffset(client, "categories", []);
-    const productOffsets = new Map<string, number>();
-
-    for (const category of customerMenuCatalogSeed.categories) {
-      productOffsets.set(
-        category.id,
-        await readSortOffset(client, "products", [category.id]),
-      );
-    }
-
-    await seedCatalog(client, {
-      ...customerMenuCatalogSeed,
-      categories: customerMenuCatalogSeed.categories.map((category) => ({
-        ...category,
-        sortOrder: categoryOffset + category.sortOrder,
-      })),
-      products: customerMenuCatalogSeed.products.map((product) => ({
-        ...product,
-        sortOrder:
-          (productOffsets.get(product.categoryId) ?? 0) + product.sortOrder,
-      })),
-    });
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-async function readSortOffset(
-  client: PoolClient,
-  table: "categories" | "products",
-  categoryIds: readonly string[],
-): Promise<number> {
-  const result = await client.query<{ max: number | null }>(
-    table === "categories"
-      ? "SELECT MAX(sort_order) AS max FROM categories WHERE archived_at IS NULL"
-      : "SELECT MAX(sort_order) AS max FROM products WHERE archived_at IS NULL AND category_id = $1",
-    [...categoryIds],
-  );
-  const max = result.rows[0]?.max;
-
-  if (max === null || max === undefined) {
-    return 0;
-  }
-
-  if (!Number.isSafeInteger(max) || max >= 2_147_483_640) {
-    throw new Error("Catalog sort order space is exhausted.");
-  }
-
-  return max + 1;
-}
-
 async function main(): Promise<void> {
   validateEnvironment(process.env);
+  if (!["local", "test"].includes(process.env.NODE_ENV ?? "")) {
+    throw new Error(
+      "Standalone seed requires a disposable local or test database",
+    );
+  }
 
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
   try {
+    const history = await pool.query<{ persistent: boolean }>(
+      "SELECT to_regclass('public.schema_migrations') IS NOT NULL AS persistent",
+    );
+
+    if (history.rows[0]?.persistent) {
+      throw new Error("Standalone seed cannot modify a versioned database");
+    }
+
     await pool
       .query(
         `SELECT table_name FROM information_schema.tables
@@ -226,11 +146,7 @@ async function main(): Promise<void> {
       await upsertOperationsAccount(pool, phone, "administrator", name);
     }
 
-    if (process.env.NODE_ENV === "development") {
-      await seedDevelopmentCustomerMenu(pool);
-    } else {
-      await seedCatalog(pool);
-    }
+    await seedCatalog(pool);
   } finally {
     await pool.end();
   }

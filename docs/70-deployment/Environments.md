@@ -15,14 +15,12 @@ scope: system
 
 # Среды поставки
 
-Поддерживается только development: customer — <https://dev.expressa.vitykovskiy.ru/>,
+Адреса development: customer — <https://dev.expressa.vitykovskiy.ru/>,
 admin — <https://admin.dev.expressa.vitykovskiy.ru/>, API —
 <https://api.dev.expressa.vitykovskiy.ru>. Health проверяется по `/health/live`
 и `/health/ready`; OpenAPI доступен в development.
 
-База development одноразовая: каждая поддерживаемая поставка пересоздаёт её из
-`backend/schema.sql` и заполняет seed. Staging и production не поддерживаются,
-пока не принято отдельное решение о постоянных данных.
+Staging использует <https://staging.expressa.vitykovskiy.ru>, <https://admin.staging.expressa.vitykovskiy.ru> и <https://api.staging.expressa.vitykovskiy.ru>. У обоих стендов отдельные постоянные базы. Порядок обновления и подготовки пустой базы задаёт [операционный регламент](Operations-runbook.md).
 
 ## Доступ к development
 
@@ -45,18 +43,16 @@ chmod 600 deploy/development-access.env
 Файл игнорируется Git и никогда не коммитится. Не удаляйте его при очистке
 рабочего каталога.
 
-Перед поставкой синхронизируйте значения в GitHub Environment `development`:
+Для поставки синхронизируйте фиксированный OTP с GitHub Environment `development`. Резервный `BOOTSTRAP_ADMIN_PHONE` поддерживается при локальном одноразовом seed.
 
 ```bash
-sed -n 's/^BOOTSTRAP_ADMIN_PHONE=//p' deploy/development-access.env | gh secret set BOOTSTRAP_ADMIN_PHONE --env development
 sed -n 's/^AUTH_DEVELOPMENT_OTP=//p' deploy/development-access.env | gh secret set AUTH_DEVELOPMENT_OTP --env development
 ```
 
 `DEVELOPMENT_CUSTOMER_PHONE` остаётся в локальном файле. В режиме
 фиксированного кода используйте этот номер и `AUTH_DEVELOPMENT_OTP` для
 клиентского входа. Настройки GitHub действуют после следующей поставки.
-Первый успешный вход после пересоздания базы создаёт учётную запись клиента
-заново. Данные клиентов и заказы между поставками не сохраняются.
+Первый успешный вход создаёт локальную учётную запись клиента. Последующие поставки сохраняют её и связанные заказы.
 
 ### Предустановленные администраторы
 
@@ -67,10 +63,7 @@ sed -n 's/^AUTH_DEVELOPMENT_OTP=//p' deploy/development-access.env | gh secret s
 `development` через stdin команды `gh secret set <ИМЯ> --env development`.
 Файл `backend/.env.example` содержит только примеры.
 
-После пересоздания базы seed создаёт рабочую учётную запись с указанным именем
-и ролью `administrator` для каждой пары. При неполной настройке поставка
-останавливается до сброса базы. При запуске seed вручную
-`BOOTSTRAP_ADMIN_PHONE` применяется, если обе пары пусты.
+Обе среды получают эти две пары из одного GitHub Environment `development`. Staging использует собственные OTP и allowlist из защищённого runtime на VPS. Внесите оба номера в разрешённый список staging, сохранив текущие разрешения. Ревизия 0002 создаёт отсутствующие рабочие аккаунты один раз. У существующего аккаунта сохраняются роль, имя и блокировки. Наличие клиента с тем же номером не меняет его полномочия.
 
 ## Провайдер СМС
 

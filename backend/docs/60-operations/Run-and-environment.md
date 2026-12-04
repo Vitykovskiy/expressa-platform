@@ -19,10 +19,7 @@ scope: backend
 затем `npm run db:init`, `npm run seed` и `npm run start:dev`.
 [Compose](../../compose.local.yml), [команды](../../package.json).
 
-`db:init` допустим только для пустой базы. Local, test и development не хранят
-данные между поддерживаемыми развёртываниями: база пересоздаётся из
-`schema.sql`, после чего запускается seed. Миграций, backfill, backup/restore
-и поставки staging/production в поддерживаемом пути нет.
+Local/test используют пустую базу и `db:init`. Development и staging сохраняют текущую базу и обновляют её через [поставку](../../../docs/70-deployment/Operations-runbook.md).
 
 Перед стартом проверяются `NODE_ENV`, `PORT`, `DATABASE_URL`, access-token
 secret, OTP pepper, VAPID subject/public/private keys и точные `CORS_ORIGINS`.

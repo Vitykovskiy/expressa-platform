@@ -84,7 +84,7 @@ services:
           "CMD",
           "/nodejs/bin/node",
           "-e",
-          "fetch('http://127.0.0.1:3000/health/live').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 15s
       timeout: 5s
@@ -155,12 +155,13 @@ services:
 
 networks:
   edge:
-    name: "expressa-${DEPLOY_ENV:?DEPLOY_ENV is required}-edge"
+    name: "${APP_NETWORK:?APP_NETWORK is required}"
     external: true
   data:
-    name: "expressa-${DEPLOY_ENV:?DEPLOY_ENV is required}-data"
+    name: "${DATA_NETWORK:?DATA_NETWORK is required}"
     external: true
 
 volumes:
   postgres-data:
-    name: "${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME is required}_postgres-data"
+    external: true
+    name: "${DATABASE_VOLUME:?DATABASE_VOLUME is required}"

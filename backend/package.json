@@ -1,6 +1,6 @@
 {
   "name": "expressa-backend",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Автономный backend Expressa на NestJS.",
   "engines": {
@@ -12,6 +12,7 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/src/main.js",
     "lint": "eslint \"{src,scripts,test}/**/*.ts\"",
+    "db:migrate": "ts-node scripts/migrate-database.ts",
     "db:init": "ts-node scripts/initialize-database.ts",
     "seed": "ts-node scripts/seed.ts",
     "staff": "ts-node scripts/staff.ts",

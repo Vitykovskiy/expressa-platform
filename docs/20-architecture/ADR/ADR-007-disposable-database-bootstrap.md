@@ -15,6 +15,8 @@ scope: system
 
 # ADR-007: Одноразовые базы и текущая схема
 
+Для development и staging прежнее решение заменяет [ADR-020](ADR-020-persistent-deployment.md). Одноразовый bootstrap сохраняется для local/test.
+
 ## Решение
 
 Поддерживаются только одноразовые базы local, test и development. Каждое

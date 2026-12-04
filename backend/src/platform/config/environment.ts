@@ -78,16 +78,33 @@ export function validateEnvironment(
   return environment;
 }
 
-export function validateDevelopmentDeliveryEnvironment(
+export function validatePersistentDeliveryEnvironment(
   environment: NodeJS.ProcessEnv,
 ): void {
   validateEnvironment(environment);
-
   if (
-    getBootstrapAdministrators(environment).length !==
-    bootstrapAdminSlots.length
+    environment.NODE_ENV !== "development" &&
+    environment.NODE_ENV !== "staging"
   ) {
-    throw new Error("Development delivery requires both named administrators");
+    throw new Error("Expected development or staging");
+  }
+
+  const administrators = getBootstrapAdministrators(environment);
+
+  if (administrators.length !== bootstrapAdminSlots.length) {
+    throw new Error("Persistent delivery requires both named administrators");
+  }
+
+  if (environment.NODE_ENV === "staging") {
+    const allowed = new Set(
+      environment.STAGING_TEST_PHONE_ALLOWLIST?.split(","),
+    );
+
+    if (administrators.some(({ phone }) => !allowed.has(phone))) {
+      throw new Error(
+        "Staging access policy must admit both bootstrap administrators",
+      );
+    }
   }
 }
 

@@ -2,49 +2,57 @@
 set -Eeuo pipefail
 umask 077
 
-fail() { printf '%s\n' "backup: $1" >&2; exit 1; }
-require_directory() {
-  [[ "$1" == /* && "$1" != / && ! -L "$1" ]] || fail 'directory must be an absolute non-root path'
-  mkdir -p -- "$1"
+fail() { printf 'backup: %s\n' "$1" >&2; exit 1; }
+: "${BACKUP_ENCRYPTION_KEY_FILE:?}" "${BACKUP_INTEGRITY_KEY_FILE:?}"
+for key_file in "$BACKUP_ENCRYPTION_KEY_FILE" "$BACKUP_INTEGRITY_KEY_FILE"; do
+  [[ -f "$key_file" && -s "$key_file" && -r "$key_file" && ! -L "$key_file" ]] || fail 'protected key is unavailable'
+done
+[[ ! "$BACKUP_ENCRYPTION_KEY_FILE" -ef "$BACKUP_INTEGRITY_KEY_FILE" ]] || fail 'distinct keys are required'
+
+# Ключ читается из защищённого файла, без передачи в аргументах процесса.
+integrity_mac() {
+  python3 - "$BACKUP_INTEGRITY_KEY_FILE" "$1" <<'PY'
+import hashlib
+import hmac
+import sys
+
+with open(sys.argv[1], "rb") as key:
+    material = key.read()
+    if not material.strip():
+        raise SystemExit("backup: empty integrity key")
+    mac = hmac.new(material, digestmod=hashlib.sha256)
+with open(sys.argv[2], "rb") as encrypted:
+    for chunk in iter(lambda: encrypted.read(1024 * 1024), b""):
+        mac.update(chunk)
+print(mac.hexdigest())
+PY
 }
 
-: "${BACKUP_DIRECTORY:?BACKUP_DIRECTORY is required}"
-: "${BACKUP_ENCRYPTION_KEY_FILE:?BACKUP_ENCRYPTION_KEY_FILE is required}"
-: "${BACKUP_INTEGRITY_KEY_FILE:?BACKUP_INTEGRITY_KEY_FILE is required}"
-: "${BACKUP_METRICS_DIRECTORY:?BACKUP_METRICS_DIRECTORY is required}"
-: "${BACKUP_RETENTION_DAYS:?BACKUP_RETENTION_DAYS is required}"
-: "${POSTGRES_CONTAINER:?POSTGRES_CONTAINER is required}"
-: "${POSTGRES_DB:?POSTGRES_DB is required}"
-: "${POSTGRES_USER:?POSTGRES_USER is required}"
-[[ -r "$BACKUP_ENCRYPTION_KEY_FILE" && ! -L "$BACKUP_ENCRYPTION_KEY_FILE" ]] || fail 'backup encryption key is unavailable'
-[[ -r "$BACKUP_INTEGRITY_KEY_FILE" && ! -L "$BACKUP_INTEGRITY_KEY_FILE" ]] || fail 'backup integrity key is unavailable'
-[[ "$BACKUP_RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] || fail 'BACKUP_RETENTION_DAYS must be a positive integer'
-require_directory "$BACKUP_DIRECTORY"
-require_directory "$BACKUP_METRICS_DIRECTORY"
-[[ "$(docker inspect --format '{{.State.Running}}' -- "$POSTGRES_CONTAINER" 2>/dev/null || true)" == true ]] || fail 'PostgreSQL container is unavailable'
-
-backup_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-backup_file="$BACKUP_DIRECTORY/expressa-$backup_stamp.sql.enc"
-temporary_file="$backup_file.partial"
-backup_mac_file="$backup_file.sha256"
-temporary_mac_file="$backup_mac_file.partial"
-metric_file="$BACKUP_METRICS_DIRECTORY/expressa_backup.prom"
-temporary_metric_file="$metric_file.partial"
-cleanup() { rm -f -- "$temporary_file" "$temporary_mac_file" "$temporary_metric_file"; }
-trap cleanup EXIT
-
-docker exec -- "$POSTGRES_CONTAINER" \
-  pg_dump --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" | \
+if [[ "${1:-}" == decrypt && "$#" == 2 ]]; then
+  [[ -f "$2" && ! -L "$2" && -f "$2.sha256" ]] || fail 'backup or MAC missing'
+  expected="$(cat -- "$2.sha256")"
+  actual="$(integrity_mac "$2")"
+  [[ "$actual" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" ]] || fail 'backup MAC mismatch'
+  exec openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$BACKUP_ENCRYPTION_KEY_FILE" -in "$2"
+fi
+[[ "$#" == 0 ]] || fail 'expected no arguments or decrypt FILE'
+: "${BACKUP_DIRECTORY:?}" "${BACKUP_METRICS_DIRECTORY:?}" "${BACKUP_RETENTION_DAYS:?}"
+: "${POSTGRES_CONTAINER:?}" "${POSTGRES_DB:?}" "${POSTGRES_USER:?}"
+for directory in "$BACKUP_DIRECTORY" "$BACKUP_METRICS_DIRECTORY"; do
+  [[ "$directory" == /* && "$directory" != / && ! -L "$directory" ]] || fail 'invalid backup directory'
+  mkdir -p -- "$directory"
+done
+[[ "$BACKUP_RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] || fail 'invalid retention'
+temporary_file="$(mktemp "$BACKUP_DIRECTORY/expressa-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
+backup_file="$temporary_file.sql.enc"
+temporary_metric="$(mktemp "$BACKUP_METRICS_DIRECTORY/.backup.XXXXXX")"
+trap 'rm -f -- "$temporary_file" "$temporary_file.mac" "$temporary_metric"' EXIT
+docker exec "$POSTGRES_CONTAINER" pg_dump --create --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" |
   openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$BACKUP_ENCRYPTION_KEY_FILE" -out "$temporary_file"
-[[ -s "$temporary_file" ]] || fail 'encrypted backup is empty'
-openssl dgst -sha256 -mac HMAC -macopt "key:file:$BACKUP_INTEGRITY_KEY_FILE" -binary "$temporary_file" | \
-  openssl base64 -A > "$temporary_mac_file"
-[[ -s "$temporary_mac_file" ]] || fail 'backup integrity MAC is empty'
+[[ -s "$temporary_file" ]] || fail 'empty backup'
+integrity_mac "$temporary_file" > "$temporary_file.mac"
+mv -- "$temporary_file.mac" "$backup_file.sha256"
 mv -- "$temporary_file" "$backup_file"
-mv -- "$temporary_mac_file" "$backup_mac_file"
-find "$BACKUP_DIRECTORY" -type f \( -name 'expressa-*.sql.enc' -o -name 'expressa-*.sql.enc.sha256' \) -mtime +"$BACKUP_RETENTION_DAYS" -delete
-
-backup_timestamp="$(date +%s)"
-printf 'expressa_backup_last_success_timestamp_seconds %s\nexpressa_backup_last_success 1\n' "$backup_timestamp" > "$temporary_metric_file"
-mv -- "$temporary_metric_file" "$metric_file"
-printf 'expressa-backup: status=passed timestamp=%s name=%s\n' "$backup_stamp" "${backup_file##*/}"
+printf 'expressa_backup_last_success_timestamp_seconds %s\nexpressa_backup_last_success 1\n' "$(date +%s)" > "$temporary_metric"
+mv -- "$temporary_metric" "$BACKUP_METRICS_DIRECTORY/expressa_backup.prom"
+printf '%s\n' "$backup_file"

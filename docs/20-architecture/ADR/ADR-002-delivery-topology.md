@@ -17,6 +17,8 @@ scope: system
 
 # ADR-002: топология поставки development
 
+Для development и staging прежнее решение заменяет [ADR-020](ADR-020-persistent-deployment.md). Одноразовый bootstrap сохраняется для local/test.
+
 Поддерживается только development-поставка из `main`. Она использует отдельный
 Compose project `expressa-development`; каждая поставка пересоздаёт PostgreSQL,
 применяет `backend/schema.sql` и запускает seed. Это соответствует тестовой

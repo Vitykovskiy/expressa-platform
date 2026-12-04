@@ -1,8 +1,20 @@
-name: Development delivery
+name: Persistent delivery
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Target environment
+        type: choice
+        options: [development, staging, both]
+        default: development
+      mode:
+        description: Database operation
+        type: choice
+        options: [deploy, adopt, provision]
+        default: deploy
 
 permissions:
   contents: read
@@ -47,6 +59,8 @@ jobs:
           docker build --tag "127.0.0.1:5000/expressa/backend:$tag" backend
           docker build --build-arg VITE_APP_ENV=development --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag" front-office
           docker build --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/back-office:$tag" back-office
+          docker build --build-arg VITE_APP_ENV=staging --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag-staging" front-office
+          docker push "127.0.0.1:5000/expressa/front-office:$tag-staging"
           docker push "127.0.0.1:5000/expressa/backend:$tag"
           docker push "127.0.0.1:5000/expressa/front-office:$tag"
           docker push "127.0.0.1:5000/expressa/back-office:$tag"
@@ -56,11 +70,15 @@ jobs:
             printf 'BACK_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/back-office:$tag")"
           } > "$temporary_directory/images.env"
           cp "$temporary_directory/images.env" deploy/images.env
+          awk '!/^FRONT_IMAGE=/' deploy/images.env > deploy/staging-images.env
+          printf 'FRONT_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$tag-staging")" >> deploy/staging-images.env
       - name: Upload deploy image manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: deploy-images-${{ github.sha }}
-          path: deploy/images.env
+          path: |
+            deploy/images.env
+            deploy/staging-images.env
           retention-days: 3
       - name: Deploy current checkout
         env:
@@ -69,7 +87,6 @@ jobs:
           DEPLOY_USER: ${{ secrets.EXPRESSA_VPS_DEPLOY_USER }}
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.EXPRESSA_VPS_DEPLOY_SSH_KEY }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.EXPRESSA_VPS_KNOWN_HOSTS }}
-          BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
           ADMIN_1_NAME: ${{ secrets.ADMIN_1_NAME }}
           ADMIN_1_PHONE: ${{ secrets.ADMIN_1_PHONE }}
           ADMIN_2_NAME: ${{ secrets.ADMIN_2_NAME }}
@@ -81,8 +98,12 @@ jobs:
           AUTH_SMS_PROVIDER: ${{ secrets.AUTH_SMS_PROVIDER }}
           SMS_PILOT_API_KEY: ${{ secrets.SMS_PILOT_API_KEY }}
           SMS_PILOT_TEST_PHONE: ${{ secrets.SMS_PILOT_TEST_PHONE }}
-          BACKUP_ENCRYPTION_KEY: ${{ secrets.EXPRESSA_BACKUP_ENCRYPTION_KEY }}
-          BACKUP_INTEGRITY_KEY: ${{ secrets.EXPRESSA_BACKUP_INTEGRITY_KEY }}
-        run: deploy/run-remote.sh development deploy/images.env
-      - name: Verify development ingress customer menu
-        run: node deploy/check-development-ingress.mjs
+          RELEASE_TARGET: ${{ inputs.target || 'development' }}
+          RELEASE_MODE: ${{ inputs.mode || 'deploy' }}
+        run: |
+          if [[ "$RELEASE_TARGET" == development || "$RELEASE_TARGET" == both ]]; then
+            deploy/run-remote.sh development deploy/images.env "$RELEASE_MODE"
+          fi
+          if [[ "$RELEASE_TARGET" == staging || "$RELEASE_TARGET" == both ]]; then
+            deploy/run-remote.sh staging deploy/staging-images.env "$RELEASE_MODE"
+          fi
