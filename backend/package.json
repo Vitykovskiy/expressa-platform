@@ -1,6 +1,6 @@
 {
   "name": "expressa-backend",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Автономный backend Expressa на NestJS.",
   "engines": {

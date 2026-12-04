@@ -292,7 +292,10 @@ function getSmsPilotRecipientPolicy(
     "SMS_PILOT_TEST_PHONE",
   );
 
-  if (configuration.environment === "development") {
+  if (
+    configuration.environment === "development" ||
+    configuration.environment === "staging"
+  ) {
     return {
       canSendTo: (phone) =>
         phone === testPhone || repository.hasActiveStaffAccess(phone),

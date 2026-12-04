@@ -95,12 +95,15 @@ export function validatePersistentDeliveryEnvironment(
     throw new Error("Persistent delivery requires both named administrators");
   }
 
-  if (environment.NODE_ENV === "staging") {
-    const allowed = new Set(
+  if (
+    environment.NODE_ENV === "staging" &&
+    environment.AUTH_SMS_PROVIDER !== smsPilotProvider
+  ) {
+    const allowedPhones = new Set(
       environment.STAGING_TEST_PHONE_ALLOWLIST?.split(","),
     );
 
-    if (administrators.some(({ phone }) => !allowed.has(phone))) {
+    if (administrators.some(({ phone }) => !allowedPhones.has(phone))) {
       throw new Error(
         "Staging access policy must admit both bootstrap administrators",
       );
@@ -259,10 +262,6 @@ function validateSmsPilotConfiguration(
   nodeEnvironment: DeliveryEnvironment,
   administrators: readonly BootstrapAdministrator[],
 ): void {
-  if (nodeEnvironment === "staging") {
-    throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
-  }
-
   const key = requireEnvironmentVariable(environment, "SMS_PILOT_API_KEY");
 
   if (
@@ -283,7 +282,7 @@ function validateSmsPilotConfiguration(
     phonePattern,
   );
 
-  if (nodeEnvironment === "development") {
+  if (nodeEnvironment === "development" || nodeEnvironment === "staging") {
     if (administrators.length === 0) {
       throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
     }

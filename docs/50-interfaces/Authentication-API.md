@@ -53,6 +53,13 @@ Verify создаёт новый аккаунт только в customer-кон�
 Ответ `503` не содержит срока повторной отправки или причины отказа.
 Подтверждение полученного кода доступно во время ограничения выдачи.
 
+Для `otp/request` в development и staging с SMSPILOT для любого номера, кроме
+`SMS_PILOT_TEST_PHONE`, успешная выдача, отказ получателю, контролируемый сбой
+выдачи и срабатывание лимита возвращают одинаковый ответ
+`202 {expiresInSeconds:300,retryAfterSeconds:60}` без заголовка `Retry-After`.
+Для `SMS_PILOT_TEST_PHONE` действуют общие правила ответов. Доставку
+подтверждает получение кода.
+
 Verify/refresh выдают host-only `expressa_refresh` с `HttpOnly`, `SameSite=Strict`,
 path `/api/v2/auth` и `Secure` вне local. Refresh ротирует cookie, сохраняя
 исходный session context; logout очищает её только по правилам ниже.
