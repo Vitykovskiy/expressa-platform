@@ -66,9 +66,19 @@ export function parseSourceProduct(value: unknown): SourceProductWrite {
     invalid("priceChoices", "Must be an array");
   }
 
+  const description = body.description;
+
+  if (
+    description !== undefined &&
+    (typeof description !== "string" || description.includes("\u0000"))
+  ) {
+    invalid("description", "Must be a string without NUL characters");
+  }
+
   return {
     name: string(body.name, "name"),
     categoryId: parseSourceUuid(body.categoryId, "categoryId"),
+    ...(description === undefined ? {} : { description }),
     price: body.price === null ? null : integer(body.price, "price"),
     priceChoices: body.priceChoices.map((value: unknown, index: number) => {
       const choice = object(value, `priceChoices.${index}`);

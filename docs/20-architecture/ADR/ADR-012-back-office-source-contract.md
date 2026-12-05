@@ -111,6 +111,14 @@ Git не восстанавливаются. Поставка — только d
 
 **product_write:** SourceProductWrite={categoryId:uuid,name:string,price:integer>=0|null,priceChoices:Array<{id?:uuid,portionLabel:string,price:integer>=0}>}. Exactly one-price (price nonnull,choices[]) or choices (price null,nonempty choices) branch. Array order is intended order; unchanged existing ids/availability survive; new choices receive generated IDs and availability=true. Choice labels follow the [text rules](#подписи-размеров). Historical order snapshots keep the original label.
 
+**Дополнение от 2026-12-05.** В `SourceProductWrite` добавлено необязательное
+поле `description?: string`. При `POST` без поля описание пустое. При `PATCH`
+без поля сохраняется текущее описание товара. Строка заменяет описание целиком,
+пустая строка его очищает. Пробелы и переводы строк сохраняются. Нестроковое
+значение, включая `null`, и строка с символом NUL отклоняются с
+`400 VALIDATION_ERROR` для поля `description`. Описание входит в ту же
+транзакцию и аудит, что и остальные изменения товара.
+
 **creation_policy:** Category/product hidden create fields remain unchanged. Source group Save takes an explicit singleSelection flag and sets minSelect=0; true means single/max1, false means multiple/max current option count. New group is active and empty. Options are separate commands, available on create, appended by persisted order. The first current option is the sole stored default regardless of price; no administrator default control. Normalize defaults transactionally on all group/option mutations, including reorder/archive; availability never reorders. Preserve legacy required-group validation outside the explicit simple source Save policy.
 
 **atomicity:** Source category Save covers name+all explicit optionGroupIds in one transaction/audit. Create requires array, update omission preserves links, [] clears. Validate distinct current IDs before writes. The category multiselect reads/saves all links and confirms named removals for the current draft version. Product removal of price choices retains version-bound confirmation. Category/group kind remains immutable on edit. No product-level modifier assignment remains active.

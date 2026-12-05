@@ -20,6 +20,7 @@ export interface CatalogChoiceDraft {
 export interface CatalogProductDraft {
   readonly categoryId: string;
   readonly name: string;
+  readonly description: string;
   readonly hasSizes: boolean;
   /** Обе ценовые ветки сохраняют ввод при переключении видимого режима. */
   readonly price: string;

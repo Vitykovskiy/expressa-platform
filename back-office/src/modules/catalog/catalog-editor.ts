@@ -188,6 +188,7 @@ export function useCatalogEditor() {
       const draft: CatalogProductDraft = {
         categoryId: "",
         name: "",
+        description: "",
         hasSizes: false,
         price: "",
         choices: createChoiceDrafts([]),
@@ -216,6 +217,7 @@ export function useCatalogEditor() {
       const draft: CatalogProductDraft = {
         categoryId: `category:${product.categoryId}`,
         name: product.name,
+        description: product.description,
         hasSizes: product.price === null,
         price: product.price === null ? "" : String(product.price),
         choices,
@@ -247,6 +249,7 @@ export function useCatalogEditor() {
       const draft: CatalogProductDraft = {
         categoryId: `group:${option.groupId}`,
         name: option.name,
+        description: "",
         hasSizes: false,
         price: String(option.priceDelta),
         choices: createChoiceDrafts([]),
@@ -394,6 +397,14 @@ export function useCatalogEditor() {
       id === null
         ? { kind: "new-product" as const }
         : { kind: "product" as const, id };
+    const { description } = current.draft;
+    const product = {
+      name,
+      categoryId: parentId,
+      ...(id === null || description !== current.initialDraft.description
+        ? { description }
+        : {}),
+    };
 
     if (!current.draft.hasSizes) {
       const amount = parseCatalogMoney(current.draft.price);
@@ -406,8 +417,7 @@ export function useCatalogEditor() {
         action: "save-product",
         target,
         values: {
-          name,
-          categoryId: parentId,
+          ...product,
           pricing: { kind: "fixed", amount },
         },
       };
@@ -423,8 +433,7 @@ export function useCatalogEditor() {
       action: "save-product",
       target,
       values: {
-        name,
-        categoryId: parentId,
+        ...product,
         pricing: { kind: "choices", choices },
       },
     };
@@ -626,6 +635,7 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
 
   if (
     draft.categoryId !== initialDraft.categoryId ||
+    draft.description !== initialDraft.description ||
     draft.hasSizes !== initialDraft.hasSizes
   ) {
     return true;

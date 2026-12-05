@@ -110,7 +110,7 @@ export class ManageSourceProductsUseCase {
     return {
       categoryId: input.categoryId,
       name: input.name,
-      description: before?.description ?? "",
+      description: input.description ?? before?.description ?? "",
       price: input.price,
       portionLabel:
         priceChoices.length === 0 ? (before?.portionLabel ?? null) : null,

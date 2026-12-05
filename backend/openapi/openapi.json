@@ -4727,7 +4727,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "contact": {}
   },
   "tags": [],
@@ -6302,6 +6302,11 @@
           "categoryId": {
             "type": "string",
             "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$",
+            "description": "Plain text stored verbatim. Empty clears it. If omitted, create starts empty and update keeps the current description."
           },
           "price": {
             "type": "integer",

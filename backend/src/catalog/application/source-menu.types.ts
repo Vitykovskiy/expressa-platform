@@ -27,6 +27,7 @@ export interface SourceCategoriesUnitOfWork {
 export type SourceProductWrite = {
   categoryId: string;
   name: string;
+  description?: string;
   price: number | null;
   priceChoices: { id?: string; portionLabel: string; price: number }[];
 };

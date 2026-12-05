@@ -28,6 +28,14 @@
           {{ option.label }}
         </option>
       </select>
+      <textarea
+        v-else-if="props.type === 'textarea'"
+        v-bind="{ ...$attrs, ...nativeFieldAttributes }"
+        class="operations-field__input operations-field__input--textarea"
+        :placeholder="props.placeholder"
+        rows="3"
+        @input="emitNativeValue"
+      />
       <input
         v-else
         v-bind="{ ...$attrs, ...nativeFieldAttributes }"
@@ -69,7 +77,7 @@ const inputType = computed(() =>
   props.type === "reason" || props.type === "time" ? "text" : props.type,
 );
 
-// Обе нативные ветки получают один контракт; явные props важнее $attrs.
+// Нативные поля получают один контракт; явные props важнее $attrs.
 const nativeFieldAttributes = computed(() => ({
   value: props.modelValue,
   disabled: props.disabled,
@@ -120,7 +128,8 @@ function emitNativeValue(event: globalThis.Event) {
 
   if (
     target instanceof globalThis.HTMLInputElement ||
-    target instanceof globalThis.HTMLSelectElement
+    target instanceof globalThis.HTMLSelectElement ||
+    target instanceof globalThis.HTMLTextAreaElement
   ) {
     emit("update:modelValue", target.value);
   }
@@ -177,6 +186,10 @@ function emitNativeValue(event: globalThis.Event) {
 /* Сброс стилей Vuetify скрывает нативную стрелку; `select` должен оставаться видимым выбором. */
 .operations-field__input--select {
   appearance: auto;
+}
+
+.operations-field__input--textarea {
+  resize: vertical;
 }
 
 @media (max-width: 767px) {

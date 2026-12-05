@@ -52,6 +52,14 @@ export class SourcePriceChoiceDto {
 export class SourceProductDto extends SourceNameDto {
   @ApiProperty({ format: "uuid" }) categoryId!: string;
   @ApiProperty({
+    type: String,
+    required: false,
+    pattern: "^[^\\u0000]*$",
+    description:
+      "Plain text stored verbatim. Empty clears it. If omitted, create starts empty and update keeps the current description.",
+  })
+  description?: string;
+  @ApiProperty({
     type: "integer",
     nullable: true,
     minimum: 0,

@@ -44,6 +44,15 @@
         @update:model-value="emitDraftField('name', $event)"
       />
       <OperationsInput
+        v-if="!props.isOption"
+        label="Описание"
+        type="textarea"
+        placeholder="Необязательно"
+        :model-value="props.draft.description"
+        :disabled="props.pending"
+        @update:model-value="emitDraftField('description', $event)"
+      />
+      <OperationsInput
         v-if="!showParentBeforeName"
         :label="parentLabel"
         type="select"

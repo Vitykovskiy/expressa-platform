@@ -15,6 +15,7 @@ export interface CatalogChoice {
 
 export interface CatalogProduct extends CatalogCategory {
   readonly categoryId: string;
+  readonly description: string;
   readonly price: number | null;
   readonly priceChoices: readonly CatalogChoice[];
 }
@@ -67,6 +68,7 @@ export type CatalogTarget =
 export interface CatalogProductValues {
   readonly name: string;
   readonly categoryId: string;
+  readonly description?: string;
   readonly pricing:
     | { readonly kind: "fixed"; readonly amount: number }
     | {

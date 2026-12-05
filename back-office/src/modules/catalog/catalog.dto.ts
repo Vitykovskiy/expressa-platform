@@ -72,13 +72,12 @@ export function parseCategory(value: unknown): CatalogCategory {
   const row = catalogObject(value);
 
   flag(row.isActive);
+  text(row.description, true);
 
   return readCategoryFields(row);
 }
 
 function readCategoryFields(row: Record<string, unknown>): CatalogCategory {
-  text(row.description, true);
-
   return {
     id: catalogId(row.id),
     name: text(row.name),
@@ -141,6 +140,7 @@ function parseCatalogProduct(value: unknown): CatalogProduct {
   return {
     ...categoryFields,
     categoryId: catalogId(row.categoryId),
+    description: text(row.description, true),
     price,
     priceChoices,
   };

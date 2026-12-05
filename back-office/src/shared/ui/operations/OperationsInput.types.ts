@@ -11,7 +11,14 @@ export interface OperationsInputProps {
   // Число и время тоже остаются строкой: разбор и пустое значение принадлежат форме.
   readonly modelValue: string;
   readonly type?:
-    "text" | "search" | "number" | "time" | "tel" | "select" | "reason";
+    | "text"
+    | "search"
+    | "number"
+    | "time"
+    | "tel"
+    | "select"
+    | "reason"
+    | "textarea";
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly hideLabel?: boolean;

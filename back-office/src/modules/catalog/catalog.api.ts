@@ -213,7 +213,12 @@ async function sendCatalogCommand(
 }
 
 function mapProductWrite(values: CatalogProductValues): CatalogProductWriteDto {
-  const product = { name: values.name, categoryId: values.categoryId };
+  const { name, categoryId, description } = values;
+  const product = {
+    name,
+    categoryId,
+    ...(description === undefined ? {} : { description }),
+  };
   const pricing = values.pricing;
 
   if (pricing.kind === "fixed") {
@@ -328,6 +333,8 @@ function matchesSavedCommand(
         if (
           product.name !== expected.name ||
           product.categoryId !== expected.categoryId ||
+          (expected.description !== undefined &&
+            product.description !== expected.description) ||
           product.price !== (pricing.kind === "fixed" ? pricing.amount : null)
         ) {
           return false;

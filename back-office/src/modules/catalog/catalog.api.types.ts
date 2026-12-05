@@ -16,6 +16,7 @@ export interface CatalogGroupWriteDto {
 export interface CatalogProductWriteDto {
   readonly name: string;
   readonly categoryId: string;
+  readonly description?: string;
   readonly price: number | null;
   readonly priceChoices: readonly {
     readonly id?: string;
