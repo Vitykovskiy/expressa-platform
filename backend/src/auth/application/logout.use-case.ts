@@ -6,8 +6,8 @@ import type { LogoutPushSubscription } from "./logout.use-case.types";
 import { readRefreshTokenSessionId } from "./refresh-token";
 
 export class LogoutUnavailableError extends Error {
-  constructor() {
-    super("Logout storage is unavailable.");
+  constructor(cause: unknown) {
+    super("Logout storage is unavailable.", { cause });
   }
 }
 
@@ -36,8 +36,8 @@ export class LogoutUseCase {
         subscription,
         this.clock.now(),
       );
-    } catch {
-      throw new LogoutUnavailableError();
+    } catch (error) {
+      throw new LogoutUnavailableError(error);
     }
   }
 
@@ -60,8 +60,8 @@ export class LogoutUseCase {
         refreshHash,
         this.clock.now(),
       );
-    } catch {
-      throw new LogoutUnavailableError();
+    } catch (error) {
+      throw new LogoutUnavailableError(error);
     }
   }
 }

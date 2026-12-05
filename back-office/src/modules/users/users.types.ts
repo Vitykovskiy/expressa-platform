@@ -56,9 +56,16 @@ export interface EmployeeCommandRequest {
   readonly expectedStatus: 200 | 201;
 }
 
+type DirectoryReadFailure = {
+  readonly kind: "failed" | "session-expired" | "cancelled";
+};
+
+export type DirectoryReadResponse =
+  { readonly kind: "received"; readonly body: unknown } | DirectoryReadFailure;
+
 export type EmployeesReadOutcome =
   | { readonly kind: "loaded"; readonly employees: readonly Employee[] }
-  | { readonly kind: "failed" | "session-expired" | "cancelled" };
+  | DirectoryReadFailure;
 
 export type EmployeeCommandOutcome =
   | { readonly kind: "confirmed" }
@@ -80,6 +87,6 @@ export interface Customer {
 
 export type CustomersReadOutcome =
   | { readonly kind: "loaded"; readonly customers: readonly Customer[] }
-  | { readonly kind: "failed" | "session-expired" | "cancelled" };
+  | DirectoryReadFailure;
 
 export type UsersTab = "employees" | "customers";

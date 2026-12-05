@@ -1,13 +1,13 @@
-import { inject, onUnmounted, ref, shallowRef, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type {
   CartItem,
   ConfiguredCartItemDraft,
 } from "@/entities/customer/model/customer.types";
+import { toCartItemDraft } from "@/entities/customer/model/product-configuration";
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { toCartItemDraft } from "@/features/menu/product-configuration";
 import { apiClientKey } from "@/shared/api/client";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import type { CustomerOrder, OrderItem } from "@/shared/api/orders.api";
@@ -15,10 +15,14 @@ import {
   createPublicMenuApi,
   type PublicMenuProduct,
 } from "@/shared/api/public-menu.api";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { isOrderIssued } from "./order-status";
+import { orderRepeatMessages } from "./useOrderRepeat.constants";
+import type { PreparedOrderRepeat } from "./useOrderRepeat.types";
 
 export function useOrderRepeat() {
+  const route = useRoute();
   const router = useRouter();
   const cartStore = useCartStore();
   const sessionStore = useSessionStore();
@@ -26,22 +30,17 @@ export function useOrderRepeat() {
   const { notify } = useCustomerNotifications();
   const pendingOrderId = ref<string | null>(null);
   const failedOrderId = ref<string | null>(null);
-  const confirmationOpen = ref(false);
+  const preparedRepeat = shallowRef<PreparedOrderRepeat | null>(null);
+  const confirmationOpen = computed(() => preparedRepeat.value !== null);
   const returnFocusTo = shallowRef<HTMLElement | null>(null);
-  let preparedItems: CartItem[] | null = null;
-  let operation = 0;
+  let repeatRevision = 0;
 
-  watch(() => sessionStore.currentUser?.id, reset);
-  watch(confirmationOpen, (open) => {
-    if (!open) {
-      preparedItems = null;
-    }
-  });
-  onUnmounted(reset);
+  watch([() => sessionStore.currentUser?.id, () => route.path], reset);
+  onBeforeUnmount(reset);
 
   async function prepare(
     order: CustomerOrder,
-    trigger: unknown,
+    trigger?: EventTarget | null,
   ): Promise<void> {
     if (
       pendingOrderId.value !== null ||
@@ -58,7 +57,12 @@ export function useOrderRepeat() {
       return;
     }
 
-    const owner = ++operation;
+    const revision = ++repeatRevision;
+    const sourcePath = route.path;
+    const isCurrent = () =>
+      revision === repeatRevision &&
+      sessionStore.currentUser?.id === accountId &&
+      route.path === sourcePath;
 
     pendingOrderId.value = order.id;
     returnFocusTo.value = trigger instanceof HTMLElement ? trigger : null;
@@ -66,65 +70,106 @@ export function useOrderRepeat() {
     try {
       const menu = await createPublicMenuApi(apiClient).getMenu();
 
-      if (owner !== operation || sessionStore.currentUser?.id !== accountId) {
+      if (!isCurrent()) {
         return;
       }
 
-      const items = createRepeatItems(
-        order,
-        menu.categories.flatMap((category) => category.products),
-      );
+      const repeat = {
+        orderId: order.id,
+        items: createRepeatItems(
+          order,
+          menu.categories.flatMap((category) => category.products),
+        ),
+        isCurrent,
+      };
 
       failedOrderId.value = null;
-      if (cartStore.items.length === 0) {
-        await applyRepeat(items);
+      if (cartStore.items.length > 0) {
+        preparedRepeat.value = repeat;
 
         return;
       }
 
-      preparedItems = items;
-      confirmationOpen.value = true;
+      if (!(await commitRepeat(repeat)) && isCurrent()) {
+        failedOrderId.value = order.id;
+      }
     } catch (error) {
-      if (owner === operation && sessionStore.currentUser?.id === accountId) {
+      if (isCurrent()) {
         failedOrderId.value = order.id;
         notify(
-          getCustomerErrorMessage(
-            error,
-            "Не удалось подготовить повтор заказа. Попробуйте ещё раз.",
-          ),
+          getCustomerErrorMessage(error, orderRepeatMessages.prepareFailed),
         );
       }
     } finally {
-      if (owner === operation) {
+      if (isCurrent()) {
         pendingOrderId.value = null;
       }
     }
   }
 
   async function confirm(): Promise<void> {
-    if (preparedItems === null) {
+    const repeat = preparedRepeat.value;
+
+    if (
+      repeat === null ||
+      pendingOrderId.value !== null ||
+      !repeat.isCurrent()
+    ) {
       return;
     }
 
-    const items = preparedItems;
+    pendingOrderId.value = repeat.orderId;
 
-    preparedItems = null;
-    confirmationOpen.value = false;
-    await applyRepeat(items);
+    try {
+      await commitRepeat(repeat);
+    } finally {
+      if (repeat.isCurrent()) {
+        pendingOrderId.value = null;
+      }
+    }
   }
 
-  async function applyRepeat(items: CartItem[]): Promise<void> {
-    cartStore.applyRepeat(items);
-    await router.push("/cart");
+  function closeConfirmation(open: boolean): void {
+    if (!open) {
+      preparedRepeat.value = null;
+    }
+  }
+
+  async function commitRepeat(repeat: PreparedOrderRepeat): Promise<boolean> {
+    try {
+      cartStore.applyRepeat(repeat.items);
+    } catch {
+      notify(orderRepeatMessages.persistFailed);
+
+      return false;
+    }
+
+    preparedRepeat.value = null;
+    await openCart(repeat.isCurrent);
+
+    return true;
+  }
+
+  async function openCart(isCurrent: () => boolean): Promise<void> {
+    let navigationFailed: boolean;
+
+    try {
+      navigationFailed = Boolean(await router.push(routePaths.cart));
+    } catch {
+      navigationFailed = true;
+    }
+
+    if (navigationFailed && isCurrent()) {
+      notify(orderRepeatMessages.navigationFailed);
+    }
   }
 
   function reset(): void {
-    operation += 1;
+    repeatRevision += 1;
     pendingOrderId.value = null;
     failedOrderId.value = null;
-    confirmationOpen.value = false;
     returnFocusTo.value = null;
-    preparedItems = null;
+    preparedRepeat.value = null;
   }
 
   return {
@@ -134,7 +179,7 @@ export function useOrderRepeat() {
     returnFocusTo,
     prepare,
     confirm,
-    reset,
+    closeConfirmation,
   };
 }
 
@@ -169,7 +214,14 @@ function createRepeatItems(
       selectedPriceChoiceId: item.priceChoiceId,
     });
 
-    if (draft === null || !doesDraftPreserveModifiers(draft, item.modifiers)) {
+    if (
+      draft === null ||
+      (draft.selectedPriceChoice?.id ?? null) !== item.priceChoiceId
+    ) {
+      continue;
+    }
+
+    if (!doesDraftPreserveModifiers(draft, item.modifiers)) {
       continue;
     }
 

@@ -46,7 +46,7 @@ import type {
 } from "./catalog-category-modifiers.controller.dto.types";
 import {
   assertCatalogUuid,
-  isCatalogUuid,
+  parseCatalogUuidArray,
   requireCatalogRequestId,
 } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
@@ -85,20 +85,13 @@ export class CatalogCategoryModifiersController {
     @Req() request: CategoryModifierGroupsRequestContext,
   ): Promise<CategoryModifierGroupResponseDto[]> {
     assertCatalogUuid(categoryId, "categoryId");
+    const groupIds = parseCatalogUuidArray(
+      body?.groupIds,
+      "groupIds",
+      "Must contain UUIDs",
+    );
 
-    if (!Array.isArray(body?.groupIds)) {
-      throw validationError([
-        { path: "groupIds", reason: "Must be an array of UUIDs" },
-      ]);
-    }
-
-    if (body.groupIds.some((groupId) => !isCatalogUuid(groupId))) {
-      throw validationError([
-        { path: "groupIds", reason: "Must contain UUIDs" },
-      ]);
-    }
-
-    if (new Set(body.groupIds).size !== body.groupIds.length) {
+    if (new Set(groupIds).size !== groupIds.length) {
       throw validationError([
         { path: "groupIds", reason: "Must not contain duplicates" },
       ]);
@@ -109,7 +102,7 @@ export class CatalogCategoryModifiersController {
     try {
       const groups = await this.manageCategoryModifiers.replace({
         categoryId,
-        groupIds: body.groupIds,
+        groupIds,
         actorId: auth.userId,
         requestId,
       });

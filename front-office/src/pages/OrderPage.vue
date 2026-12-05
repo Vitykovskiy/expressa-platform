@@ -114,9 +114,10 @@
       </template>
     </div>
     <OrderRepeatDialog
-      v-model="confirmationOpen"
+      :model-value="confirmationOpen"
       :return-focus-to="returnFocusTo"
       @confirm="confirm"
+      @update:model-value="closeConfirmation"
     />
   </section>
 </template>
@@ -171,7 +172,7 @@ const {
   returnFocusTo,
   prepare,
   confirm,
-  reset: resetRepeat,
+  closeConfirmation,
 } = useOrderRepeat();
 const { notify } = useCustomerNotifications();
 const order = ref<CustomerOrder | null>(null);
@@ -241,13 +242,11 @@ onUnmounted(() => {
   document.removeEventListener("visibilitychange", syncPolling);
   stopPolling();
 });
-watch(
-  () => route.params.id,
-  () => {
-    resetRepeat();
+watch([() => route.params.id, () => sessionStore.currentUser?.id], () => {
+  if (isMounted) {
     void loadOrder("initial");
-  },
-);
+  }
+});
 
 async function loadOrder(mode: OrderReadMode): Promise<void> {
   if (mode !== "initial" && detailRequestPending.value) {
@@ -266,6 +265,12 @@ async function loadOrder(mode: OrderReadMode): Promise<void> {
   }
 
   const owner = ++detailRequestOwner;
+  const accountId = sessionStore.currentUser?.id;
+  const ownsRead = () =>
+    isMounted &&
+    detailRequestOwner === owner &&
+    route.params.id === orderId &&
+    sessionStore.currentUser?.id === accountId;
 
   detailRequestPending.value = true;
   if (!refreshing) {
@@ -283,18 +288,18 @@ async function loadOrder(mode: OrderReadMode): Promise<void> {
 
     const nextOrder = await sessionStore.readProtected(
       (accessToken) => ordersApi.getOrder(accessToken, orderId),
-      () => ownsDetailRequest(owner),
+      ownsRead,
       clearOrderForSessionBoundary,
     );
 
-    if (!ownsDetailRequest(owner)) {
+    if (!ownsRead()) {
       return;
     }
 
     order.value = nextOrder;
     refreshFailed.value = false;
   } catch (error) {
-    if (!ownsDetailRequest(owner)) {
+    if (!ownsRead()) {
       return;
     }
 
@@ -306,7 +311,7 @@ async function loadOrder(mode: OrderReadMode): Promise<void> {
 
     showOrderReadFailure(error);
   } finally {
-    if (ownsDetailRequest(owner)) {
+    if (ownsRead()) {
       detailRequestPending.value = false;
       if (!refreshing) {
         loading.value = false;
@@ -370,10 +375,6 @@ function showOrderReadFailure(error: unknown): void {
   if (refreshFailed.value) {
     notify(getCustomerErrorMessage(error, orderPageMessages.refreshFailed));
   }
-}
-
-function ownsDetailRequest(owner: number): boolean {
-  return isMounted && detailRequestOwner === owner;
 }
 </script>
 

@@ -6,7 +6,6 @@ export type CustomerRegistrationCommand = {
   userId: string;
   sessionId: string;
   name: string;
-  now: Date;
 };
 
 export interface CustomerRegistrationRepository {

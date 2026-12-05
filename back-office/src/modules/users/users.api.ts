@@ -18,6 +18,7 @@ import type {
   EmployeeCommandRequest,
   EmployeesReadOutcome,
   CustomersReadOutcome,
+  DirectoryReadResponse,
 } from "./users.types";
 
 export async function readEmployees(
@@ -39,26 +40,18 @@ export async function readEmployees(
     parameters.set("blocked", String(query.blocked));
   }
 
-  const suffix = parameters.size === 0 ? "" : `?${parameters.toString()}`;
-  const result = await requestApi(`${EMPLOYEES_ENDPOINT}${suffix}`, {
-    method: "GET",
+  const response = await requestDirectory(
+    EMPLOYEES_ENDPOINT,
+    parameters,
     accessToken,
     signal,
-  });
+  );
 
-  if (isStaffAccessDenied(result)) {
-    return { kind: "session-expired" };
+  if (response.kind !== "received") {
+    return response;
   }
 
-  if (result.kind === "aborted") {
-    return { kind: "cancelled" };
-  }
-
-  if (result.kind !== "http" || result.status !== 200) {
-    return { kind: "failed" };
-  }
-
-  const employees = parseEmployees(result.body);
+  const employees = parseEmployees(response.body);
 
   if (employees === null) {
     return { kind: "failed" };
@@ -78,8 +71,32 @@ export async function readCustomers(
     parameters.set("search", search);
   }
 
-  const suffix = parameters.size === 0 ? "" : `?${parameters.toString()}`;
-  const result = await requestApi(`${CUSTOMERS_ENDPOINT}${suffix}`, {
+  const response = await requestDirectory(
+    CUSTOMERS_ENDPOINT,
+    parameters,
+    accessToken,
+    signal,
+  );
+
+  if (response.kind !== "received") {
+    return response;
+  }
+
+  const customers = parseCustomers(response.body);
+
+  return customers === null
+    ? { kind: "failed" }
+    : { kind: "loaded", customers: customers.map(mapCustomer) };
+}
+
+async function requestDirectory(
+  endpoint: string,
+  parameters: URLSearchParams,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<DirectoryReadResponse> {
+  const path = parameters.size === 0 ? endpoint : `${endpoint}?${parameters}`;
+  const result = await requestApi(path, {
     method: "GET",
     accessToken,
     signal,
@@ -93,15 +110,9 @@ export async function readCustomers(
     return { kind: "cancelled" };
   }
 
-  if (result.kind !== "http" || result.status !== 200) {
-    return { kind: "failed" };
-  }
-
-  const customers = parseCustomers(result.body);
-
-  return customers === null
-    ? { kind: "failed" }
-    : { kind: "loaded", customers: customers.map(mapCustomer) };
+  return result.kind === "http" && result.status === 200
+    ? { kind: "received", body: result.body }
+    : { kind: "failed" };
 }
 
 export async function sendEmployeeCommand(

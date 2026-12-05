@@ -1,5 +1,6 @@
 import type {
   OrderPush,
+  PushDeliveryResult,
   PushNotification,
   PushSender,
   PushSubscriptionRepository,
@@ -20,12 +21,16 @@ export class SendOrderPushUseCase {
 
     await Promise.all(
       subscriptions.map(async (subscription) => {
+        let delivery: PushDeliveryResult;
+
         try {
-          await this.sender.send(subscription, notification);
-        } catch (error) {
-          if (isInvalidSubscription(error)) {
-            await this.repository.deleteSnapshot(subscription);
-          }
+          delivery = await this.sender.send(subscription, notification);
+        } catch {
+          return;
+        }
+
+        if (delivery === "subscription-gone") {
+          await this.repository.deleteSnapshot(subscription);
         }
       }),
     );
@@ -65,13 +70,4 @@ function toNotification(order: OrderPush): PushNotification {
   }
 
   return { title: `Заказ ${order.number}`, body, orderId: order.orderId };
-}
-
-function isInvalidSubscription(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "statusCode" in error &&
-    (error.statusCode === 404 || error.statusCode === 410)
-  );
 }

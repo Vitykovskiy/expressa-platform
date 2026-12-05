@@ -5,6 +5,6 @@ export type CustomerRegistrationContext = {
   generation: ComputedRef<number>;
   phone: ComputedRef<string>;
   pending: ComputedRef<boolean>;
-  complete(name: string): Promise<boolean>;
+  complete(name: string, isPageMounted: () => boolean): Promise<boolean>;
   captureOperation(): () => boolean;
 };

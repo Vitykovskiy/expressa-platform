@@ -1,8 +1,5 @@
 import type { Pool } from "pg";
-import {
-  catalogAdvisoryLockKey,
-  catalogCommandAdvisoryLockSql,
-} from "./catalog-advisory-lock.constants";
+import { withExclusiveCatalogTransaction } from "./catalog-row-transaction";
 import type {
   CatalogCommand,
   CatalogCommandAudit,
@@ -11,30 +8,16 @@ import type {
 export class PostgresCatalogCommandRunner {
   constructor(private readonly pool: Pool) {}
 
-  async run<Result>(
+  run<Result>(
     command: CatalogCommand<Result>,
     audit: CatalogCommandAudit<Result>,
   ): Promise<Result> {
-    const client = await this.pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      await client.query(catalogCommandAdvisoryLockSql, [
-        catalogAdvisoryLockKey,
-      ]);
-
+    return withExclusiveCatalogTransaction(this.pool, async (client) => {
       const result = await command(client);
 
       await audit(client, result);
 
-      await client.query("COMMIT");
-
       return result;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 }

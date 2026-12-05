@@ -6,6 +6,7 @@ last_verified: 2026-09-20
 sources:
   - ../../backend/openapi/openapi.json
   - ../../backend/src/orders/transport/orders-v3.controller.ts
+  - ../../back-office/src/modules/orders/orders.constants.ts
   - ../20-architecture/ADR/ADR-008-v3-catalog-orders-cutover.md
 knowledge_role: implementation
 scope: system
@@ -31,6 +32,6 @@ scope: system
 
 ## Сотрудник
 
-Очередь и детали читаются через `GET /api/v3/backoffice/orders` и `GET /api/v3/backoffice/orders/{orderId}`. Команды стадий остаются текущими v2 операциями. Владельцы — [staff API](Back-office-API.md) и [жизненный цикл](../30-domain/Order-lifecycle.md).
+Очередь и детали читаются через `GET /api/v3/backoffice/orders` и `GET /api/v3/backoffice/orders/{orderId}`. Рабочий UI отправляет `accept` и `issue` по v2, а `ready` и `reject` по v3. Пути клиента определены в [константах заказов](../../back-office/src/modules/orders/orders.constants.ts). Опубликованные операции перечислены в [OpenAPI](../../backend/openapi/openapi.json). Владельцы правил доступа и переходов — [staff API](Back-office-API.md) и [жизненный цикл](../30-domain/Order-lifecycle.md).
 
 Граница удалённых v2 операций — [ADR-008](../20-architecture/ADR/ADR-008-v3-catalog-orders-cutover.md). Использование `/repeat` конкретным UI проверяйте по [сценарию front-office](../../front-office/docs/30-features/Orders.md).

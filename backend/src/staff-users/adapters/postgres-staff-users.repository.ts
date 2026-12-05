@@ -5,6 +5,8 @@ import {
   readAccountMemberships,
   readAuthContext,
 } from "../../auth/adapters/account-membership";
+import { accountMembershipJoins } from "../../auth/adapters/account-membership.constants";
+import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 import type {
   StaffUsersTransaction,
   StaffUserAudit,
@@ -30,7 +32,6 @@ import type {
 import { staffUsersMembershipLock } from "./staff-users-lock.constants";
 import {
   staffUserColumns,
-  staffMembershipJoins,
   employeeColumns,
 } from "./postgres-staff-users.repository.constants";
 import type { DatabaseRow } from "./postgres-staff-users.repository.types";
@@ -40,7 +41,7 @@ export class PostgresStaffUsersRepository implements StaffPorts {
 
   async list(filter: StaffUserFilter): Promise<StaffUser[]> {
     const result = await this.getPool().query<DatabaseRow>(
-      `SELECT ${staffUserColumns} FROM users ${staffMembershipJoins}
+      `SELECT ${staffUserColumns} FROM users ${accountMembershipJoins}
        WHERE ($1::text IS NULL OR strpos(lower(users.name), lower($1)) > 0 OR strpos(users.phone_e164, $1) > 0)
        AND ($2::text IS NULL OR CASE WHEN employees.access_disabled_at IS NULL AND employees.role IS NOT NULL THEN employees.role::text ELSE 'customer' END = $2)
        AND ($3::boolean IS NULL OR (users.blocked_at IS NOT NULL) = $3)
@@ -83,21 +84,53 @@ export class PostgresStaffUsersRepository implements StaffPorts {
   async run<Result>(
     operation: (repository: StaffUsersTransaction) => Promise<Result>,
   ): Promise<Result> {
-    const client = await this.getPool().connect();
+    const lease = await checkoutPostgresClient(this.getPool());
+    const { client } = lease;
+    let discardClient = false;
 
     try {
+      lease.throwIfConnectionFailed();
       await client.query("BEGIN");
+      lease.throwIfConnectionFailed();
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [staffUsersMembershipLock],
       );
+      lease.throwIfConnectionFailed();
       const result = await operation(new PostgresStaffUsersTransaction(client));
 
-      await client.query("COMMIT");
+      await lease.commit();
 
       return result;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (lease.commitOutcomeUnknown) {
+        throw error;
+      }
+
+      const connectionFailure = lease.connectionFailure;
+
+      if (connectionFailure !== undefined) {
+        if (error === connectionFailure) {
+          throw connectionFailure;
+        }
+
+        throw new AggregateError(
+          [connectionFailure, error],
+          "Staff account transaction lost its connection.",
+          { cause: connectionFailure },
+        );
+      }
+
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        discardClient = true;
+        throw new AggregateError(
+          [error, rollbackError],
+          "Staff account transaction rollback failed.",
+        );
+      }
+
       if (
         typeof error === "object" &&
         error !== null &&
@@ -111,7 +144,7 @@ export class PostgresStaffUsersRepository implements StaffPorts {
 
       throw error;
     } finally {
-      client.release();
+      lease.release(discardClient);
     }
   }
 }
@@ -169,7 +202,7 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
 
   async findById(id: string): Promise<StaffUser | null> {
     const result = await this.client.query<DatabaseRow>(
-      `SELECT ${staffUserColumns} FROM users ${staffMembershipJoins} WHERE users.id = $1`,
+      `SELECT ${staffUserColumns} FROM users ${accountMembershipJoins} WHERE users.id = $1`,
       [id],
     );
 

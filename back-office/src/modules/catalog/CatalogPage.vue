@@ -93,10 +93,9 @@ import CatalogMenu from "./components/CatalogMenu.vue";
 import OperationsModal from "../../shared/ui/operations/OperationsModal.vue";
 import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
-import type { CatalogPageEmits, CatalogPageProps } from "./CatalogPage.types";
+import type { CatalogPageProps } from "./CatalogPage.types";
 
 const props = defineProps<CatalogPageProps>();
-const emit = defineEmits<CatalogPageEmits>();
 const catalog = useCatalogStore();
 const readFailure = useOperationsReadState(
   () => catalog.error !== null,
@@ -105,7 +104,6 @@ const readFailure = useOperationsReadState(
 const editor = useCatalogEditor();
 const presentationActive = shallowRef(true);
 const root = useTemplateRef<globalThis.HTMLElement>("root");
-let disposed = false;
 
 const showEditor = computed(
   () =>
@@ -192,40 +190,24 @@ watch(
 );
 
 watch(
-  () => catalog.sessionExpired,
-  (expired) => {
-    if (expired) {
-      editor.reset();
-      emit("sessionExpired");
-    }
-  },
-);
-
-watch(
-  () => props.context,
-  (context) => {
-    editor.reset();
-    void catalog.activate(context);
-  },
+  [() => props.context.identityId, () => props.context.accessToken],
+  editor.reset,
+  { flush: "sync" },
 );
 
 onMounted(async () => {
-  globalThis.document.title = "Меню — Expressa";
   await nextTick();
 
-  if (disposed) {
-    return;
+  const page = root.value;
+
+  if (presentationActive.value && page?.isConnected) {
+    page.focus();
   }
-
-  root.value?.focus();
-  await catalog.activate(props.context);
 });
 
-onScopeDispose(() => {
-  // KeepAlive сохраняет черновик; обычные чтения при смене раздела останавливает AppContent.
-  disposed = true;
-  catalog.deactivate();
-});
+// KeepAlive сохраняет черновик; обычные чтения при смене раздела останавливает AppContent.
+// При уничтожении страницы поздний исход команды больше не относится к этому редактору.
+onScopeDispose(editor.reset);
 </script>
 
 <style scoped>

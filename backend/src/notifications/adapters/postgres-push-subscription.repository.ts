@@ -22,6 +22,7 @@ import type {
 import type { PoolClient } from "pg";
 import { pushSubscriptionProjection } from "./postgres-push-subscription.repository.constants";
 import { staffUsersMembershipLock } from "../../staff-users/adapters/staff-users-lock.constants";
+import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 
 export class PostgresPushSubscriptionRepository implements PushPorts {
   constructor(
@@ -34,82 +35,62 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     operation: (repository: PushAssociationTransaction) => Promise<Result>,
   ): Promise<Result> {
     requirePushAssociationActor(actor, actor.userId);
-    const client = await this.dependencies.pool.connect();
+    const lease = await checkoutPostgresClient(this.dependencies.pool);
+    const { client } = lease;
+    // Пока BEGIN не подтверждён, неизвестно, началась ли транзакция.
+    let discardClient = true;
 
     try {
+      lease.throwIfConnectionFailed();
       await client.query("BEGIN");
-      // Общая блокировка участий предшествует блокировке учётных записей, как при смене роли или блокировке пользователя.
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        [staffUsersMembershipLock],
-      );
-      const original = await client.query<DatabaseRow>(
-        "SELECT user_id FROM push_subscriptions WHERE endpoint = $1",
-        [endpoint],
-      );
-      const ownerId =
-        original.rows[0] === undefined
-          ? null
-          : required(original.rows[0], "user_id");
-      const userIds =
-        ownerId === null || ownerId === actor.userId
-          ? [actor.userId]
-          : [actor.userId, ownerId].sort();
-      const accounts = await client.query<DatabaseRow>(
-        "SELECT id, (blocked_at IS NOT NULL) AS blocked FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
-        [userIds],
-      );
-      const account = accounts.rows.find((row) => row.id === actor.userId);
+      discardClient = false;
+      lease.throwIfConnectionFailed();
 
-      if (account === undefined || account.blocked === true) {
-        throw new PushAssociationUnauthorizedError();
-      }
-
-      if (account.blocked !== false) {
-        throw new Error("Invalid push account block metadata");
-      }
-
-      const memberships = await client.query<DatabaseRow>(
-        "SELECT user_id, access_disabled_at FROM employees WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE",
-        [userIds],
-      );
-      const employee = memberships.rows.find(
-        (row) => row.user_id === actor.userId,
-      );
-
-      await this.lockAndAuthorizeSession(client, actor);
-      if (
-        actor.context === "staff" &&
-        (employee === undefined || employee.access_disabled_at !== null)
-      ) {
-        throw new PushAssociationAccessDeniedError();
-      }
-
-      const locked = await client.query<DatabaseRow>(
-        "SELECT user_id FROM push_subscriptions WHERE endpoint = $1 FOR UPDATE",
-        [endpoint],
-      );
-      const lockedOwnerId =
-        locked.rows[0] === undefined
-          ? null
-          : required(locked.rows[0], "user_id");
-
-      if (lockedOwnerId !== null && lockedOwnerId !== ownerId) {
-        throw new PushAssociationConflictError();
-      }
-
+      await this.lockAndAuthorizeAssociation(client, actor, endpoint);
       const result = await operation(
         new PostgresPushAssociationTransaction(client, actor),
       );
 
-      await client.query("COMMIT");
+      await lease.commit();
 
       return result;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (lease.commitOutcomeUnknown) {
+        throw error;
+      }
+
+      const connectionFailure = lease.connectionFailure;
+
+      if (connectionFailure !== undefined) {
+        if (error === connectionFailure) {
+          throw error;
+        }
+
+        throw new AggregateError(
+          [error, connectionFailure],
+          "Push association transaction lost its connection",
+          { cause: error },
+        );
+      }
+
+      if (discardClient) {
+        throw error;
+      }
+
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        discardClient = true;
+        throw new AggregateError(
+          [error, rollbackError],
+          "Push association transaction rollback failed",
+          { cause: error },
+        );
+      }
+
       throw error;
     } finally {
-      client.release();
+      lease.release(discardClient);
     }
   }
 
@@ -141,6 +122,70 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     );
 
     return result.rows.map(toSubscription);
+  }
+
+  private async lockAndAuthorizeAssociation(
+    client: PoolClient,
+    actor: PushAssociationActor,
+    endpoint: string,
+  ): Promise<void> {
+    // Общая блокировка участий предшествует блокировке учётных записей, как при смене роли или блокировке пользователя.
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [staffUsersMembershipLock],
+    );
+    const original = await client.query<DatabaseRow>(
+      "SELECT user_id FROM push_subscriptions WHERE endpoint = $1",
+      [endpoint],
+    );
+    const ownerId =
+      original.rows[0] === undefined
+        ? null
+        : required(original.rows[0], "user_id");
+    const userIds =
+      ownerId === null || ownerId === actor.userId
+        ? [actor.userId]
+        : [actor.userId, ownerId].sort();
+    const accounts = await client.query<DatabaseRow>(
+      "SELECT id, (blocked_at IS NOT NULL) AS blocked FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+      [userIds],
+    );
+    const account = accounts.rows.find((row) => row.id === actor.userId);
+
+    if (account === undefined || account.blocked === true) {
+      throw new PushAssociationUnauthorizedError();
+    }
+
+    if (account.blocked !== false) {
+      throw new Error("Invalid push account block metadata");
+    }
+
+    const memberships = await client.query<DatabaseRow>(
+      "SELECT user_id, access_disabled_at FROM employees WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE",
+      [userIds],
+    );
+    const employee = memberships.rows.find(
+      (row) => row.user_id === actor.userId,
+    );
+
+    await this.lockAndAuthorizeSession(client, actor);
+    if (
+      actor.context === "staff" &&
+      (employee === undefined || employee.access_disabled_at !== null)
+    ) {
+      throw new PushAssociationAccessDeniedError();
+    }
+
+    const locked = await client.query<DatabaseRow>(
+      "SELECT user_id FROM push_subscriptions WHERE endpoint = $1 FOR UPDATE",
+      [endpoint],
+    );
+    const lockedOwnerId =
+      locked.rows[0] === undefined ? null : required(locked.rows[0], "user_id");
+
+    if (lockedOwnerId !== null && lockedOwnerId !== ownerId) {
+      throw new PushAssociationConflictError();
+    }
   }
 
   private async lockAndAuthorizeSession(

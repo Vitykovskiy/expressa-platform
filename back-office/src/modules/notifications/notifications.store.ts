@@ -9,9 +9,9 @@ import {
   prepareNativePush,
 } from "./native-push";
 import type {
+  InspectedPushSubscription,
   PushCommand,
   PushContext,
-  PushInspection,
   PushProof,
 } from "./notifications.types";
 import type { LogoutProofSupplier } from "../session/session.types";
@@ -23,11 +23,10 @@ export const useNotificationsStore = defineStore("notifications", () => {
   const promptedIdentities = new Set<string>();
   const busy = shallowRef(false);
   const permissionGranted = shallowRef(false);
-  const inspection = shallowRef<PushInspection | null>(null);
+  const inspection = shallowRef<InspectedPushSubscription | null>(null);
   const sessionExpired = shallowRef(false);
   let activeContext: PushContext | null = null;
   let preparedPush: Awaited<ReturnType<typeof prepareNativePush>> = null;
-  let subscriptionProof: PushProof | null = null;
 
   const enabled = computed(
     () =>
@@ -37,7 +36,6 @@ export const useNotificationsStore = defineStore("notifications", () => {
   function reset() {
     activeContext = null;
     preparedPush = null;
-    subscriptionProof = null;
     open.value = false;
     firstEntryPrompt.value = false;
     busy.value = false;
@@ -77,8 +75,10 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
 
     const promptedKey = `expressa:order-notifications-offered:${owner.identityId}`;
+    const isOfferRecorded = () =>
+      promptedIdentities.has(owner.identityId) || wasPrompted(promptedKey);
 
-    if (promptedIdentities.has(owner.identityId) || wasPrompted(promptedKey)) {
+    if (isOfferRecorded()) {
       return;
     }
 
@@ -88,7 +88,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
       if (
         activeContext !== owner ||
         inspection.value === null ||
-        enabled.value
+        enabled.value ||
+        isOfferRecorded()
       ) {
         return;
       }
@@ -151,8 +152,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
 
     if (subscription === null) {
-      subscriptionProof = null;
-      inspection.value = { association: "none", version: null };
+      inspection.value = { association: "none", version: null, proof: null };
 
       return inspection.value;
     }
@@ -160,7 +160,6 @@ export const useNotificationsStore = defineStore("notifications", () => {
     const proof = nativePushProof(subscription);
 
     if (proof === null) {
-      subscriptionProof = null;
       inspection.value = null;
 
       return null;
@@ -179,18 +178,16 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
 
     if (outcome.kind !== "confirmed") {
-      if (!sameProof(proof, subscriptionProof)) {
-        subscriptionProof = null;
+      if (!sameProof(proof, inspection.value?.proof ?? null)) {
         inspection.value = null;
       }
 
       return null;
     }
 
-    subscriptionProof = proof;
-    inspection.value = outcome.value;
+    inspection.value = { ...outcome.value, proof };
 
-    return outcome.value;
+    return inspection.value;
   }
 
   async function refresh(interactive = true) {
@@ -303,22 +300,19 @@ export const useNotificationsStore = defineStore("notifications", () => {
         });
       }
 
-      const association = await inspectSubscription(
-        requestContext,
-        subscription,
-      );
+      const inspected = await inspectSubscription(requestContext, subscription);
 
       if (activeContext !== requestContext) {
         return;
       }
 
-      if (association === null) {
+      if (inspected === null) {
         notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
 
         return;
       }
 
-      if (association.association === "other") {
+      if (inspected.association === "other") {
         if (value) {
           notice.show("warning", PUSH_MESSAGES.otherAccount, "notifications");
         }
@@ -327,8 +321,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
       }
 
       if (
-        value === (association.association === "current") ||
-        subscriptionProof === null
+        value === (inspected.association === "current") ||
+        inspected.proof === null
       ) {
         return;
       }
@@ -336,8 +330,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
       await submitAssociation(
         {
           action,
-          proof: subscriptionProof,
-          expectedVersion: association.version,
+          proof: inspected.proof,
+          expectedVersion: inspected.version,
         },
         requestContext,
         subscription,
@@ -371,7 +365,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
 
     if (outcome.kind === "confirmed") {
-      inspection.value = outcome.value;
+      inspection.value = { ...outcome.value, proof: command.proof };
       notice.show(
         "success",
         PUSH_MESSAGES.changed[command.action],
@@ -443,7 +437,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return null;
     }
 
-    return subscriptionProof;
+    return inspection.value.proof;
   }
 
   function expireSession() {

@@ -35,10 +35,6 @@ export interface ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup>;
   archiveGroup(id: string): Promise<AdminModifierGroup>;
-  reorderOptions(
-    options: readonly AdminModifierOption[],
-    optionIds: readonly string[],
-  ): Promise<AdminModifierOption[]>;
   writeAudit(event: ModifierAuditEvent): Promise<void>;
 }
 export interface ModifiersUnitOfWork {

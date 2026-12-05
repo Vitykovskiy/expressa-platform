@@ -34,7 +34,7 @@ while IFS=' ' read -r local_ref local_sha _remote_ref remote_sha; do
   fi
 
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" \
-    || ! git diff --name-only "$remote_sha" "$local_sha" >>"$changed_paths"; then
+    || ! git diff --no-renames --name-only "$remote_sha" "$local_sha" >>"$changed_paths"; then
     run_all=1
   fi
 done
@@ -42,6 +42,9 @@ done
 if [ "$has_push_ref" -eq 0 ] || [ "$run_all" -eq 1 ]; then
   run_all=1
   printf '%s\n' 'pre-push: push range is unclear; checking all applications.' >&2
+elif grep -Eq '^"?scripts/eslint/' "$changed_paths"; then
+  run_all=1
+  printf '%s\n' 'pre-push: shared ESLint policy changed; checking all applications.' >&2
 fi
 
 run_application() {
@@ -62,7 +65,7 @@ run_application() {
 }
 
 for contour in backend front-office back-office; do
-  if [ "$run_all" -eq 1 ] || grep -q "^$contour/" "$changed_paths"; then
+  if [ "$run_all" -eq 1 ] || grep -Eq "^\"?$contour/" "$changed_paths"; then
     run_application "$contour"
   fi
 done

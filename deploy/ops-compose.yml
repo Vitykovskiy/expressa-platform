@@ -25,13 +25,20 @@ services:
 
   alertmanager:
     image: "prom/alertmanager@sha256:d5155cfac40a6d9250ffc97c19db2c5e190c7bc57c6b67125c94903358f8c7d8"
+    user: "${ALERTMANAGER_UID:?ALERTMANAGER_UID is required}:${ALERTMANAGER_GID:?ALERTMANAGER_GID is required}"
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager/data
     volumes:
       - type: bind
         source: "${ALERTMANAGER_CONFIG_FILE:?ALERTMANAGER_CONFIG_FILE is required}"
         target: /etc/alertmanager/alertmanager.yml
         read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ALERTMANAGER_STORAGE_DIRECTORY:?ALERTMANAGER_STORAGE_DIRECTORY is required}"
+        target: /alertmanager
         bind:
           create_host_path: false
     networks: [operations]
@@ -44,7 +51,12 @@ services:
       - --collector.textfile.directory=/var/lib/node_exporter/textfile_collector
     volumes:
       - /:/host:ro,rslave
-      - "${BACKUP_METRICS_DIRECTORY:?BACKUP_METRICS_DIRECTORY is required}:/var/lib/node_exporter/textfile_collector:ro"
+      - type: bind
+        source: "${BACKUP_METRICS_DIRECTORY:?BACKUP_METRICS_DIRECTORY is required}"
+        target: /var/lib/node_exporter/textfile_collector
+        read_only: true
+        bind:
+          create_host_path: false
     networks: [operations]
     restart: unless-stopped
 

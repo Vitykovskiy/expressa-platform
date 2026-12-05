@@ -115,7 +115,6 @@
   >
     <ui-text-field
       id="auth-name"
-      :readonly="props.nameReadonly"
       autocomplete="name"
       aria-label="Ваше имя"
       autofocus
@@ -234,7 +233,7 @@ function formatPhone(value: string): string {
 }
 
 function updateName(name: string) {
-  if (!isLoading.value && !props.nameReadonly) {
+  if (!isLoading.value) {
     emit("updateName", name);
   }
 }

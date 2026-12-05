@@ -876,6 +876,51 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid product request or malformed JSON. Omit a price choice ID to create a choice. Each supplied ID must identify a distinct, unarchived choice of this product.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ApiValidationErrorDto"
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "VALIDATION_ERROR"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ApiHttpErrorDto"
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "BAD_REQUEST"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1599,7 +1644,8 @@
             "required": true,
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:(?:[0-9A-Fa-f]{4}-?){7}[0-9A-Fa-f]{4}|\\{(?:[0-9A-Fa-f]{4}-?){7}[0-9A-Fa-f]{4}\\})$"
             }
           }
         ],
@@ -1615,7 +1661,34 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3AvailabilityUpdateResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiValidationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6126,6 +6199,29 @@
           }
         },
         "required": [
+          "isAvailable"
+        ]
+      },
+      "V3AvailabilityUpdateResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "price_choice"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "id",
           "isAvailable"
         ]
       },

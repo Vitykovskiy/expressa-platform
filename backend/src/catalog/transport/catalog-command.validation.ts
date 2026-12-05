@@ -18,6 +18,30 @@ export function assertCatalogUuid(
   }
 }
 
+export function parseCatalogUuid(value: unknown, path: string): string {
+  assertCatalogUuid(value, path);
+
+  return value;
+}
+
+export function parseCatalogUuidArray(
+  value: unknown,
+  path: string,
+  invalidItemReason = "Must be an array of UUIDs",
+): string[] {
+  if (!Array.isArray(value)) {
+    throw validationError([{ path, reason: "Must be an array of UUIDs" }]);
+  }
+
+  const ids: unknown[] = value;
+
+  if (!ids.every(isCatalogUuid)) {
+    throw validationError([{ path, reason: invalidItemReason }]);
+  }
+
+  return ids;
+}
+
 export function requireCatalogRequestId(value: unknown): string {
   if (typeof value !== "string" || value === "") {
     throw validationError([{ path: "requestId", reason: "Must be present" }]);

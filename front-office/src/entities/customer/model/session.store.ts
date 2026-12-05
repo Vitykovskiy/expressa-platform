@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { ApiError } from "@/shared/api/client";
-import { isCurrentUserProfile } from "@/shared/api/auth.api";
+import { isCurrentUserProfile } from "@/shared/api/auth.api.profile";
 import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import type {
   AccessSession,
@@ -12,39 +12,38 @@ import type {
 import type { CompleteCustomerRegistration } from "@/shared/api/customer-registration.api.types";
 import {
   anonymousSessionState,
-  authenticationRequests,
   initialSessionState,
-  logoutPromises,
   sessionErrorCodes,
   sessionMessages,
   sessionStatuses,
 } from "./session.store.constants";
 import { getSessionDependencies } from "./session.store.dependencies";
 import type {
+  CustomerSessionProfile,
+  OtpRequestState,
   ProtectedReadLiveness,
   ProtectedReadRecoveryStart,
   SessionState,
 } from "./session.store.types";
 
+const logoutPromises = new WeakMap<object, Promise<void>>();
+const authenticationRequests = new WeakMap<object, Promise<AccessSession>>();
+
 export const useSessionStore = defineStore("session", {
   state: (): SessionState => ({ ...initialSessionState }),
   getters: {
     otpExpiresAt(state): number | null {
-      const phoneKey = normalizeOtpPhone(state.pendingPhone ?? "");
-
-      return phoneKey === null
-        ? null
-        : (state.otpRequests[phoneKey]?.expiresAt ?? null);
+      return getOtpRequest(state, state.pendingPhone ?? "")?.expiresAt ?? null;
     },
     needsCustomerRegistration(): boolean {
-      return this.currentProfile?.customer === null;
+      return this.currentProfile?.registered === false;
     },
-    currentProfile(state): CurrentUserProfile | null {
+    currentProfile(state): CustomerSessionProfile | null {
       if (state.status !== sessionStatuses.authenticated) {
         return null;
       }
 
-      if (!isCurrentUserProfile(state.currentUser)) {
+      if (state.currentUser === null) {
         throw new Error(sessionMessages.operationFailed);
       }
 
@@ -55,6 +54,7 @@ export const useSessionStore = defineStore("session", {
     async completeRegistration(
       name: string,
       complete: CompleteCustomerRegistration,
+      onSessionRejected: () => void,
     ): Promise<boolean> {
       if (this.registrationPending || logoutPromises.has(this)) {
         return false;
@@ -63,16 +63,11 @@ export const useSessionStore = defineStore("session", {
       const user = this.currentProfile;
       const accessToken = this.accessToken;
 
-      if (
-        this.status !== sessionStatuses.authenticated ||
-        user === null ||
-        accessToken === null ||
-        user.context !== "customer"
-      ) {
+      if (user === null || accessToken === null) {
         throw new Error(sessionMessages.completeRegistration);
       }
 
-      if (user.customer !== null) {
+      if (user.registered) {
         return true;
       }
 
@@ -101,7 +96,7 @@ export const useSessionStore = defineStore("session", {
           throw new Error(sessionMessages.completeRegistration);
         }
 
-        this.currentUser = registered;
+        this.currentUser = toCustomerSessionProfile(registered);
 
         return true;
       } catch (error) {
@@ -117,6 +112,7 @@ export const useSessionStore = defineStore("session", {
           (error.status === 401 || error.status === 403)
         ) {
           this.clear();
+          onSessionRejected();
         }
 
         throw error;
@@ -148,18 +144,14 @@ export const useSessionStore = defineStore("session", {
       }
     },
     otpResendSeconds(phone: string, now: number): number {
-      const phoneKey = normalizeOtpPhone(phone);
-      const request =
-        phoneKey === null ? undefined : this.otpRequests[phoneKey];
+      const request = getOtpRequest(this, phone);
 
       return request
         ? Math.max(0, Math.ceil((request.cooldownUntil - now) / 1000))
         : 0;
     },
     hasUsableOtp(phone: string, now: number): boolean {
-      const phoneKey = normalizeOtpPhone(phone);
-      const expiresAt =
-        phoneKey === null ? null : this.otpRequests[phoneKey]?.expiresAt;
+      const expiresAt = getOtpRequest(this, phone)?.expiresAt;
 
       return expiresAt != null && now < expiresAt;
     },
@@ -297,9 +289,6 @@ export const useSessionStore = defineStore("session", {
           await useOrderNotificationsStore().readLogoutPushSubscription();
 
         await getSessionDependencies().authApi.logout(pushSubscription);
-
-        this.clear();
-        useCartStore().clear();
       } catch (error) {
         if (this.generation === generation) {
           this.errorMessage = getErrorMessage(null, error);
@@ -307,6 +296,9 @@ export const useSessionStore = defineStore("session", {
 
         throw error;
       }
+
+      this.clear();
+      useCartStore().clearAfterLogout();
     },
     clear(): void {
       const generation = this.generation + 1;
@@ -356,17 +348,13 @@ export const useSessionStore = defineStore("session", {
         return;
       }
 
-      if (!isCurrentUserProfile(currentUser)) {
-        throw new Error(sessionMessages.operationFailed);
-      }
-
       if (currentUser.context !== "customer") {
         this.clear();
         throw new Error(sessionMessages.contextRejected);
       }
 
       this.accessToken = accessToken;
-      this.currentUser = currentUser;
+      this.currentUser = toCustomerSessionProfile(currentUser);
       this.status = sessionStatuses.authenticated;
     },
     async requestAccessSession(
@@ -484,6 +472,26 @@ export const useSessionStore = defineStore("session", {
     },
   },
 });
+
+function toCustomerSessionProfile(
+  profile: Extract<CurrentUserProfile, { context: "customer" }>,
+): CustomerSessionProfile {
+  return {
+    id: profile.id,
+    phoneE164: profile.phoneE164,
+    name: profile.name,
+    registered: profile.customer !== null,
+  };
+}
+
+function getOtpRequest(
+  state: SessionState,
+  phone: string,
+): OtpRequestState | undefined {
+  const phoneKey = normalizeOtpPhone(phone);
+
+  return phoneKey === null ? undefined : state.otpRequests[phoneKey];
+}
 
 function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;

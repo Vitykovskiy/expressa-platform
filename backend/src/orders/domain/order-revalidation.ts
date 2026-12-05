@@ -17,7 +17,6 @@ import type {
   OrderRequest,
   OrderRequestItem,
   OrderRevalidationResult,
-  OrderSnapshotItem,
   OrderSnapshotModifier,
 } from "./order.types";
 
@@ -72,8 +71,7 @@ export function revalidateOrder(
       modifiers: Object.freeze(modifiers.map(toSnapshotModifier)),
     });
   });
-  const mergedItems = mergeEquivalentItems(items);
-  const total = mergedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const total = items.reduce((sum, item) => sum + item.lineTotal, 0);
 
   if (!isNonNegativeAmount(total)) {
     throw new OrderValidationError();
@@ -83,46 +81,7 @@ export function revalidateOrder(
     throw new OrderTotalChangedError(total);
   }
 
-  return Object.freeze({ total, items: Object.freeze(mergedItems) });
-}
-
-function mergeEquivalentItems(
-  items: readonly OrderSnapshotItem[],
-): OrderSnapshotItem[] {
-  const byConfiguration = new Map<string, OrderSnapshotItem>();
-
-  for (const item of items) {
-    const key = createConfigurationKey({
-      ...item,
-      modifierOptionIds: item.modifiers.map(
-        (option) => option.modifierOptionId,
-      ),
-    });
-    const previous = byConfiguration.get(key);
-
-    if (previous === undefined) {
-      byConfiguration.set(key, item);
-
-      continue;
-    }
-
-    const quantity = previous.quantity + item.quantity;
-
-    if (quantity > maximumOrderItemQuantity) {
-      throw new OrderValidationError();
-    }
-
-    byConfiguration.set(
-      key,
-      Object.freeze({
-        ...previous,
-        quantity,
-        lineTotal: previous.lineTotal + item.lineTotal,
-      }),
-    );
-  }
-
-  return [...byConfiguration.values()];
+  return Object.freeze({ total, items: Object.freeze(items) });
 }
 
 function assertValidRequest(request: OrderRequest): void {

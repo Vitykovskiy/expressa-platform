@@ -1,27 +1,6 @@
-import {
-  USER_ID_PATTERN,
-  USER_PHONE_PATTERN,
-  USER_TIMESTAMP_PATTERN,
-} from "./users.constants";
+import { isApiTimestamp } from "../../shared/api/timestamp";
+import { USER_ID_PATTERN, USER_PHONE_PATTERN } from "./users.constants";
 import type { EmployeeDto, CustomerDto } from "./users.types";
-
-function isUserTimestamp(value: unknown): value is string {
-  if (
-    typeof value !== "string" ||
-    !USER_TIMESTAMP_PATTERN.test(value) ||
-    !Number.isFinite(Date.parse(value))
-  ) {
-    return false;
-  }
-
-  const calendarDate = value.slice(0, 10);
-
-  // Date.parse допускает нормализацию несуществующего дня месяца.
-  return (
-    new Date(`${calendarDate}T00:00:00Z`).toISOString().slice(0, 10) ===
-    calendarDate
-  );
-}
 
 function hasUserIdentity(
   value: unknown,
@@ -72,9 +51,9 @@ export function isEmployeeDto(value: unknown): value is EmployeeDto {
 
   return (
     "createdAt" in value &&
-    isUserTimestamp(value.createdAt) &&
+    isApiTimestamp(value.createdAt) &&
     "updatedAt" in value &&
-    isUserTimestamp(value.updatedAt)
+    isApiTimestamp(value.updatedAt)
   );
 }
 
@@ -85,7 +64,7 @@ function isCustomerDto(row: unknown): row is CustomerDto {
     typeof row.name === "string" &&
     row.name.trim() !== "" &&
     "registeredAt" in row &&
-    isUserTimestamp(row.registeredAt)
+    isApiTimestamp(row.registeredAt)
   );
 }
 

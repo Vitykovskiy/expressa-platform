@@ -151,7 +151,7 @@ function checkReadmeStructures(files, scope = "root") {
   }
 }
 
-function trackedNestedReadmes() {
+function trackedReadmes(includeRoot) {
   const paths = execFileSync(
     "git",
     ["ls-files", "-z", "--", "README.md", ":(glob)**/README.md"],
@@ -164,7 +164,7 @@ function trackedNestedReadmes() {
     .filter(Boolean);
   return [...new Set(paths)]
     .map((path) => resolve(root, path))
-    .filter((file) => file !== resolve(root, "README.md"))
+    .filter((file) => includeRoot || file !== resolve(root, "README.md"))
     .filter(existsSync)
     .filter(
       (file) =>
@@ -174,7 +174,7 @@ function trackedNestedReadmes() {
     );
 }
 
-function frontmatter(text) {
+function frontmatter(text, { keepLists = false } = {}) {
   const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
   if (!match) return {};
   const metadata = {};
@@ -186,7 +186,9 @@ function frontmatter(text) {
     const items = [];
     while (/^\s+-\s+/.test(lines[index + 1] ?? ""))
       items.push(lines[++index].replace(/^\s+-\s+/, "").trim());
-    metadata[key] = value || items.join(" ");
+    const list = keepLists && items.length > 0 ? items : items.join(" ");
+
+    metadata[key] = value || list;
   }
   return metadata;
 }
@@ -295,13 +297,14 @@ function checkLinks(scope, files) {
         continue;
       }
       const resolved = resolveTarget(file, target, docsDirectory);
-      if (resolved && !existsSync(resolved))
+
+      if (!resolved) {
+        continue;
+      }
+
+      if (!existsSync(resolved)) {
         fail(scope.name, file, `broken link: ${target}`);
-      if (
-        resolved &&
-        existsSync(resolved) &&
-        statSync(resolved).isDirectory()
-      ) {
+      } else if (statSync(resolved).isDirectory()) {
         fail(scope.name, file, `link must target a file: ${target}`);
       }
     }
@@ -488,27 +491,25 @@ function checkReachability(scope, files) {
 }
 
 function sourcePaths(text, file, docsDirectory) {
-  const candidates = links(text);
-  const metadata = frontmatter(text);
-  if (metadata.sources) {
-    for (const source of metadata.sources.matchAll(SOURCE_FILE_PATTERN))
-      candidates.push(source[0]);
-  }
-  return candidates
+  const { sources = [] } = frontmatter(text, { keepLists: true });
+  const declaredSources = (Array.isArray(sources) ? sources : [sources]).map(
+    (source) => source.replace(/^(['"])(.*)\1$/, "$2"),
+  );
+  const linkedSources = links(text).filter(
+    (target) =>
+      CODE_EXTENSIONS.has(extname(target)) ||
+      /(?:^|\/)(?:src|test|tests|openapi|contracts|scripts|config)(?:\/|$)/.test(
+        target,
+      ) ||
+      target.startsWith("."),
+  );
+
+  return [...linkedSources, ...declaredSources]
     .filter(localTarget)
     .map((target) => ({
       target,
       resolved: resolveTarget(file, target, docsDirectory),
-    }))
-    .filter(
-      ({ target, resolved }) =>
-        CODE_EXTENSIONS.has(extname(target)) ||
-        /(?:^|\/)(?:src|test|tests|openapi|contracts|scripts|config)(?:\/|$)/.test(
-          target,
-        ) ||
-        target.startsWith("."),
-    )
-    .map(({ target, resolved }) => ({ target, resolved }));
+    }));
 }
 
 function checkSources(scope, files, sampleSize) {
@@ -850,8 +851,10 @@ try {
       sources: summary.sources,
     });
   }
-  checkReadmeStructures(trackedNestedReadmes());
-  if (selected === "all" || selected === "root") checkRootReachability();
+  const checkRoot = selected === "all" || selected === "root";
+
+  checkReadmeStructures(trackedReadmes(checkRoot));
+  if (checkRoot) checkRootReachability();
   for (const summary of summaries)
     console.log(
       `${summary.name}: ${summary.files} notes, sampled ${summary.sources.inspected}/${summary.sources.total} truth sources`,

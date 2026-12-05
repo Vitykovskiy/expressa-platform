@@ -47,12 +47,15 @@ export const checkoutMessages = {
   totalChanged: "Итог заказа изменился. Подтвердите заказ ещё раз.",
 } as const;
 
-export const initialCheckoutState: CheckoutState = {
+export const initialCheckoutAttemptState: Omit<
+  CheckoutState,
+  "hasConfirmedPurchaseInDocument"
+> = {
   rejectedPickupSlotStart: null,
   attempt: null,
   errorCode: null,
   errorMessage: null,
-  order: null,
+  confirmedPurchase: null,
   reconfirmedTotal: null,
   sessionRefreshRequired: false,
   status: checkoutStatuses.idle,

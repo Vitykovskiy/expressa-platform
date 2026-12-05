@@ -42,44 +42,10 @@ export type CartPriceChoiceSelection = {
   portionLabel: string;
   price: number;
 };
+
 export type CartSelectedModifierOption = {
   groupId: string;
   id: string;
   name: string;
   priceDelta: number;
 };
-
-export interface TimeSlot {
-  id: string;
-  date: string;
-  timeFrom: string;
-  timeTo: string;
-  available: number;
-  capacity: number;
-}
-
-export type OrderStatus =
-  "pending" | "preparing" | "ready" | "completed" | "cancelled";
-
-export interface OrderItemAddon {
-  name: string;
-  quantity: number;
-}
-
-export interface OrderItem {
-  productName: string;
-  quantity: number;
-  lineTotalRub: number;
-  addons: OrderItemAddon[];
-}
-
-export interface Order {
-  id: string;
-  createdAt: string;
-  status: OrderStatus;
-  totalRub: number;
-  slotDate: string;
-  slotTimeFrom: string;
-  slotTimeTo: string;
-  items: OrderItem[];
-}

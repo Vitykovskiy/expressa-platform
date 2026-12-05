@@ -101,7 +101,7 @@ export class BackofficeOrdersV3Controller {
       view: query.view,
     });
 
-    return Promise.all(orders.map((order) => this.details(order.id)));
+    return orders.map(toStaffDto);
   }
 
   @Get(":orderId")

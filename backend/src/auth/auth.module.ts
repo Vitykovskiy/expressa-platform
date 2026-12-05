@@ -5,7 +5,7 @@ import type {
   SmsRecipientPolicy,
   SmsSender,
 } from "./application/sms-sender.types";
-import { Module } from "@nestjs/common";
+import { Logger, Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DatabaseModule } from "../platform/database/database.module";
 import {
@@ -14,6 +14,7 @@ import {
 } from "../platform/database/database.service";
 import { getCorsOrigins } from "../platform/config/environment";
 import {
+  deliveryEnvironments,
   smsPilotEmulatorApiKey,
   smsPilotProvider,
 } from "../platform/config/environment.constants";
@@ -45,11 +46,12 @@ import {
   authRepositoryPort,
   customerRegistrationRepositoryPort,
   originGuardConfigurationToken,
+  otpAdaptersToken,
   otpCodeGeneratorPort,
   sessionGuardConfigurationToken,
   smsSenderPort,
 } from "./auth.constants";
-import type { AuthModuleConfiguration } from "./auth.module.types";
+import type { AuthModuleConfiguration, OtpAdapters } from "./auth.module.types";
 import { AuthController } from "./transport/auth.controller";
 import { MeController } from "./transport/me.controller";
 import { OriginGuard } from "./transport/origin.guard";
@@ -102,16 +104,20 @@ import { SessionGuard } from "./transport/session.guard";
     },
     { provide: clockPort, useFactory: () => new SystemClockAdapter() },
     {
-      provide: otpCodeGeneratorPort,
+      provide: otpAdaptersToken,
       inject: [ConfigService],
       useFactory: (configuration: ConfigService) =>
-        createOtpCodeGenerator(getAuthConfiguration(configuration)),
+        createOtpAdapters(getAuthConfiguration(configuration)),
+    },
+    {
+      provide: otpCodeGeneratorPort,
+      inject: [otpAdaptersToken],
+      useFactory: (adapters: OtpAdapters) => adapters.codeGenerator,
     },
     {
       provide: smsSenderPort,
-      inject: [ConfigService, authRepositoryPort],
-      useFactory: (configuration: ConfigService, repository: AuthRepository) =>
-        createSmsSender(getAuthConfiguration(configuration), repository),
+      inject: [otpAdaptersToken],
+      useFactory: (adapters: OtpAdapters) => adapters.smsSender,
     },
     {
       provide: RequestOtpUseCase,
@@ -135,6 +141,28 @@ import { SessionGuard } from "./transport/session.guard";
           crypto,
           smsSender,
           clock,
+          {
+            recipientRefused: () =>
+              Logger.warn(
+                "OTP delivery unavailable before send",
+                RequestOtpUseCase.name,
+              ),
+            membershipUnlockFailed: () =>
+              Logger.warn(
+                "OTP staff membership lock release was not confirmed",
+                RequestOtpUseCase.name,
+              ),
+            deliveryFailed: (kind) =>
+              Logger.warn(
+                `OTP delivery failed: ${kind}`,
+                RequestOtpUseCase.name,
+              ),
+            compensationFailed: () =>
+              Logger.error(
+                "OTP delivery compensation failed: rejected",
+                RequestOtpUseCase.name,
+              ),
+          },
         ),
     },
     {
@@ -208,80 +236,70 @@ import { SessionGuard } from "./transport/session.guard";
 })
 export class AuthModule {}
 
-function createOtpCodeGenerator(configuration: AuthModuleConfiguration) {
-  if (
-    configuration.smsProvider === smsPilotProvider &&
-    configuration.smsPilotApiKey !== smsPilotEmulatorApiKey
-  ) {
-    return new SecureOtpCodeGenerator();
-  }
-
-  if (
-    configuration.environment === "local" ||
-    configuration.environment === "development"
-  ) {
-    return new DevelopmentOtpAdapter(
-      configuration.environment,
-      configuration.developmentOtp,
-    );
-  }
-
-  if (configuration.environment === "staging") {
-    return new StagingOtpAdapter(
-      configuration.environment,
-      configuration.otpMode,
-      configuration.stagingTestOtpCode,
-      configuration.stagingTestPhoneAllowlist,
-    );
-  }
-
-  return new SecureOtpCodeGenerator();
-}
-
-function createSmsSender(
+function createOtpAdapters(
   configuration: AuthModuleConfiguration,
-  repository: AuthRepository,
-) {
+): OtpAdapters {
   if (configuration.smsProvider === smsPilotProvider) {
     const key = requireConfigurationValue(
       configuration.smsPilotApiKey,
       "SMS_PILOT_API_KEY",
     );
 
-    return new SmsPilotSender(
-      key,
-      getSmsPilotRecipientPolicy(configuration, repository),
-    );
+    return {
+      codeGenerator:
+        key === smsPilotEmulatorApiKey
+          ? new DevelopmentOtpAdapter(
+              configuration.environment,
+              configuration.developmentOtp,
+            )
+          : new SecureOtpCodeGenerator(),
+      smsSender: new SmsPilotSender(
+        key,
+        getSmsPilotRecipientPolicy(configuration),
+      ),
+    };
   }
 
   if (
     configuration.environment === "local" ||
     configuration.environment === "development"
   ) {
-    return new DevelopmentOtpAdapter(
+    const adapter = new DevelopmentOtpAdapter(
       configuration.environment,
       configuration.developmentOtp,
     );
+
+    return { codeGenerator: adapter, smsSender: adapter };
   }
 
   if (configuration.environment === "staging") {
-    return new StagingOtpAdapter(
+    const adapter = new StagingOtpAdapter(
       configuration.environment,
       configuration.otpMode,
       configuration.stagingTestOtpCode,
       configuration.stagingTestPhoneAllowlist,
     );
+
+    return { codeGenerator: adapter, smsSender: adapter };
   }
 
-  return new SmsRuSmsSender({
-    apiId: requireConfigurationValue(configuration.smsRuApiId, "SMS_RU_API_ID"),
-    from: requireConfigurationValue(configuration.smsRuSender, "SMS_RU_SENDER"),
-  });
+  return {
+    codeGenerator: new SecureOtpCodeGenerator(),
+    smsSender: new SmsRuSmsSender({
+      apiId: requireConfigurationValue(
+        configuration.smsRuApiId,
+        "SMS_RU_API_ID",
+      ),
+      from: requireConfigurationValue(
+        configuration.smsRuSender,
+        "SMS_RU_SENDER",
+      ),
+    }),
+  };
 }
 
 function getSmsPilotRecipientPolicy(
   configuration: AuthModuleConfiguration,
-  repository: AuthRepository,
 ): SmsRecipientPolicy | undefined {
   if (configuration.environment === "production") {
     return undefined;
@@ -296,14 +314,10 @@ function getSmsPilotRecipientPolicy(
     configuration.environment === "development" ||
     configuration.environment === "staging"
   ) {
-    return {
-      canSendTo: (phone) =>
-        phone === testPhone || repository.hasActiveStaffAccess(phone),
-      concealsOutcomeFor: (phone) => phone !== testPhone,
-    };
+    return (phone) => (phone === testPhone ? "direct" : "staff");
   }
 
-  return { canSendTo: (phone) => phone === testPhone };
+  return (phone) => (phone === testPhone ? "direct" : "refused");
 }
 
 function getAuthConfiguration(
@@ -348,12 +362,7 @@ function getAuthConfiguration(
 function isDeliveryEnvironment(
   value: string,
 ): value is AuthModuleConfiguration["environment"] {
-  return (
-    value === "local" ||
-    value === "development" ||
-    value === "staging" ||
-    value === "production"
-  );
+  return deliveryEnvironments.some((environment) => environment === value);
 }
 
 function requireConfigurationValue(

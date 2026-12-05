@@ -1,10 +1,10 @@
 import { AccessDeniedError } from "../domain/auth.errors";
 import type { Clock } from "./clock.types";
 import type {
+  CustomerRegistrationCommand,
   CustomerRegistrationRepository,
   RegisteredAuthUser,
 } from "./customer-registration.repository.types";
-import type { CompleteCustomerRegistrationInput } from "./complete-customer-registration.use-case.types";
 import type { GetCurrentUserUseCase } from "./get-current-user.use-case";
 
 export class CompleteCustomerRegistrationUseCase {
@@ -33,9 +33,7 @@ export class CompleteCustomerRegistrationUseCase {
     return user;
   }
 
-  complete(
-    input: CompleteCustomerRegistrationInput,
-  ): Promise<RegisteredAuthUser> {
-    return this.repository.complete({ ...input, now: this.clock.now() });
+  complete(command: CustomerRegistrationCommand): Promise<RegisteredAuthUser> {
+    return this.repository.complete(command);
   }
 }

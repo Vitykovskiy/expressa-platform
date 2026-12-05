@@ -1,18 +1,3 @@
-export interface AccessTokenDto {
-  readonly accessToken: string;
-  readonly tokenType: "Bearer";
-  readonly expiresInSeconds: number;
-}
-
-export interface CurrentUserDto {
-  readonly name: string | null;
-  readonly id: string;
-  readonly phoneE164: string;
-  readonly context: "customer" | "staff";
-  readonly customer: { readonly registeredAt: string } | null;
-  readonly employee: EmployeeMembership | null;
-}
-
 export interface EmployeeMembership {
   readonly role: "barista" | "administrator";
   readonly accessEnabled: boolean;
@@ -49,13 +34,6 @@ export type SessionOutcome =
   | { readonly kind: "uncertain" }
   | { readonly kind: "cancelled" };
 
-export type TokenOutcome =
-  | { readonly kind: "token"; readonly token: AccessTokenDto }
-  | Exclude<SessionOutcome, { readonly kind: "staff" }>;
-
-export type IdentityOutcome =
-  | { readonly kind: "identity"; readonly identity: SessionIdentity }
-  | { readonly kind: "anonymous" | "uncertain" | "cancelled" };
 export interface LogoutPushProof {
   readonly endpoint: string;
   readonly keys: { readonly p256dh: string; readonly auth: string };

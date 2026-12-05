@@ -42,7 +42,7 @@ import type { ModifierRequestContext } from "./catalog-modifiers.controller.dto.
 import { modifierOptionResponse } from "./catalog-modifier.response";
 import {
   assertCatalogUuid,
-  isCatalogUuid,
+  parseCatalogUuidArray,
   requireCatalogRequestId,
 } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
@@ -98,19 +98,12 @@ export class CatalogModifiersController {
     @Req() request: ModifierRequestContext,
   ): Promise<ModifierOptionResponseDto[]> {
     assertCatalogUuid(groupId, "groupId");
-    if (
-      !Array.isArray(body?.optionIds) ||
-      body.optionIds.some((id) => !isCatalogUuid(id))
-    ) {
-      throw validationError([
-        { path: "optionIds", reason: "Must be an array of UUIDs" },
-      ]);
-    }
+    const optionIds = parseCatalogUuidArray(body?.optionIds, "optionIds");
 
     return executeOptions(() =>
       this.manageModifiers.reorderOptions({
         groupId,
-        optionIds: body.optionIds,
+        optionIds,
         actorId: auth.userId,
         requestId: requireCatalogRequestId(request.requestId),
       }),

@@ -9,10 +9,12 @@ import {
   ProductAdminError,
 } from "../domain/product-admin.policy";
 import type {
+  V3AdminPriceChoice,
   V3AdminProduct,
   V3ProductDetails,
 } from "../domain/product-admin.policy.types";
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
+import { parseV3PriceChoice } from "./catalog-candidate-row";
 import {
   readBoolean,
   readNonNegativeInteger,
@@ -72,42 +74,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     );
   }
   async findV3ById(id: string): Promise<V3AdminProduct | null> {
-    const products = await this.client.query<CatalogRow>(
-      "SELECT id, category_id, name, description, price, portion_label, sort_order, is_active, is_available, archived_at FROM products WHERE id = $1",
-      [id],
-    );
-    const row = products.rows[0];
-
-    if (row === undefined) {
-      return null;
-    }
-
-    const choices = await this.client.query<CatalogRow>(
-      "SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at FROM product_price_choices WHERE product_id = $1 AND archived_at IS NULL ORDER BY sort_order",
-      [id],
-    );
-
-    return {
-      id: readString(row, "id"),
-      categoryId: readString(row, "category_id"),
-      name: readString(row, "name"),
-      description: readString(row, "description"),
-      price: readNullableInteger(row, "price"),
-      portionLabel: readNullableString(row, "portion_label"),
-      sortOrder: readNonNegativeInteger(row, "sort_order"),
-      isActive: readBoolean(row, "is_active"),
-      isAvailable: readBoolean(row, "is_available"),
-      archivedAt: readNullableDate(row, "archived_at"),
-      priceChoices: choices.rows.map((choice) => ({
-        id: readString(choice, "id"),
-        productId: readString(choice, "product_id"),
-        portionLabel: readString(choice, "portion_label"),
-        price: readNonNegativeInteger(choice, "price"),
-        sortOrder: readNonNegativeInteger(choice, "sort_order"),
-        isAvailable: readBoolean(choice, "is_available"),
-        archivedAt: readNullableDate(choice, "archived_at"),
-      })),
-    };
+    return (await this.findV3ProductsByIds([id]))[0] ?? null;
   }
   async findCurrentV3ByCategory(categoryId: string): Promise<V3AdminProduct[]> {
     const products = await this.client.query<CatalogRow>(
@@ -115,11 +82,9 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       [categoryId],
     );
 
-    return Promise.all(
-      products.rows.map((row) =>
-        this.findV3ById(readString(row, "id")).then(requiredV3Product),
-      ),
-    );
+    const productIds = products.rows.map((row) => readString(row, "id"));
+
+    return this.findRequiredV3Products(productIds);
   }
   async createV3(details: V3ProductDetails): Promise<V3AdminProduct> {
     const created = await this.client.query<CatalogRow>(
@@ -187,9 +152,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       [activeIds],
     );
 
-    return Promise.all(
-      productIds.map((id) => this.findV3ById(id).then(requiredV3Product)),
-    );
+    return this.findRequiredV3Products(productIds);
   }
   async archiveV3(id: string): Promise<V3AdminProduct> {
     await this.client.query(
@@ -217,6 +180,75 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       ],
     );
   }
+
+  private async findRequiredV3Products(
+    productIds: readonly string[],
+  ): Promise<V3AdminProduct[]> {
+    const products = await this.findV3ProductsByIds(productIds);
+
+    if (products.length !== productIds.length) {
+      throw new Error("Product command returned no row");
+    }
+
+    return products;
+  }
+
+  private async findV3ProductsByIds(
+    productIds: readonly string[],
+  ): Promise<V3AdminProduct[]> {
+    if (productIds.length === 0) {
+      return [];
+    }
+
+    const products = await this.client.query<CatalogRow>(
+      `SELECT p.id, p.category_id, p.name, p.description, p.price, p.portion_label,
+              p.sort_order, p.is_active, p.is_available, p.archived_at
+       FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(id, sort_position)
+       JOIN products AS p ON p.id = requested.id
+       ORDER BY requested.sort_position`,
+      [productIds],
+    );
+
+    if (products.rows.length === 0) {
+      return [];
+    }
+
+    const choices = await this.client.query<CatalogRow>(
+      `SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at
+       FROM product_price_choices
+       WHERE product_id = ANY($1::uuid[]) AND archived_at IS NULL
+       ORDER BY product_id, sort_order`,
+      [productIds],
+    );
+    const choicesByProduct = new Map<string, V3AdminPriceChoice[]>();
+
+    for (const row of choices.rows) {
+      const choice = parseV3PriceChoice(row);
+      const productChoices = choicesByProduct.get(choice.productId) ?? [];
+
+      productChoices.push(choice);
+      choicesByProduct.set(choice.productId, productChoices);
+    }
+
+    return products.rows.map((row) => {
+      const id = readString(row, "id");
+
+      return {
+        id,
+        categoryId: readString(row, "category_id"),
+        name: readString(row, "name"),
+        description: readString(row, "description"),
+        price: readNullableInteger(row, "price"),
+        portionLabel: readNullableString(row, "portion_label"),
+        sortOrder: readNonNegativeInteger(row, "sort_order"),
+        isActive: readBoolean(row, "is_active"),
+        isAvailable: readBoolean(row, "is_available"),
+        archivedAt: readNullableDate(row, "archived_at"),
+        priceChoices: choicesByProduct.get(id) ?? [],
+      };
+    });
+  }
+
   private async syncChoices(
     productId: string,
     details: V3ProductDetails,

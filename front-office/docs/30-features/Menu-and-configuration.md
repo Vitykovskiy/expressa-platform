@@ -6,6 +6,7 @@ last_verified: 2026-10-23
 sources:
   - ../../contracts/openapi.json
   - ../../src/shared/api/public-menu.api.ts
+  - ../../src/entities/customer/model/product-configuration.ts
   - ../../src/features/menu/product-configuration.ts
 knowledge_role: implementation
 scope: front-office
@@ -21,7 +22,7 @@ scope: front-office
 
 Меню читается только через `GET /api/v3/public/menu`; fallback к удалённому v2 меню отсутствует. Источники: [public-menu API](../../src/shared/api/public-menu.api.ts) и [OpenAPI](../../contracts/openapi.json).
 
-Товар имеет одну цену или упорядоченные `priceChoices`. `portionLabel` — отображаемый текст; клиент не интерпретирует выбор как модель S/M/L. Подготовка позиции корзины принадлежит [product-configuration](../../src/features/menu/product-configuration.ts), контракт — [ADR-008](../../../docs/20-architecture/ADR/ADR-008-v3-catalog-orders-cutover.md).
+Товар имеет одну цену или упорядоченные `priceChoices`. `portionLabel` — отображаемый текст; клиент не интерпретирует выбор как модель S/M/L. [Модель customer](../../src/entities/customer/model/product-configuration.ts) проверяет доступность товара, количество, цену и выбранные добавки, затем формирует черновик позиции корзины. [Адаптер меню](../../src/features/menu/product-configuration.ts) задаёт начальный выбор и обрабатывает переключение цены и добавок. Контракт — [ADR-008](../../../docs/20-architecture/ADR/ADR-008-v3-catalog-orders-cutover.md).
 
 Непустой список `priceChoices` может содержать одну опцию. Она остаётся
 видимым выбором с реальным ID, подписью и ценой; клиент не добавляет другие

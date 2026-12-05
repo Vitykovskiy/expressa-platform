@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 
+import { calculateCartLineTotal } from "./cart-line-total";
 import {
   cartConfigurationSeparator,
   cartStorageKey,
@@ -13,6 +14,8 @@ import type {
   OtherCartItem,
   PricedCartItem,
 } from "./customer.types";
+
+const cartsWithUnconfirmedLogoutRemoval = new WeakSet<object>();
 
 export const useCartStore = defineStore(cartStoreId, {
   state: (): CartState => ({ items: [] }),
@@ -29,28 +32,26 @@ export const useCartStore = defineStore(cartStoreId, {
       const configurationId = createCartItemId(item);
       const existingItem = this.items.find(
         (cartItem) =>
-          isConfiguredCartItem(cartItem) &&
+          isRestorableCartItem(cartItem) &&
           createCartItemId(cartItem) === configurationId,
       );
 
       if (existingItem === undefined) {
-        const nextItem = createConfiguredCartItem(
-          item,
-          createAvailableCartItemId(configurationId, this.items),
-        );
+        const id = createAvailableCartItemId(configurationId, this.items);
 
-        this.replace([...this.items, nextItem], storage);
+        this.replace([...this.items, { ...item, id }], storage);
 
         return;
       }
 
       const quantity = existingItem.quantity + item.quantity;
+      const lineTotal = calculateCartLineTotal(item.unitTotal, quantity);
       const mergedItem = {
         ...item,
         id: existingItem.id,
         quantity,
-        lineTotal: item.unitTotal * quantity,
-        lineTotalRub: item.unitTotal * quantity,
+        lineTotal,
+        lineTotalRub: lineTotal,
       };
 
       this.replace(
@@ -81,7 +82,7 @@ export const useCartStore = defineStore(cartStoreId, {
         (total, item) => total + item.quantity,
         draft.quantity,
       );
-      const updatedItem = normalizeCartItem({ ...draft, id: itemId, quantity });
+      const updatedItem = { ...draft, id: itemId, quantity };
 
       this.replace(
         this.items.flatMap((item) => {
@@ -96,25 +97,40 @@ export const useCartStore = defineStore(cartStoreId, {
 
       return true;
     },
-    restore(storage: CartStorage = localStorage): void {
-      const value = storage.getItem(cartStorageKey);
+    restore(storage?: CartStorage): void {
+      if (
+        storage === undefined &&
+        cartsWithUnconfirmedLogoutRemoval.has(this)
+      ) {
+        return;
+      }
+
+      let durableStorage: CartStorage;
+      let value: string | null;
+
+      try {
+        durableStorage = storage ?? localStorage;
+        value = durableStorage.getItem(cartStorageKey);
+      } catch {
+        return;
+      }
 
       if (value === null) {
         return;
       }
 
+      const items = parseStoredCart(value);
+
+      if (items !== null) {
+        this.items = items;
+
+        return;
+      }
+
       try {
-        const parsed: unknown = JSON.parse(value);
-
-        if (!isCartItems(parsed)) {
-          storage.removeItem(cartStorageKey);
-
-          return;
-        }
-
-        this.items = parsed;
+        durableStorage.removeItem(cartStorageKey);
       } catch {
-        storage.removeItem(cartStorageKey);
+        // Нечитаемая корзина не должна останавливать запуск приложения.
       }
     },
     replace(items: CartItem[], storage: CartStorage = localStorage): void {
@@ -123,33 +139,121 @@ export const useCartStore = defineStore(cartStoreId, {
       persistCartItems(nextItems, storage);
       this.items = nextItems;
     },
-    clear(storage: CartStorage = localStorage): void {
+    clearAfterLogout(): void {
       this.items = [];
-      storage.removeItem(cartStorageKey);
+
+      try {
+        localStorage.removeItem(cartStorageKey);
+        cartsWithUnconfirmedLogoutRemoval.delete(this);
+      } catch {
+        // До перезагрузки не восстанавливаем корзину завершённого сеанса.
+        cartsWithUnconfirmedLogoutRemoval.add(this);
+      }
+    },
+    clearConfirmedPurchase(
+      checkedOutCart: string,
+      storage?: CartStorage,
+    ): boolean {
+      if (serializeCart(this.items) === checkedOutCart) {
+        this.items = [];
+      }
+
+      try {
+        const durableStorage = storage ?? localStorage;
+        const emptyCart = serializeCart([]);
+        const storedCart = durableStorage.getItem(cartStorageKey);
+
+        if (storedCart === null || storedCart === emptyCart) {
+          return true;
+        }
+
+        if (storedCart !== checkedOutCart) {
+          return false;
+        }
+
+        try {
+          durableStorage.removeItem(cartStorageKey);
+        } catch {
+          // Не заменяем корзину, которая могла измениться после первой проверки.
+          const remainingCart = durableStorage.getItem(cartStorageKey);
+
+          if (remainingCart === null || remainingCart === emptyCart) {
+            return true;
+          }
+
+          if (remainingCart !== checkedOutCart) {
+            return false;
+          }
+
+          persistCartItems([], durableStorage);
+        }
+
+        return true;
+      } catch {
+        return false;
+      }
     },
     applyRepeat(items: CartItem[], storage: CartStorage = localStorage): void {
-      this.items = mergeEqualConfigurations(items.map(normalizeCartItem));
-      persistCartItems(this.items, storage);
+      const nextItems = mergeEqualConfigurations(items.map(normalizeCartItem));
+
+      persistCartItems(nextItems, storage);
+      this.items = nextItems;
     },
   },
 });
 
 function persistCartItems(items: CartItem[], storage: CartStorage): void {
-  storage.setItem(cartStorageKey, JSON.stringify(items));
+  storage.setItem(cartStorageKey, serializeCart(items));
 }
 
-function isCartItems(value: unknown): value is CartItem[] {
-  return Array.isArray(value) && value.every(isConfiguredCartItem);
+export function serializeCart(items: readonly CartItem[]): string {
+  return JSON.stringify(items);
 }
 
-function isConfiguredCartItem(
-  value: unknown,
-): value is PricedCartItem | OtherCartItem {
+function parseStoredCart(value: string): CartItem[] | null {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(parsed)) {
+    return null;
+  }
+
+  const items = parsed.map(omitInvalidStoredPortionLabel);
+
+  return items.every(isRestorableCartItem) ? items : null;
+}
+
+function omitInvalidStoredPortionLabel(value: unknown): unknown {
+  if (
+    !isRecord(value) ||
+    value.type !== "OTHER" ||
+    value.portionLabel === undefined ||
+    value.portionLabel === null ||
+    typeof value.portionLabel === "string"
+  ) {
+    return value;
+  }
+
+  const item = { ...value };
+
+  delete item.portionLabel;
+
+  return item;
+}
+
+function isRestorableCartItem(value: unknown): value is CartItem {
   if (!isConfiguredCartItemShape(value)) {
     return false;
   }
 
-  return value.lineTotal === value.unitTotal * value.quantity;
+  return (
+    value.lineTotal === calculateCartLineTotal(value.unitTotal, value.quantity)
+  );
 }
 
 function isConfiguredCartItemShape(
@@ -236,13 +340,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function createConfiguredCartItem(
-  item: ConfiguredCartItemDraft,
-  id: string,
-): CartItem {
-  return { ...item, id };
-}
-
 function createCartItemId(item: ConfiguredCartItemDraft): string {
   return [
     item.productId,
@@ -277,7 +374,7 @@ function normalizeCartItem(item: CartItem): CartItem {
     return item;
   }
 
-  const lineTotal = item.unitTotal * item.quantity;
+  const lineTotal = calculateCartLineTotal(item.unitTotal, item.quantity);
 
   return {
     ...item,

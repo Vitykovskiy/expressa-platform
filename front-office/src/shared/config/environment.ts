@@ -21,9 +21,9 @@ function validateApplicationEnvironment(value: string): void {
   }
 }
 
-function validateApiBaseUrl(value: string): void {
+function parseApiBaseUrl(value: string): string {
   if (value === "/") {
-    return;
+    return value;
   }
 
   try {
@@ -39,6 +39,8 @@ function validateApiBaseUrl(value: string): void {
     ) {
       throw new Error();
     }
+
+    return url.origin;
   } catch {
     throw new Error(
       "Неверная конфигурация: VITE_API_BASE_URL должна быть / или абсолютным HTTP(S) URL origin.",
@@ -59,7 +61,6 @@ export function validateEnvironment(
   );
 
   validateApplicationEnvironment(applicationEnvironment);
-  validateApiBaseUrl(apiBaseUrl);
 
-  return { apiBaseUrl };
+  return { apiBaseUrl: parseApiBaseUrl(apiBaseUrl) };
 }

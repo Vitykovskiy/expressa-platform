@@ -14,7 +14,6 @@ export interface AuthFormProps {
   isLoading?: boolean;
   isResending?: boolean;
   canResumeOtp?: boolean;
-  nameReadonly?: boolean;
 }
 
 export type AuthFormEmits = {

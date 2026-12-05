@@ -205,13 +205,13 @@ const pageProps = computed(() => {
 
   return byName[section.value];
 });
-const pageEvents = computed(() =>
-  section.value === "settings"
-    ? {}
-    : {
-        sessionExpired: () => emit("sessionExpired"),
-      },
-);
+const pageEvents = computed(() => {
+  if (section.value === "orders" || section.value === "users") {
+    return { sessionExpired: () => emit("sessionExpired") };
+  }
+
+  return {};
+});
 
 function showAccount(event: MouseEvent) {
   if (
@@ -288,7 +288,10 @@ watch([section, () => props.session], activateSection, { immediate: true });
 onMounted(() => {
   void notifications.offerOnFirstEntry();
 });
-onScopeDispose(() => settings.deactivate());
+onScopeDispose(() => {
+  settings.deactivate();
+  catalog.deactivate();
+});
 </script>
 
 <style scoped>

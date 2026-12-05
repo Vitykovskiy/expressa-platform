@@ -45,7 +45,6 @@ import {
   onMounted,
   onScopeDispose,
   useTemplateRef,
-  watch,
 } from "vue";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
@@ -62,7 +61,6 @@ import type {
 } from "./AvailabilityPage.types";
 
 const props = defineProps<AvailabilityPageProps>();
-const emit = defineEmits<{ sessionExpired: [] }>();
 const availability = useAvailabilityStore();
 const header = useTemplateRef<OperationsPageHeaderHandle>("header");
 const desktopScroll =
@@ -93,15 +91,6 @@ const refreshDisabled = computed(
     availability.phase === "loading" ||
     availability.sessionExpired ||
     availability.pendingChange !== null,
-);
-
-watch(
-  () => availability.sessionExpired,
-  (expired) => {
-    if (expired) {
-      emit("sessionExpired");
-    }
-  },
 );
 
 function restoreScroll() {

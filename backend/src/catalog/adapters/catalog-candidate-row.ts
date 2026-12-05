@@ -6,6 +6,7 @@ import type {
   CatalogModifierOptionCandidate,
   CatalogProductCandidate,
   CatalogV3Candidates,
+  CatalogV3ProductCandidate,
 } from "../domain/catalog.types";
 import {
   readBoolean,
@@ -14,6 +15,7 @@ import {
   readNonNegativeInteger,
   readNullableDate,
   readNullableInteger,
+  readNullableString,
   readString,
 } from "./catalog-row";
 import type { CatalogRow } from "./catalog-row.types";
@@ -53,6 +55,13 @@ export function parseAvailabilityPriceChoice(
     price: readNonNegativeInteger(row, "price"),
     sortOrder: readNonNegativeInteger(row, "sort_order"),
     isAvailable: readBoolean(row, "is_available"),
+  };
+}
+
+export function parseV3Product(row: CatalogRow): CatalogV3ProductCandidate {
+  return {
+    ...parseProduct(row),
+    portionLabel: readNullableString(row, "portion_label"),
   };
 }
 

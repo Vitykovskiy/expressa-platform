@@ -1,4 +1,11 @@
 import type { DeliveryEnvironment } from "../platform/config/environment.types";
+import type { OtpCodeGenerator } from "./application/otp-code-generator.types";
+import type { SmsSender } from "./application/sms-sender.types";
+
+export type OtpAdapters = {
+  codeGenerator: OtpCodeGenerator;
+  smsSender: SmsSender;
+};
 
 export type AuthModuleConfiguration = {
   allowedOrigins: readonly string[];

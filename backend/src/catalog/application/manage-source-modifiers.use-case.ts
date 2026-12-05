@@ -78,18 +78,15 @@ export class ManageSourceModifiersUseCase {
       .run(
         async (repository) => {
           let before: AdminModifierOption | null = null;
+          let groupId: string;
 
           if ("optionId" in target) {
             before = assertCurrentModifierOption(
               await repository.findOptionById(target.optionId),
             );
-          }
-
-          const groupId =
-            "groupId" in target ? target.groupId : before?.groupId;
-
-          if (groupId === undefined) {
-            throw new Error("Option group identity was not resolved");
+            groupId = before.groupId;
+          } else {
+            groupId = target.groupId;
           }
 
           const group = assertCurrentModifierGroup(

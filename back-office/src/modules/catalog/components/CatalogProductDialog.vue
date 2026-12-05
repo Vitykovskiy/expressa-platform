@@ -182,10 +182,10 @@ import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
 import { CATALOG_DELETE_ICON } from "./CatalogEditor.constants";
+import type { CatalogProductDraft } from "../catalog-editor.types";
 import type {
   CatalogProductDialogEmits,
   CatalogProductDialogProps,
-  CatalogProductDraft,
 } from "./CatalogEditor.types";
 
 const props = defineProps<CatalogProductDialogProps>();

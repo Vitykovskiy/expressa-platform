@@ -30,7 +30,10 @@ import {
 import { ManageCategoriesUseCase } from "../application/manage-categories.use-case";
 import { CategoryAdminError } from "../domain/category-admin.policy";
 import { maximumCategorySortOrder } from "../domain/category-admin.policy.constants";
-import type { AdminCategory } from "../domain/category-admin.policy.types";
+import type {
+  AdminCategory,
+  CategoryDetails,
+} from "../domain/category-admin.policy.types";
 import {
   catalogCategoriesApiTag,
   catalogCategoriesControllerPath,
@@ -38,7 +41,7 @@ import {
 } from "./catalog-categories.controller.constants";
 import {
   assertCatalogUuid,
-  isCatalogUuid,
+  parseCatalogUuidArray,
   requireCatalogRequestId,
 } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
@@ -77,11 +80,11 @@ export class CatalogCategoriesController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: CategoryRequestContext,
   ): Promise<CategoryResponseDto> {
-    assertCategoryBody(body);
+    const details = parseCategoryDetails(body);
 
     return executeCategoryCommand(() =>
       this.manageCategories.create({
-        ...body,
+        ...details,
         actorId: auth.userId,
         requestId: requireCatalogRequestId(request.requestId),
       }),
@@ -102,11 +105,11 @@ export class CatalogCategoriesController {
     @Req() request: CategoryRequestContext,
   ): Promise<CategoryResponseDto> {
     assertCatalogUuid(categoryId, "categoryId");
-    assertCategoryBody(body);
+    const details = parseCategoryDetails(body);
 
     return executeCategoryCommand(() =>
       this.manageCategories.update({
-        ...body,
+        ...details,
         categoryId,
         actorId: auth.userId,
         requestId: requireCatalogRequestId(request.requestId),
@@ -125,21 +128,15 @@ export class CatalogCategoriesController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: CategoryRequestContext,
   ): Promise<CategoryResponseDto[]> {
-    if (!Array.isArray(body?.categoryIds)) {
-      throw validationError([
-        { path: "categoryIds", reason: "Must be an array of UUIDs" },
-      ]);
-    }
-
-    if (body.categoryIds.some((id) => !isCatalogUuid(id))) {
-      throw validationError([
-        { path: "categoryIds", reason: "Must contain UUIDs" },
-      ]);
-    }
+    const categoryIds = parseCatalogUuidArray(
+      body?.categoryIds,
+      "categoryIds",
+      "Must contain UUIDs",
+    );
 
     return executeCategoryCommand(() =>
       this.manageCategories.reorder({
-        ...body,
+        categoryIds,
         actorId: auth.userId,
         requestId: requireCatalogRequestId(request.requestId),
       }),
@@ -170,7 +167,7 @@ export class CatalogCategoriesController {
   }
 }
 
-function assertCategoryBody(body: CreateCategoryDto): void {
+function parseCategoryDetails(body: CreateCategoryDto): CategoryDetails {
   if (typeof body?.name !== "string" || body.name.trim() === "") {
     throw validationError([
       { path: "name", reason: "Must be a non-empty string" },
@@ -196,6 +193,13 @@ function assertCategoryBody(body: CreateCategoryDto): void {
   if (typeof body.isActive !== "boolean") {
     throw validationError([{ path: "isActive", reason: "Must be a boolean" }]);
   }
+
+  return {
+    name: body.name,
+    description: body.description,
+    sortOrder: body.sortOrder,
+    isActive: body.isActive,
+  };
 }
 
 async function executeCategoryCommand(

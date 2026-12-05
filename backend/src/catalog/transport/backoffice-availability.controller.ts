@@ -29,10 +29,7 @@ import {
   ApiHttpErrorDto,
   ApiValidationErrorDto,
 } from "../../platform/observability/http-error.dto";
-import type {
-  AdminCatalogCandidates,
-  AvailabilityEntityType,
-} from "../application/admin-catalog.repository.types";
+import type { AdminCatalogCandidates } from "../application/admin-catalog.repository.types";
 import { GetAdminCatalogUseCase } from "../application/get-admin-catalog.use-case";
 import {
   AvailabilityNotFoundError,
@@ -51,10 +48,7 @@ import {
   ServiceIntakeRequestDto,
   ServiceIntakeResponseDto,
 } from "./backoffice-availability.dto";
-import type {
-  AvailabilityRequestContext,
-  AvailabilityRouteType,
-} from "./backoffice-availability.dto.types";
+import type { AvailabilityRequestContext } from "./backoffice-availability.dto.types";
 
 @ApiTags(apiTag)
 @Controller(controllerPath)
@@ -91,7 +85,7 @@ export class BackofficeAvailabilityController {
   @ApiResponse({ status: HttpStatus.BAD_REQUEST, type: ApiValidationErrorDto })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, type: ApiHttpErrorDto })
   async updateAvailability(
-    @Param("type") type: AvailabilityRouteType,
+    @Param("type") type: string,
     @Param("id") id: string,
     @Body() body: AvailabilityUpdateRequestDto,
     @CurrentAuth() auth: CurrentAuthData,
@@ -101,13 +95,15 @@ export class BackofficeAvailabilityController {
     assertCatalogUuid(id, "id");
     assertBoolean(body?.isAvailable, "isAvailable");
     try {
-      return (await this.manageAvailability.execute({
+      const updated = await this.manageAvailability.execute({
         type,
         id,
         isAvailable: body.isAvailable,
         actorId: auth.userId,
         requestId: requireCatalogRequestId(request.requestId),
-      })) as AvailabilityUpdateResponseDto;
+      });
+
+      return { type, id: updated.id, isAvailable: updated.isAvailable };
     } catch (error) {
       throwAvailabilityError(error);
     }
@@ -191,7 +187,7 @@ function toAvailabilityDto(
 
 function assertAvailabilityType(
   value: string,
-): asserts value is AvailabilityEntityType {
+): asserts value is AvailabilityUpdateResponseDto["type"] {
   if (value !== "product" && value !== "modifier") {
     throw validationError([
       { path: "type", reason: "Must be product or modifier" },

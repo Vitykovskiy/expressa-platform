@@ -397,7 +397,6 @@ export function useAuthEntry() {
     disposed = true;
     activeOtpRequest?.abort();
     clearInterval(cooldownTimer);
-    session.invalidate();
   });
 
   return {

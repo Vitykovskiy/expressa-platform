@@ -49,8 +49,12 @@ endpoint+p256dh+auth. Совпавший proof передаётся одной l
 Push-only [worker](../../back-office/public/service-worker.js) показывает
 валидированные title/body/order UUID. Приход push не меняет workspace.
 Только активный worker своей точной регистрации обслуживает ограниченное
-намерение клика. Текущий staff-view регистрирует случайный lifetime; при смене
-ID/role/token, controller или disposal старый lifetime и выбор сбрасываются.
+намерение клика. [App](../../back-office/src/app/App.vue) локально связывает
+случайный lifetime с текущим staff-сеансом и активным worker. Связь прекращается
+при смене ID, роли, токена или controller, а также при уничтожении App. Worker выбирает окно только после challenge по клику.
+Для прежних открытых страниц worker подтверждает сообщение `claim` без смены
+выбранного окна. `release` снимает выбор, только если он принадлежит тому же
+клиенту и lifetime.
 Worker хранит один последний tuple с UUID, orderId, lifetime и сроком действия.
 App проверяет source/origin/current controller и подтверждает актуальность
 у владеющего worker через MessageChannel; явное открытие повторно подтверждает
@@ -73,7 +77,8 @@ block/revoke, proof/version описаны в
 Локально получены настоящие native association и сообщения в browser notification
 registry после реальных заказов. Видимый native prompt, системный click,
 повторный запуск полного установленного клиента и независимая проверка
-финальной связанной реализации остаются отдельными обязательными критериями.
+финальной связанной реализации остаются отдельными обязательными критериями. Это наблюдение
+их не закрывает.
 Browser-context подготовка permission не считается принятием видимого prompt.
 
 При настоящем notification click worker заново запрашивает текущий lifetime

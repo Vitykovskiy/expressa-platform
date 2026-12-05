@@ -3,6 +3,7 @@ export const customerRegistrationRepositoryPort = Symbol(
   "customerRegistrationRepositoryPort",
 );
 export const otpCodeGeneratorPort = Symbol("otpCodeGeneratorPort");
+export const otpAdaptersToken = Symbol("otpAdaptersToken");
 export const smsSenderPort = Symbol("smsSenderPort");
 export const originGuardConfigurationToken = Symbol(
   "originGuardConfigurationToken",

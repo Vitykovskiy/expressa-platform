@@ -25,6 +25,7 @@ export type AccessTokenVerification = {
 export interface AuthCrypto {
   createAccessToken(input: AccessTokenIssue): string;
   createOtpHash(challengeId: string, phone: string, code: string): string;
+  generateOtpChallengeId(): string;
   generateRefreshSecret(): string;
   generateSessionId(): string;
   hashRefreshToken(token: string): string | null;

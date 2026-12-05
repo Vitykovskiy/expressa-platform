@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 
 import {
   createPushApi,
+  decodeVapidPublicKey,
   type PushSubscriptionRequest,
 } from "@/shared/api/push.api";
 import type { LogoutPushSubscription } from "@/shared/api/auth.api.types";
@@ -179,8 +180,9 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           subscription = await getOrCreateBrowserSubscription(
             accessToken,
             snapshot.publicKey,
+            () => this.owns(snapshot),
           );
-          if (!this.owns(snapshot)) {
+          if (subscription === null || !this.owns(snapshot)) {
             return;
           }
 
@@ -344,11 +346,9 @@ async function runWithOperationLock(
   store: object,
   operation: () => Promise<void>,
 ): Promise<void> {
-  const work = operation();
-
   operationLocks.add(store);
   try {
-    await work;
+    await operation();
   } finally {
     operationLocks.delete(store);
   }
@@ -396,25 +396,48 @@ async function readBrowserPushSubscription(): Promise<PushSubscription | null> {
 async function getOrCreateBrowserSubscription(
   accessToken: string,
   preparedPublicKey: string | null,
-): Promise<PushSubscriptionRequest> {
+  ownsOperation: () => boolean,
+): Promise<PushSubscriptionRequest | null> {
   const registration = await navigator.serviceWorker.getRegistration();
+
+  if (!ownsOperation()) {
+    return null;
+  }
 
   if (registration === undefined || registration.active === null) {
     throw new Error("Push service worker is not active.");
   }
 
   const current = await registration.pushManager.getSubscription();
-  const subscription =
-    current ??
-    (await registration.pushManager.subscribe({
-      applicationServerKey: toApplicationServerKey(
-        preparedPublicKey ??
-          (await createPushApi(
-            getOrderNotificationsDependencies().apiClient,
-          ).getPublicKey(accessToken)),
-      ),
-      userVisibleOnly: true,
-    }));
+
+  if (!ownsOperation()) {
+    return null;
+  }
+
+  if (current !== null) {
+    return toPushSubscription(current);
+  }
+
+  const publicKey =
+    preparedPublicKey ??
+    (await createPushApi(
+      getOrderNotificationsDependencies().apiClient,
+    ).getPublicKey(accessToken));
+
+  if (!ownsOperation()) {
+    return null;
+  }
+
+  const applicationServerKey = decodeVapidPublicKey(publicKey);
+
+  if (applicationServerKey === null) {
+    throw new Error("Invalid VAPID public key.");
+  }
+
+  const subscription = await registration.pushManager.subscribe({
+    applicationServerKey,
+    userVisibleOnly: true,
+  });
 
   return toPushSubscription(subscription);
 }
@@ -431,18 +454,6 @@ function toPushSubscription(value: PushSubscription): PushSubscriptionRequest {
     endpoint: value.endpoint,
     keys: { auth: toBase64(auth), p256dh: toBase64(p256dh) },
   };
-}
-
-function toApplicationServerKey(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const bytes = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-  const key = new Uint8Array(new ArrayBuffer(bytes.length));
-
-  for (const [index, character] of Array.from(bytes).entries()) {
-    key[index] = character.charCodeAt(0);
-  }
-
-  return key;
 }
 
 function toBase64(value: ArrayBuffer): string {

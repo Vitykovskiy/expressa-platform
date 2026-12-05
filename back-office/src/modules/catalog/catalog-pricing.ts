@@ -3,8 +3,10 @@ import {
   MAX_CATALOG_MONEY,
 } from "./catalog.constants";
 import type { CatalogChoice } from "./catalog.types";
-import type { CatalogChoiceDraft } from "./components/CatalogEditor.types";
-import type { CatalogPricedChoice } from "./catalog-pricing.types";
+import type {
+  CatalogChoiceDraft,
+  CatalogPricedChoice,
+} from "./catalog-pricing.types";
 
 export function parseCatalogMoney(value: string): number | null {
   if (!/^\d+$/.test(value)) {

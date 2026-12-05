@@ -35,25 +35,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, inject, useTemplateRef, watch } from "vue";
 import { useSettingsStore } from "./settings.store";
 import SettingsForm from "./components/SettingsForm.vue";
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vue";
 import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
-import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
+import { ONLINE_STATUS } from "../../shared/ui/operations/useOperationsReadState.constants";
+import type { OperationsReadFailure } from "../../shared/ui/operations/OperationsScreenState.types";
 
 const settings = useSettingsStore();
+const online = inject(ONLINE_STATUS);
 const recovery = useTemplateRef<globalThis.HTMLElement>("recovery");
 
 const loading = computed(
   () => settings.phase === "loading" || settings.phase === "idle",
 );
-const readFailure = useOperationsReadState(
-  () => settings.phase === "error",
-  () => settings.readRevision,
-);
+const readFailure = computed<OperationsReadFailure | null>(() => {
+  if (online?.value === false) {
+    return "offline";
+  }
+
+  return settings.readFailed ? "unavailable" : null;
+});
 
 // Ожидание уже отправленной записи имеет приоритет над восстановлением чтения.
 const showReadFailure = computed(

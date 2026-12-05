@@ -81,6 +81,7 @@
 import {
   computed,
   inject,
+  nextTick,
   onMounted,
   provide,
   ref,
@@ -121,7 +122,10 @@ import type {
 
 import { profileAuthOriginKey } from "./App.constants";
 import { routePaths } from "@/shared/config/customer-routes.constants";
-import { customerRegistrationKey } from "@/features/auth/customer-registration.context.constants";
+import {
+  customerRegistrationKey,
+  customerRegistrationMessages,
+} from "@/features/auth/customer-registration.context.constants";
 import { createCustomerRegistrationApi } from "@/shared/api/customer-registration.api";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 
@@ -131,6 +135,12 @@ const menuStore = useMenuStore();
 const sessionStore = useSessionStore();
 const notificationStore = useOrderNotificationsStore();
 const apiClient = inject(apiClientKey);
+const route = useRoute();
+const router = useRouter();
+let rejectedRegistration: {
+  route: typeof router.currentRoute.value;
+  generation: number;
+} | null = null;
 
 if (apiClient !== undefined) {
   const completeRegistration = createCustomerRegistrationApi(apiClient);
@@ -140,8 +150,25 @@ if (apiClient !== undefined) {
     generation: computed(() => sessionStore.generation),
     phone: computed(() => sessionStore.currentUser?.phoneE164 ?? ""),
     pending: computed(() => sessionStore.registrationPending),
-    complete: (name) =>
-      sessionStore.completeRegistration(name, completeRegistration),
+    complete: (name, isPageMounted) => {
+      const registrationRoute = router.currentRoute.value;
+
+      return sessionStore.completeRegistration(
+        name,
+        completeRegistration,
+        () => {
+          if (
+            isPageMounted() &&
+            registrationRoute === router.currentRoute.value
+          ) {
+            rejectedRegistration = {
+              route: registrationRoute,
+              generation: sessionStore.generation,
+            };
+          }
+        },
+      );
+    },
     captureOperation: () => {
       const generation = sessionStore.generation;
       const accountId = sessionStore.currentUser?.id ?? null;
@@ -154,8 +181,6 @@ if (apiClient !== undefined) {
   });
 }
 
-const route = useRoute();
-const router = useRouter();
 const activeOrdersCount = useActiveOrderCount();
 const ready = ref(false);
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
@@ -279,6 +304,10 @@ watch(
 watch(
   () => sessionStore.status,
   async (status) => {
+    const rejection = rejectedRegistration;
+
+    rejectedRegistration = null;
+
     if (
       !ready.value ||
       status !== "anonymous" ||
@@ -287,13 +316,34 @@ watch(
       return;
     }
 
-    await router.replace({
+    const destination = {
       path: routePaths.authPhone,
       query:
         route.path === routePaths.authName
           ? getSafeAuthReturnQuery(route.query.returnTo)
           : { returnTo: route.fullPath },
-    });
+    };
+    const registrationRejected =
+      rejection !== null &&
+      rejection.route === router.currentRoute.value &&
+      rejection.generation === sessionStore.generation;
+    const failure = await router.replace(destination);
+
+    if (!registrationRejected || failure) {
+      return;
+    }
+
+    const phoneRoute = router.currentRoute.value;
+
+    // Сначала смена маршрута убирает уведомления предыдущего экрана.
+    await nextTick();
+    if (
+      sessionStore.generation === rejection.generation &&
+      router.currentRoute.value === phoneRoute &&
+      phoneRoute.fullPath === router.resolve(destination).fullPath
+    ) {
+      notify(customerRegistrationMessages.sessionRejected);
+    }
   },
 );
 

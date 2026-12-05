@@ -35,6 +35,7 @@
     </template>
     <template #actions>
       <OperationsButton
+        ref="dismissButton"
         :label="dismissLabel"
         :kind="props.actionUnavailable ? 'primary' : 'ghost'"
         compact
@@ -54,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
@@ -66,6 +67,7 @@ import type {
 
 const props = defineProps<OrderActionDialogProps>();
 const emit = defineEmits<OrderActionDialogEmits>();
+const dismissButton = useTemplateRef("dismissButton");
 
 const copy = computed(() =>
   props.mode === null ? null : ORDER_DIALOG_COPY[props.mode],
@@ -100,6 +102,23 @@ function submit() {
     emit("submit");
   }
 }
+
+watch(
+  () => props.actionUnavailable,
+  (unavailable) => {
+    if (!unavailable || props.mode === null || props.pending) {
+      return;
+    }
+
+    // Если форма исчезла, фокус остаётся в открытом диалоге.
+    const button: unknown = dismissButton.value?.$el;
+
+    if (button instanceof globalThis.HTMLButtonElement) {
+      button.focus();
+    }
+  },
+  { flush: "post" },
+);
 </script>
 
 <style scoped>

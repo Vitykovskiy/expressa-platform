@@ -18,7 +18,6 @@
 
       <AuthForm
         :state="state"
-        :name-readonly="props.nameReadonly"
         :is-loading="props.isLoading"
         :is-resending="props.isResending"
         :can-resume-otp="props.canResumeOtp"

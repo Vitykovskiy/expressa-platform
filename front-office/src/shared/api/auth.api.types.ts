@@ -1,7 +1,7 @@
 import type { PushSubscriptionRequest } from "./push.api.types";
 
 export type AuthApi = {
-  getCurrentUser(accessToken: string): Promise<CurrentUser>;
+  getCurrentUser(accessToken: string): Promise<CurrentUserProfile>;
   logout(pushSubscription: LogoutPushSubscription | null): Promise<void>;
   refresh(): Promise<AccessSession>;
   requestOtp(phone: string): Promise<OtpRequestMetadata>;
@@ -16,19 +16,28 @@ export type AccessSession = {
   tokenType: "Bearer";
 };
 
-export type CurrentUser = {
+type CurrentUserIdentity = {
   id: string;
   phoneE164: string;
   name: string | null;
-  context: "customer" | "staff";
-  customer: { registeredAt: string } | null;
-  employee: {
-    role: "barista" | "administrator";
-    accessEnabled: boolean;
-  } | null;
 };
 
-export type CurrentUserProfile = CurrentUser;
+export type CurrentUserProfile = CurrentUserIdentity &
+  (
+    | {
+        context: "customer";
+        customer: { registeredAt: string } | null;
+        employee: null;
+      }
+    | {
+        context: "staff";
+        customer: null;
+        employee: {
+          role: "barista" | "administrator";
+          accessEnabled: boolean;
+        } | null;
+      }
+  );
 
 export type OtpRequestMetadata = {
   expiresInSeconds: number;

@@ -1,9 +1,5 @@
 import type { CartItem } from "@/entities/customer/model/customer.types";
-import type {
-  CreateOrderRequest,
-  Order,
-  OrdersApi,
-} from "@/shared/api/orders.api";
+import type { CreateOrderRequest, OrdersApi } from "@/shared/api/orders.api";
 
 export type CheckoutStatus =
   "idle" | "submitting" | "reconfirmation-required" | "succeeded" | "error";
@@ -20,9 +16,17 @@ export type CheckoutErrorCode =
 
 export type CheckoutAttempt = {
   customerId: string;
+  cartSnapshot: string;
   cartItemIdsByAddressableId: Record<string, string[]>;
   idempotencyKey: string;
   request: CreateOrderRequest;
+};
+
+export type ConfirmedPurchase = Pick<
+  CheckoutAttempt,
+  "customerId" | "cartSnapshot" | "idempotencyKey"
+> & {
+  orderId: string;
 };
 
 export type StoredCheckoutAttempt = {
@@ -34,11 +38,12 @@ export type StoredCheckoutAttempt = {
 };
 
 export type CheckoutState = {
+  hasConfirmedPurchaseInDocument: boolean;
   rejectedPickupSlotStart: string | null;
   attempt: CheckoutAttempt | null;
   errorCode: CheckoutErrorCode | null;
   errorMessage: string | null;
-  order: Order | null;
+  confirmedPurchase: ConfirmedPurchase | null;
   reconfirmedTotal: number | null;
   sessionRefreshRequired: boolean;
   status: CheckoutStatus;

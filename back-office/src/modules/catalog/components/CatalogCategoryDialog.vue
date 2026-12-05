@@ -86,10 +86,10 @@ import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
 import CatalogOptionGroupSelect from "./CatalogOptionGroupSelect.vue";
+import type { CatalogCategoryDraft } from "../catalog-editor.types";
 import type {
   CatalogCategoryDialogEmits,
   CatalogCategoryDialogProps,
-  CatalogCategoryDraft,
 } from "./CatalogEditor.types";
 
 const props = defineProps<CatalogCategoryDialogProps>();

@@ -5,10 +5,13 @@ import { readSettings, saveSettings } from "./settings.api";
 import { SETTINGS_MESSAGES } from "./settings.constants";
 import {
   rebaseSettingsDraft,
+  sameWeeklyHours,
   settingsToDraft,
-  sameSettings,
 } from "./settings.mapper";
-import { validateSettingsDraft } from "./settings.validation";
+import {
+  parseSettingsCapacity,
+  validateSettingsDraft,
+} from "./settings.validation";
 import type {
   SettingsContext,
   SettingsDraft,
@@ -20,7 +23,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
   const confirmed = shallowRef<SettingsDraft | null>(null);
   const draft = shallowRef<SettingsDraft | null>(null);
   const phase = shallowRef<SettingsPhase>("idle");
-  const readRevision = shallowRef(0);
+  const readInterrupted = shallowRef(false);
   const writeController = shallowRef<AbortController | null>(null);
   const active = shallowRef(false);
   const sessionExpired = shallowRef(false);
@@ -32,18 +35,30 @@ export const useSettingsStore = defineStore("operating-settings", () => {
   );
 
   const dirty = computed(() => {
+    const current = draft.value;
     const baseline = confirmed.value;
 
-    if (draft.value === null || baseline === null) {
+    if (current === null || baseline === null) {
       return false;
     }
 
-    return !sameSettings(draft.value, baseline);
+    return (
+      parseSettingsCapacity(current.slotCapacity) !==
+        parseSettingsCapacity(baseline.slotCapacity) ||
+      !sameWeeklyHours(current.weeklyHours, baseline.weeklyHours)
+    );
   });
 
+  const readFailed = computed(
+    () => readInterrupted.value || phase.value === "error",
+  );
   const saving = computed(() => writeController.value !== null);
   const editingDisabled = computed(
-    () => saving.value || phase.value !== "ready" || !active.value,
+    () =>
+      saving.value ||
+      phase.value !== "ready" ||
+      readInterrupted.value ||
+      !active.value,
   );
   const savableInput = computed(() =>
     editingDisabled.value || !dirty.value
@@ -58,14 +73,21 @@ export const useSettingsStore = defineStore("operating-settings", () => {
   function reset() {
     context = null;
     active.value = false;
-    readController?.abort();
+    cancelRead();
     writeController.value?.abort();
-    readController = null;
     writeController.value = null;
     confirmed.value = null;
     draft.value = null;
     phase.value = "idle";
+    readInterrupted.value = false;
     sessionExpired.value = false;
+  }
+
+  function cancelRead() {
+    const controller = readController;
+
+    readController = null;
+    controller?.abort();
   }
 
   function expire() {
@@ -88,11 +110,23 @@ export const useSettingsStore = defineStore("operating-settings", () => {
 
   function deactivate() {
     active.value = false;
-    readController?.abort();
-    readController = null;
+    cancelRead();
     // Отправленная запись остаётся у хранилища до ответа или смены сеанса.
     if (phase.value === "loading") {
       phase.value = confirmed.value === null ? "idle" : "ready";
+    }
+  }
+
+  function interruptRead() {
+    if (context === null) {
+      return;
+    }
+
+    readInterrupted.value = true;
+    cancelRead();
+
+    if (phase.value === "loading") {
+      phase.value = "error";
     }
   }
 
@@ -149,7 +183,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
         ? fresh
         : rebaseSettingsDraft(draft.value, confirmed.value, fresh);
     confirmed.value = fresh;
-    readRevision.value += 1;
+    readInterrupted.value = false;
     phase.value = "ready";
   }
 
@@ -207,7 +241,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
   return {
     draft: readonly(draft),
     phase: readonly(phase),
-    readRevision: readonly(readRevision),
+    readFailed,
     sessionExpired: readonly(sessionExpired),
     canSave,
     saving,
@@ -215,6 +249,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     fieldErrors,
     activate,
     deactivate,
+    interruptRead,
     reset,
     refresh,
     updateDraft,

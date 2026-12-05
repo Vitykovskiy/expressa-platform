@@ -4,8 +4,8 @@ import type {
   SourceOptionWrite,
   SourceProductWrite,
 } from "../application/source-menu.types";
-import { sourceMenuMaximumInteger } from "./source-menu.constants";
-import { assertCatalogUuid } from "./catalog-command.validation";
+import { isNonNegativeInt32 } from "../domain/catalog-integer";
+import { parseCatalogUuid } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 
 export function parseSourceCategory(
@@ -68,7 +68,7 @@ export function parseSourceProduct(value: unknown): SourceProductWrite {
 
   return {
     name: string(body.name, "name"),
-    categoryId: parseSourceUuid(body.categoryId, "categoryId"),
+    categoryId: parseCatalogUuid(body.categoryId, "categoryId"),
     price: body.price === null ? null : integer(body.price, "price"),
     priceChoices: body.priceChoices.map((value: unknown, index: number) => {
       const choice = object(value, `priceChoices.${index}`);
@@ -84,7 +84,7 @@ export function parseSourceProduct(value: unknown): SourceProductWrite {
         ? fields
         : {
             ...fields,
-            id: parseSourceUuid(choice.id, `priceChoices.${index}.id`),
+            id: parseCatalogUuid(choice.id, `priceChoices.${index}.id`),
           };
     }),
   };
@@ -96,7 +96,7 @@ function parseSourceGroupIds(value: unknown): string[] {
   }
 
   const ids = value.map((id: unknown, index: number) =>
-    parseSourceUuid(id, `optionGroupIds.${index}`),
+    parseCatalogUuid(id, `optionGroupIds.${index}`),
   );
 
   if (new Set(ids).size !== ids.length) {
@@ -104,12 +104,6 @@ function parseSourceGroupIds(value: unknown): string[] {
   }
 
   return ids;
-}
-
-export function parseSourceUuid(value: unknown, path: string): string {
-  assertCatalogUuid(value, path);
-
-  return value;
 }
 
 export function parseSourceRequestId(value: unknown): string {
@@ -133,12 +127,7 @@ function string(value: unknown, path: string): string {
 }
 
 function integer(value: unknown, path: string): number {
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value > sourceMenuMaximumInteger
-  ) {
+  if (!isNonNegativeInt32(value)) {
     invalid(path, "Must be a non-negative int32");
   }
 

@@ -41,7 +41,7 @@ scope: system
 
 ## Доказательства
 
-- [Интеграция жизненного цикла](../../../../backend/test/integration/order-lifecycle.integration.spec.ts).
+- Прежний интеграционный файл жизненного цикла отсутствует в текущем дереве. Действующие переходы описывает [репозиторий жизненного цикла](../../../../backend/src/orders/adapters/postgres-order-lifecycle.repository.ts).
 - [Ручная приёмка пользовательских потоков](../../../95-testing/Mandatory-scenarios.md)
   и [front-office CI](../../../../.github/workflows/front-office-ci.yml).
 - [OpenAPI](../../../../backend/openapi/openapi.json) содержит только реализованный

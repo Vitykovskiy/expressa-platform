@@ -2,8 +2,14 @@ import {
   SmsDeliveryError,
   type SmsSender,
 } from "../application/sms-sender.types";
+import { otpLifetimeMs } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
-import { smsRuEndpoint, smsRuTimeoutMs } from "./sms-ru-sms.sender.constants";
+import {
+  smsRuAcceptedStatusCode,
+  smsRuEndpoint,
+  smsRuSendRejectionCodes,
+  smsRuTimeoutMs,
+} from "./sms-ru-sms.sender.constants";
 import type { SmsRuConfiguration } from "./sms-ru-sms.sender.types";
 
 export class SmsRuSmsSender implements SmsSender {
@@ -25,25 +31,36 @@ export class SmsRuSmsSender implements SmsSender {
           json: "1",
           msg: `Код подтверждения Expressa: ${code}`,
           to: recipient,
-          ttl: "5",
+          ttl: String(otpLifetimeMs / 60_000),
         }),
         headers: { "content-type": "application/x-www-form-urlencoded" },
         method: "POST",
         signal: controller.signal,
       });
 
-      if (
-        !response.ok ||
-        !(await isSuccessfulSmsRuResponse(response, recipient))
-      ) {
-        throw new SmsDeliveryError("rejected");
+      if (response.status >= 500) {
+        throw new SmsDeliveryError("transport");
+      }
+
+      const body: unknown = await response.json();
+      const failure = getSmsRuDeliveryFailure(body, recipient);
+
+      if (failure !== null) {
+        throw new SmsDeliveryError(failure);
+      }
+
+      if (!response.ok) {
+        throw new SmsDeliveryError("transport");
       }
     } catch (error) {
       if (error instanceof SmsDeliveryError) {
         throw error;
       }
 
-      if (error instanceof Error && error.name === "AbortError") {
+      if (
+        controller.signal.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      ) {
         throw new SmsDeliveryError("timeout");
       }
 
@@ -54,34 +71,54 @@ export class SmsRuSmsSender implements SmsSender {
   }
 }
 
-async function isSuccessfulSmsRuResponse(
-  response: Response,
+function getSmsRuDeliveryFailure(
+  body: unknown,
   recipient: string,
-): Promise<boolean> {
-  let body: unknown;
-
-  try {
-    body = await response.json();
-  } catch {
-    return false;
+): "rejected" | "transport" | null {
+  if (!isRecord(body)) {
+    return "transport";
   }
 
-  if (!isRecord(body) || body.status !== "OK" || body.status_code !== 100) {
-    return false;
+  if (body.sms === undefined && isSmsRuSendRejection(body)) {
+    return "rejected";
   }
 
-  const message = body.sms;
+  if (
+    body.status !== "OK" ||
+    body.status_code !== smsRuAcceptedStatusCode ||
+    !isRecord(body.sms)
+  ) {
+    return "transport";
+  }
 
-  return isRecord(message) && isSuccessfulSmsRuMessage(message[recipient]);
+  const message = body.sms[recipient];
+
+  if (!isRecord(message)) {
+    return "transport";
+  }
+
+  if (isSmsRuSendRejection(message)) {
+    return "rejected";
+  }
+
+  if (
+    message.status === "OK" &&
+    message.status_code === smsRuAcceptedStatusCode &&
+    typeof message.sms_id === "string" &&
+    message.sms_id !== ""
+  ) {
+    return null;
+  }
+
+  return "transport";
 }
 
-function isSuccessfulSmsRuMessage(value: unknown): boolean {
+function isSmsRuSendRejection(value: Record<string, unknown>): boolean {
   return (
-    isRecord(value) &&
-    value.status === "OK" &&
-    value.status_code === 100 &&
-    typeof value.sms_id === "string" &&
-    value.sms_id !== ""
+    value.status === "ERROR" &&
+    value.sms_id === undefined &&
+    typeof value.status_code === "number" &&
+    smsRuSendRejectionCodes.has(value.status_code)
   );
 }
 

@@ -1,4 +1,5 @@
 import type { OrderPorts } from "./postgres-order-lifecycle.types";
+import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 import { sourceOrderTransitions } from "../domain/source-order-policy";
 import type { SourceOrderCommand } from "../application/source-order-actions.types";
 import { readOrderMetadata } from "./order-metadata";
@@ -26,6 +27,7 @@ import type {
 import type {
   PostgresOrderLifecycleDependencies,
   Queryable,
+  TransactionClient,
 } from "./postgres-order-lifecycle.types";
 import {
   invalidOrderRowField,
@@ -39,28 +41,41 @@ import {
   groupOrderSnapshotModifiers,
   parseOrderSnapshotItem,
 } from "./order-snapshot-row";
+import {
+  queryOrderSnapshotItems,
+  queryOrderSnapshotModifiers,
+} from "./postgres-order-snapshot";
+import {
+  staffOrderEventColumns,
+  staffOrderEventSequenceSql,
+  staffOrderHeaderColumns,
+} from "./postgres-order-lifecycle.constants";
 
 export class PostgresOrderLifecycleRepository implements OrderPorts {
   constructor(
     private readonly dependencies: PostgresOrderLifecycleDependencies,
   ) {}
 
-  async list(query: ListOrdersQuery): Promise<readonly OrderQueueItem[]> {
-    const result = await this.dependencies.pool.query<OrderRow>(
-      `SELECT id, number, created_at, total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders
-       WHERE ($1::order_stage IS NULL OR stage = $1)
-         AND ($2::text IS NULL OR number ILIKE '%' || $2 || '%')
-         AND ($3::text IS NULL OR $3 = 'all' OR
-           (rejected_at IS NULL AND (
-             ($3 = 'new' AND stage = 'CREATED') OR
-             ($3 = 'confirmed' AND stage IN ('ACCEPTED', 'PREPARING')) OR
-             ($3 = 'ready' AND stage = 'READY')
-           )))
-       ORDER BY created_at ASC, id ASC`,
-      [query.stage ?? null, query.number ?? null, query.view ?? null],
-    );
+  async list(query: ListOrdersQuery): Promise<readonly OrderDetails[]> {
+    const lease = await checkoutPostgresClient(this.dependencies.pool);
+    const { client } = lease;
+    let committed = false;
 
-    return result.rows.map(toQueueItem);
+    try {
+      lease.throwIfConnectionFailed();
+      // Этап, состав и события очереди должны читаться из одного снимка.
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      lease.throwIfConnectionFailed();
+      const orders = await readStaffQueue(client, query);
+
+      await lease.commit();
+      committed = true;
+
+      return orders;
+    } finally {
+      // При сбое закрываем сессию чтения без новых SQL на занятом соединении.
+      lease.release(!committed);
+    }
   }
 
   async findDetails(orderId: string): Promise<OrderDetails | null> {
@@ -134,11 +149,8 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     return readCustomerOrder(this.dependencies.pool, row);
   }
 
-  async applySourceAction(command: SourceOrderCommand): Promise<OrderDetails> {
-    const client = await this.dependencies.pool.connect();
-
-    try {
-      await client.query("BEGIN");
+  applySourceAction(command: SourceOrderCommand): Promise<OrderDetails> {
+    return this.runStaffOrderTransaction(async (client) => {
       const locked = await client.query<OrderRow>(
         "SELECT stage, rejected_at FROM orders WHERE id = $1 FOR UPDATE",
         [command.orderId],
@@ -207,23 +219,15 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
           command.occurredAt,
         ],
       );
-      await client.query("COMMIT");
 
       return details;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
-  async transition(command: TransitionOrderCommand): Promise<OrderDetails> {
-    const client = await this.dependencies.pool.connect();
+  transition(command: TransitionOrderCommand): Promise<OrderDetails> {
     const transition = orderTransitions[command.action];
 
-    try {
-      await client.query("BEGIN");
+    return this.runStaffOrderTransaction(async (client) => {
       const updated = await client.query<OrderRow>(
         `UPDATE orders SET stage = $3 WHERE id = $1 AND stage = $2 AND rejected_at IS NULL RETURNING id`,
         [command.orderId, transition.from, transition.to],
@@ -257,16 +261,97 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
         throw new Error("PostgreSQL did not persist transitioned order");
       }
 
-      await client.query("COMMIT");
+      return details;
+    });
+  }
+
+  private async runStaffOrderTransaction(
+    applyAction: (client: TransactionClient) => Promise<OrderDetails>,
+  ): Promise<OrderDetails> {
+    const lease = await checkoutPostgresClient(this.dependencies.pool);
+    const { client } = lease;
+    let discardClient = false;
+
+    try {
+      lease.throwIfConnectionFailed();
+      await client.query("BEGIN");
+      lease.throwIfConnectionFailed();
+
+      const details = await applyAction(client);
+
+      await lease.commit();
 
       return details;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (lease.commitOutcomeUnknown) {
+        throw error;
+      }
+
+      const connectionFailure = lease.connectionFailure;
+
+      if (connectionFailure !== undefined) {
+        if (error === connectionFailure) {
+          throw error;
+        }
+
+        throw new AggregateError(
+          [error, connectionFailure],
+          "Staff order transaction lost its connection",
+          { cause: error },
+        );
+      }
+
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        discardClient = true;
+        throw new AggregateError(
+          [error, rollbackError],
+          "Staff order transaction rollback failed",
+          { cause: error },
+        );
+      }
+
       throw error;
     } finally {
-      client.release();
+      lease.release(discardClient);
     }
   }
+}
+
+async function readStaffQueue(
+  client: Queryable,
+  query: ListOrdersQuery,
+): Promise<readonly OrderDetails[]> {
+  const result = await client.query<OrderRow>(
+    `SELECT ${staffOrderHeaderColumns}
+     FROM orders LEFT JOIN users ON users.id = orders.customer_id
+     WHERE ($1::order_stage IS NULL OR orders.stage = $1)
+       AND ($2::text IS NULL OR orders.number ILIKE '%' || $2 || '%')
+       AND ($3::text IS NULL OR $3 = 'all' OR
+         (orders.rejected_at IS NULL AND (
+           ($3 = 'new' AND orders.stage = 'CREATED') OR
+           ($3 = 'confirmed' AND orders.stage IN ('ACCEPTED', 'PREPARING')) OR
+           ($3 = 'ready' AND orders.stage = 'READY')
+         )))
+     ORDER BY orders.created_at ASC, orders.id ASC`,
+    [query.stage ?? null, query.number ?? null, query.view ?? null],
+  );
+  const orders = result.rows.map(toStaffOrderHeader);
+
+  if (orders.length === 0) {
+    return [];
+  }
+
+  const orderIds = orders.map((order) => order.id);
+  const snapshots = await readSnapshotsByOrder(client, orderIds);
+  const events = await readEventsByOrder(client, orderIds);
+
+  return orders.map((order) => ({
+    ...order,
+    snapshot: snapshots.get(order.id) ?? [],
+    events: events.get(order.id) ?? [],
+  }));
 }
 
 async function readDetails(
@@ -274,9 +359,7 @@ async function readDetails(
   orderId: string,
 ): Promise<OrderDetails | null> {
   const order = await client.query<OrderRow>(
-    `SELECT orders.id, orders.number, orders.created_at, orders.total, orders.stage,
-            orders.pickup_slot_start, orders.pickup_slot_end, orders.rejected_at, orders.rejection_reason, orders.rejected_by,
-            users.id AS customer_id, users.phone_e164 AS customer_phone_e164, users.name AS customer_name
+    `SELECT ${staffOrderHeaderColumns}
      FROM orders JOIN users ON users.id = orders.customer_id WHERE orders.id = $1`,
     [orderId],
   );
@@ -295,16 +378,7 @@ async function readDetails(
     readEvents(client, orderId),
   ]);
 
-  return {
-    ...toQueueItem(row),
-    customer: {
-      id: readString(row, "customer_id"),
-      phoneE164: readString(row, "customer_phone_e164"),
-      name: readNullableString(row, "customer_name"),
-    },
-    snapshot,
-    events,
-  };
+  return { ...toStaffOrderHeader(row), snapshot, events };
 }
 
 async function readCustomerOrder(
@@ -326,6 +400,19 @@ async function readCustomerOrders(
   }
 
   const orderIds = rows.map((row) => readString(row, "id"));
+  const snapshots = await readSnapshotsByOrder(client, orderIds);
+
+  return rows.map((row) => {
+    const id = readString(row, "id");
+
+    return { ...toQueueItem(row), snapshot: snapshots.get(id) ?? [] };
+  });
+}
+
+async function readSnapshotsByOrder(
+  client: Queryable,
+  orderIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly OrderSnapshotItem[]>> {
   const [items, modifiers] = await Promise.all([
     client.query<OrderRow>(
       `SELECT id, order_id, product_id, price_choice_id, product_name, portion_label, quantity, unit_total, line_total
@@ -339,13 +426,8 @@ async function readCustomerOrders(
       [orderIds],
     ),
   ]);
-  const snapshots = snapshotsByOrder(items.rows, modifiers.rows);
 
-  return rows.map((row) => {
-    const id = readString(row, "id");
-
-    return { ...toQueueItem(row), snapshot: snapshots.get(id) ?? [] };
-  });
+  return snapshotsByOrder(items.rows, modifiers.rows);
 }
 
 async function readSnapshot(
@@ -353,14 +435,8 @@ async function readSnapshot(
   orderId: string,
 ): Promise<readonly OrderSnapshotItem[]> {
   const [items, modifiers] = await Promise.all([
-    client.query<OrderRow>(
-      `SELECT id, product_id, price_choice_id, product_name, portion_label, quantity, unit_total, line_total FROM order_items WHERE order_id = $1 ORDER BY sort_order`,
-      [orderId],
-    ),
-    client.query<OrderRow>(
-      `SELECT order_item_id, modifier_option_id, modifier_name, price_delta FROM order_item_modifiers WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = $1) ORDER BY order_item_id, sort_order`,
-      [orderId],
-    ),
+    queryOrderSnapshotItems(client, orderId),
+    queryOrderSnapshotModifiers(client, orderId),
   ]);
 
   return snapshotItems(items.rows, groupOrderSnapshotModifiers(modifiers.rows));
@@ -409,21 +485,63 @@ async function readEvents(
   orderId: string,
 ): Promise<readonly OrderEvent[]> {
   const result = await client.query<OrderRow>(
-    `SELECT e.actor_id, u.name AS actor_name, e.occurred_at, e.from_stage, e.to_stage
+    `SELECT ${staffOrderEventColumns}
     FROM order_events e
     INNER JOIN users u ON u.id = e.actor_id
     WHERE e.order_id = $1
-    ORDER BY e.occurred_at ASC, CASE e.from_stage WHEN 'CREATED' THEN 0 WHEN 'ACCEPTED' THEN 1 WHEN 'PREPARING' THEN 2 WHEN 'READY' THEN 3 ELSE 4 END ASC, e.id ASC`,
+    ORDER BY ${staffOrderEventSequenceSql}`,
     [orderId],
   );
 
-  return result.rows.map((row) => ({
+  return result.rows.map(toStaffOrderEvent);
+}
+
+async function readEventsByOrder(
+  client: Queryable,
+  orderIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly OrderEvent[]>> {
+  const result = await client.query<OrderRow>(
+    `SELECT e.order_id, ${staffOrderEventColumns}
+     FROM order_events e
+     INNER JOIN users u ON u.id = e.actor_id
+     WHERE e.order_id = ANY($1::uuid[])
+     ORDER BY e.order_id, ${staffOrderEventSequenceSql}`,
+    [orderIds],
+  );
+  const events = new Map<string, OrderEvent[]>();
+
+  for (const row of result.rows) {
+    const orderId = readString(row, "order_id");
+    const orderEvents = events.get(orderId) ?? [];
+
+    orderEvents.push(toStaffOrderEvent(row));
+    events.set(orderId, orderEvents);
+  }
+
+  return events;
+}
+
+function toStaffOrderEvent(row: OrderRow): OrderEvent {
+  return {
     actorId: readString(row, "actor_id"),
     actorName: readNullableString(row, "actor_name"),
     occurredAt: readDate(row, "occurred_at"),
     from: readOrderStage(row, "from_stage"),
     to: readOrderStage(row, "to_stage"),
-  }));
+  };
+}
+
+function toStaffOrderHeader(
+  row: OrderRow,
+): Omit<OrderDetails, "snapshot" | "events"> {
+  return {
+    ...toQueueItem(row),
+    customer: {
+      id: readString(row, "customer_id"),
+      phoneE164: readString(row, "customer_phone_e164"),
+      name: readNullableString(row, "customer_name"),
+    },
+  };
 }
 
 function toQueueItem(row: OrderRow): OrderQueueItem {

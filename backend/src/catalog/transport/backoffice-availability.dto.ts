@@ -1,8 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import type {
-  AvailabilityUpdateDto,
-  ServiceIntakeDto,
-} from "./backoffice-availability.dto.types";
+import type { ServiceIntakeDto } from "./backoffice-availability.dto.types";
 
 export class AvailabilityUpdateRequestDto {
   @ApiProperty() isAvailable!: boolean;
@@ -101,7 +98,7 @@ export class AvailabilityResponseDto {
   @ApiProperty({ type: () => ServiceIntakeResponseDto })
   intake!: ServiceIntakeResponseDto;
 }
-export class AvailabilityUpdateResponseDto implements AvailabilityUpdateDto {
+export class AvailabilityUpdateResponseDto {
   @ApiProperty({ enum: ["product", "modifier"] }) type!: "product" | "modifier";
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() isAvailable!: boolean;

@@ -4,6 +4,7 @@ import {
   apiResponseContractErrorMessage,
   apiStatusContractErrorMessage,
   apiUuidPattern,
+  defaultApiVersionPath,
   jsonContentTypeHeader,
   jsonContentTypeValue,
   networkErrorCode,
@@ -131,7 +132,7 @@ export class ApiClient {
       body: JSON.stringify(body),
       headers: {
         [jsonContentTypeHeader]: jsonContentTypeValue,
-        ...headers,
+        ...Object.fromEntries(new Headers(headers)),
       },
     };
   }
@@ -245,5 +246,8 @@ export function createApiClient(
 
   const normalizedBaseUrl = apiBaseUrl.replace(/\/+$/, "");
 
-  return new ApiClient({ baseUrl: `${normalizedBaseUrl}/api/v2`, fetcher });
+  return new ApiClient({
+    baseUrl: `${normalizedBaseUrl}${defaultApiVersionPath}`,
+    fetcher,
+  });
 }

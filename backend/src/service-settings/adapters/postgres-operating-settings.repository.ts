@@ -15,34 +15,32 @@ import {
 
 export class PostgresOperatingSettingsRepository implements OperatingSettingsRepository {
   constructor(private readonly getPool: () => OperatingSettingsPool) {}
-  async get(): Promise<OperatingSettings> {
-    const result = await this.getPool().query<OperatingSettingsDatabaseRow>(
-      `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1`,
-    );
 
-    return readOperatingSettings(result.rows);
+  async get(): Promise<OperatingSettings> {
+    return await selectOperatingSettings(this.getPool(), "read");
   }
+
   async save(
     command: SaveOperatingSettingsCommand,
   ): Promise<OperatingSettings> {
     const client = await this.getPool().connect();
+    let destroyClient: true | undefined;
 
     try {
       await client.query("BEGIN");
-      const old = await client.query<OperatingSettingsDatabaseRow>(
-        `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1 FOR UPDATE`,
-      );
-      const before = readOperatingSettings(old.rows);
+      const before = await selectOperatingSettings(client, "for-update");
+      const { weeklyHours, slotCapacity } = command.settings;
       const weeklyHoursUnchanged = before.weeklyHours.every((day, index) => {
-        const next = command.settings.weeklyHours[index];
+        const next = weeklyHours[index];
 
-        return day.opensAt === next?.opensAt && day.closesAt === next.closesAt;
+        return (
+          next !== undefined &&
+          day.opensAt === next.opensAt &&
+          day.closesAt === next.closesAt
+        );
       });
 
-      if (
-        weeklyHoursUnchanged &&
-        before.slotCapacity === command.settings.slotCapacity
-      ) {
+      if (weeklyHoursUnchanged && before.slotCapacity === slotCapacity) {
         await client.query("COMMIT");
 
         return before;
@@ -51,8 +49,8 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
       const updated = await client.query<OperatingSettingsDatabaseRow>(
         `UPDATE service_operating_settings SET weekly_hours = $1::jsonb, slot_capacity = $2, updated_at = $3, updated_by = $4 WHERE id = 1 RETURNING ${operatingSettingsProjection}`,
         [
-          JSON.stringify(command.settings.weeklyHours),
-          command.settings.slotCapacity,
+          JSON.stringify(weeklyHours),
+          slotCapacity,
           command.occurredAt,
           command.actorId,
         ],
@@ -74,10 +72,33 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
 
       return after;
     } catch (error) {
-      await client.query("ROLLBACK");
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        destroyClient = true;
+        throw new AggregateError(
+          [error, rollbackError],
+          "Operating settings transaction rollback failed",
+          { cause: error },
+        );
+      }
+
       throw error;
     } finally {
-      client.release();
+      client.release(destroyClient);
     }
   }
+}
+
+/** Режим for-update требует открытой транзакции вызывающей стороны. */
+export async function selectOperatingSettings(
+  executor: Pick<OperatingSettingsPool, "query">,
+  mode: "read" | "for-update",
+): Promise<OperatingSettings> {
+  const lock = mode === "for-update" ? " FOR UPDATE" : "";
+  const result = await executor.query<OperatingSettingsDatabaseRow>(
+    `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1${lock}`,
+  );
+
+  return readOperatingSettings(result.rows);
 }

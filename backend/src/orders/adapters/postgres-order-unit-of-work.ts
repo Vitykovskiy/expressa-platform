@@ -1,5 +1,8 @@
 import type { OrderPorts } from "./postgres-order-unit-of-work.types";
-import { readPickupCandidates } from "./postgres-pickup-slots";
+import {
+  readPickupAvailability,
+  readPickupCandidatesForAllocation,
+} from "./postgres-pickup-slots";
 import type { CustomerPickupSlots } from "../application/pickup-slots.types";
 import { readOrderMetadata } from "./order-metadata";
 import {
@@ -7,6 +10,7 @@ import {
   publicMenuAdvisoryLockSql,
 } from "../../catalog/adapters/catalog-advisory-lock.constants";
 import { acceptsNewOrdersSettingKey } from "../../catalog/domain/catalog.constants";
+import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 import { createOrderFingerprint } from "../domain/order-fingerprint";
 import { revalidateOrder } from "../domain/order-revalidation";
 import {
@@ -48,97 +52,139 @@ import {
   groupOrderSnapshotModifiers,
   parseOrderSnapshotItem,
 } from "./order-snapshot-row";
+import {
+  queryOrderSnapshotItems,
+  queryOrderSnapshotModifiers,
+} from "./postgres-order-snapshot";
 
 export class PostgresOrderUnitOfWork implements OrderPorts {
   constructor(
     private readonly dependencies: PostgresOrderUnitOfWorkDependencies,
   ) {}
 
-  async createOrder(command: CreateOrderCommand): Promise<CreateOrderResult> {
-    const client = await this.dependencies.pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      await client.query(idempotencyLockSql, [
-        command.customerId + ":" + command.idempotencyKey,
-      ]);
-
-      const fingerprint = createOrderFingerprint(command.request);
-      const existingOrder = await findOrderByIdempotencyKey(
-        client,
-        command.customerId,
-        command.idempotencyKey,
-      );
-
-      if (existingOrder !== null) {
-        if (existingOrder.fingerprint !== fingerprint) {
-          throw new IdempotencyKeyReusedError();
-        }
-
-        await client.query("COMMIT");
-
-        return { order: existingOrder.order, replayed: true };
-      }
-
-      await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
-      const catalog = await readCurrentCatalog(
-        client,
-        command.request.items.map((item) => item.productId),
-      );
-      const snapshot = revalidateOrder(command.request, catalog);
-      const allocation = await this.allocatePickupSlot(
-        client,
-        command.request.pickupSlotStart,
-      );
-      const insertedOrder = await insertOrder(
-        client,
-        command,
-        fingerprint,
-        snapshot,
-        allocation,
-      );
-      const persistedOrder = await findOrderByIdempotencyKey(
-        client,
-        command.customerId,
-        command.idempotencyKey,
-      );
-
-      if (
-        persistedOrder === null ||
-        persistedOrder.order.id !== insertedOrder.id
-      ) {
-        throw new Error("PostgreSQL did not persist created order");
-      }
-
-      await client.query("COMMIT");
-
-      return { order: persistedOrder.order, replayed: false };
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+  createOrder(command: CreateOrderCommand): Promise<CreateOrderResult> {
+    return this.runOrderTransaction("write", (client) =>
+      this.createOrReplayOrder(client, command),
+    );
   }
 
-  async readPickupSlots(): Promise<CustomerPickupSlots> {
-    const client = await this.dependencies.pool.connect();
+  readPickupSlots(): Promise<CustomerPickupSlots> {
+    return this.runOrderTransaction("read-only", (client) =>
+      readPickupAvailability(client),
+    );
+  }
+
+  private async runOrderTransaction<Result>(
+    mode: "write" | "read-only",
+    operation: (client: TransactionClient) => Promise<Result>,
+  ): Promise<Result> {
+    const lease = await checkoutPostgresClient(this.dependencies.pool);
+    const { client } = lease;
+    let discardClient = false;
 
     try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const result = await readPickupCandidates(client, {
-        lockSettings: false,
-      });
+      lease.throwIfConnectionFailed();
+      await client.query(
+        mode === "read-only"
+          ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+          : "BEGIN",
+      );
 
-      await client.query("COMMIT");
+      lease.throwIfConnectionFailed();
+      const result = await operation(client);
+
+      await lease.commit();
 
       return result;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (lease.commitOutcomeUnknown) {
+        throw error;
+      }
+
+      const connectionFailure = lease.connectionFailure;
+
+      if (connectionFailure !== undefined) {
+        if (error !== connectionFailure) {
+          throw new AggregateError(
+            [connectionFailure, error],
+            "Order transaction lost its connection",
+            { cause: connectionFailure },
+          );
+        }
+
+        throw connectionFailure;
+      }
+
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        discardClient = true;
+        throw new AggregateError(
+          [error, rollbackError],
+          "Order transaction rollback failed",
+          { cause: error },
+        );
+      }
+
       throw error;
     } finally {
-      client.release();
+      lease.release(discardClient);
     }
+  }
+
+  private async createOrReplayOrder(
+    client: TransactionClient,
+    command: CreateOrderCommand,
+  ): Promise<CreateOrderResult> {
+    await client.query(idempotencyLockSql, [
+      command.customerId + ":" + command.idempotencyKey,
+    ]);
+    const fingerprint = createOrderFingerprint(command.request);
+    const existingOrder = await findOrderByIdempotencyKey(
+      client,
+      command.customerId,
+      command.idempotencyKey,
+    );
+
+    if (existingOrder !== null) {
+      if (existingOrder.fingerprint !== fingerprint) {
+        throw new IdempotencyKeyReusedError();
+      }
+
+      return { order: existingOrder.order, replayed: true };
+    }
+
+    await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
+    const catalog = await readCurrentCatalog(
+      client,
+      command.request.items.map((item) => item.productId),
+    );
+    const snapshot = revalidateOrder(command.request, catalog);
+    const allocation = await this.allocatePickupSlot(
+      client,
+      command.request.pickupSlotStart,
+    );
+    const insertedOrderId = await insertOrder(
+      client,
+      command,
+      fingerprint,
+      snapshot,
+      allocation,
+    );
+    const persistedOrder = await findOrderByIdempotencyKey(
+      client,
+      command.customerId,
+      command.idempotencyKey,
+    );
+
+    if (
+      persistedOrder === null ||
+      persistedOrder.order.id !== insertedOrderId
+    ) {
+      throw new Error("PostgreSQL did not persist created order");
+    }
+
+    return { order: persistedOrder.order, replayed: false };
   }
 
   private async allocatePickupSlot(
@@ -146,9 +192,7 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
     requestedStart?: string,
   ): Promise<AllocatedPickupSlot> {
     // Общая блокировка settings сериализует автоматический и явный выбор.
-    const candidates = await readPickupCandidates(client, {
-      lockSettings: true,
-    });
+    const candidates = await readPickupCandidatesForAllocation(client);
     const selected =
       requestedStart === undefined
         ? candidates.slots.find((slot) => slot.available)
@@ -214,22 +258,11 @@ async function readSnapshotItems(
   client: TransactionClient,
   orderId: string,
 ): Promise<readonly OrderSnapshotItem[]> {
-  const items = await client.query<OrderRow>(
-    `SELECT id, product_id, price_choice_id, product_name, portion_label, quantity, unit_total, line_total
-     FROM order_items
-     WHERE order_id = $1
-     ORDER BY sort_order`,
-    [orderId],
-  );
-  const modifiers = await client.query<OrderRow>(
-    `SELECT order_item_id, modifier_option_id, modifier_name, price_delta
-     FROM order_item_modifiers
-     WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = $1)
-     ORDER BY order_item_id, sort_order`,
-    [orderId],
-  );
+  const items = await queryOrderSnapshotItems(client, orderId);
+  const modifiers = await queryOrderSnapshotModifiers(client, orderId);
   const modifiersByItemId = groupOrderSnapshotModifiers(modifiers.rows);
 
+  // При восстановлении снимка сначала проверяем ID строки, затем поля товара.
   return items.rows.map((row) => {
     const itemId = readString(row, "id");
 
@@ -285,7 +318,18 @@ async function readCurrentCatalog(
       `SELECT options.group_id, options.id, options.name, options.price_delta, options.is_default, options.is_available
        FROM modifier_options options
        JOIN modifier_groups groups ON groups.id = options.group_id
-       WHERE options.archived_at IS NULL AND groups.archived_at IS NULL AND groups.is_active`,
+       WHERE options.archived_at IS NULL AND groups.archived_at IS NULL AND groups.is_active
+         AND EXISTS (
+           SELECT 1
+           FROM category_modifier_groups assignments
+           JOIN categories ON categories.id = assignments.category_id
+           JOIN products ON products.category_id = categories.id
+           WHERE assignments.group_id = options.group_id
+             AND categories.archived_at IS NULL AND categories.is_active
+             AND products.archived_at IS NULL AND products.is_active
+             AND products.id = ANY($1)
+         )`,
+      [productIds],
     ),
   ]);
 
@@ -377,7 +421,7 @@ async function insertOrder(
   fingerprint: string,
   snapshot: OrderRevalidationResult,
   { pickupSlot, serviceDay: orderDay }: AllocatedPickupSlot,
-): Promise<StoredOrder> {
+): Promise<string> {
   const dailyNumber = await allocateDailyNumber(client, orderDay);
   const number =
     orderDay.replaceAll("-", "") +
@@ -387,7 +431,7 @@ async function insertOrder(
     `INSERT INTO orders (
        number, customer_id, idempotency_key, request_fingerprint, total, order_day, daily_number, pickup_slot_start, pickup_slot_end
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING id, number, stage, total`,
+     RETURNING id`,
     [
       number,
       command.customerId,
@@ -442,15 +486,7 @@ async function insertOrder(
     }
   }
 
-  return {
-    id: orderId,
-    pickupSlot,
-    rejection: null,
-    number: readString(row, "number"),
-    stage: readOrderStage(row, "stage"),
-    total: readNonNegativeInteger(row, "total"),
-    items: snapshot.items,
-  };
+  return orderId;
 }
 
 async function allocateDailyNumber(

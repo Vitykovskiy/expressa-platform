@@ -16,10 +16,10 @@ import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
+import { useOtpClock } from "@/features/auth/useOtpClock";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import {
@@ -52,22 +52,17 @@ watch(
 );
 
 let pageActive = true;
-const now = shallowRef(getSessionDependencies().now());
-const resendTimer = setInterval(
-  () => (now.value = getSessionDependencies().now()),
-  1000,
-);
-const contextDescription = computed(() => getContextDescription());
+const { sampledAt, refreshClock } = useOtpClock();
+const contextDescription = computed(getContextDescription);
 const canResumeOtp = computed(() =>
-  sessionStore.hasUsableOtp(phone.value, now.value),
+  sessionStore.hasUsableOtp(phone.value, sampledAt.value),
 );
 const resendRemainingSeconds = computed(() =>
-  sessionStore.otpResendSeconds(phone.value, now.value),
+  sessionStore.otpResendSeconds(phone.value, sampledAt.value),
 );
 
 onBeforeUnmount(() => {
   pageActive = false;
-  clearInterval(resendTimer);
 });
 
 const authState = computed<AuthState>(() => ({
@@ -85,7 +80,7 @@ async function requestOtp(): Promise<void> {
     return;
   }
 
-  now.value = getSessionDependencies().now();
+  refreshClock();
   const generation = sessionStore.generation;
 
   try {
@@ -134,11 +129,11 @@ function getContextDescription(): string | undefined {
 
   const path = new URL(safeReturnTo, window.location.origin).pathname;
 
-  if (path === "/orders" || path.startsWith("/orders/")) {
+  if (path === routePaths.orders || path.startsWith(`${routePaths.orders}/`)) {
     return "Подтвердите номер, чтобы посмотреть историю заказов.";
   }
 
-  if (path === "/cart") {
+  if (path === routePaths.cart) {
     return "Подтвердите номер, чтобы оформить заказ.";
   }
 
