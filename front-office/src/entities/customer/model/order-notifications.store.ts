@@ -189,19 +189,24 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
         try {
           // Safari требует вызвать subscribe в исходном жесте пользователя.
-          subscription =
-            (Notification.permission === "granted"
-              ? snapshot.subscription
-              : null) ??
-            toPushSubscription(
-              await enrollment.registration.pushManager.subscribe({
-                applicationServerKey: enrollment.applicationServerKey,
-                userVisibleOnly: true,
-              }),
-            );
+          subscription = toPushSubscription(
+            await enrollment.registration.pushManager.subscribe({
+              applicationServerKey: enrollment.applicationServerKey,
+              userVisibleOnly: true,
+            }),
+          );
 
           if (!this.owns(snapshot)) {
             return;
+          }
+
+          if (
+            action === "transfer" &&
+            (snapshot.subscription?.endpoint !== subscription.endpoint ||
+              snapshot.subscription.keys.auth !== subscription.keys.auth ||
+              snapshot.subscription.keys.p256dh !== subscription.keys.p256dh)
+          ) {
+            throw new Error("Push subscription changed before transfer.");
           }
 
           const response = await createPushApi(
