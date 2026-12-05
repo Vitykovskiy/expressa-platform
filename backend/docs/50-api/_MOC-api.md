@@ -48,3 +48,11 @@ Push association проверяет текущую сессию, рабочий 
 порядков или нативной доставки в браузер.
 
 Доступность и явный выбор customer-окна: [контракт](Customer-pickup-slots.md).
+
+## Версия сервера
+
+`GET /api/v2/public/version` возвращает `200`, JSON `{"version":"<версия>"}`
+и `Cache-Control: no-store`. Источник значения — манифест backend в
+собранном приложении. Запрос не требует сессии и не обращается к БД.
+Версия HTTP-контракта указана отдельно в `info.version` OpenAPI.
+[Контроллер](../../src/platform/http/public-version.controller.ts).

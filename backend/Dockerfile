@@ -29,6 +29,7 @@ ENV PORT=3000
 COPY --chown=nonroot:nonroot --from=production-dependencies /app/node_modules ./node_modules
 COPY --chown=nonroot:nonroot --from=build /app/dist/src ./dist/src
 COPY --chown=nonroot:nonroot --from=build /app/dist/scripts ./dist/scripts
+COPY --chown=nonroot:nonroot --from=build /app/dist/package.json ./dist/package.json
 COPY --chown=nonroot:nonroot schema.sql migration-ledger.sql migration-preservation.sql ./
 COPY --chown=nonroot:nonroot migrations ./migrations
 

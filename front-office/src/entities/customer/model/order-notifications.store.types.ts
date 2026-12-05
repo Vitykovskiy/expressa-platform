@@ -13,10 +13,16 @@ export type NotificationPresentationState =
   | "off_current"
   | "on_current"
   | "other_account"
-  | "unsupported";
+  | "unsupported"
+  | "worker_unavailable";
 
 export type NotificationOperation =
   "disable" | "enable" | "inspect" | "transfer" | null;
+
+type PushEnrollment = {
+  registration: ServiceWorkerRegistration;
+  applicationServerKey: Uint8Array<ArrayBuffer>;
+};
 
 export type OrderNotificationsState = {
   accountId: string | null;
@@ -24,7 +30,7 @@ export type OrderNotificationsState = {
   generation: number;
   association: PushSubscriptionAssociation | null;
   operation: NotificationOperation;
-  publicKey: string | null;
+  enrollment: PushEnrollment | null;
   state: NotificationPresentationState;
   subscription: PushSubscriptionRequest | null;
   version: string | null;

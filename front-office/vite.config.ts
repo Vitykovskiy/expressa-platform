@@ -4,8 +4,12 @@ import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
 import vuetify from "vite-plugin-vuetify";
 import { defineConfig } from "vitest/config";
+import { version } from "./package.json";
 
 export default defineConfig({
+  define: {
+    "import.meta.env.APP_VERSION": JSON.stringify(version),
+  },
   server: {
     proxy: {
       "/api/v2": process.env.VITE_API_PROXY_TARGET ?? "http://localhost:3000",

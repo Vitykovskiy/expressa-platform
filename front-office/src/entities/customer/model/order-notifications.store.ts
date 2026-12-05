@@ -27,7 +27,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
       this.operation = null;
       if (accountChanged) {
         this.association = null;
-        this.publicKey = null;
+        this.enrollment = null;
         this.version = null;
         this.subscription = null;
         this.state = "checking";
@@ -42,6 +42,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       if (unavailable !== null) {
         this.association = null;
+        this.enrollment = null;
         this.version = null;
         this.subscription = null;
         this.state = unavailable;
@@ -53,10 +54,33 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       this.operation = "inspect";
       this.state = "checking";
+      this.enrollment = null;
 
       return runWithOperationLock(this, async () => {
         try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const nativeSubscription =
+            (await registration?.pushManager?.getSubscription()) ?? null;
+          const subscription =
+            nativeSubscription === null
+              ? null
+              : toPushSubscription(nativeSubscription);
+
+          if (!this.owns(snapshot)) {
+            return;
+          }
+
           if (snapshot.accessToken !== null && snapshot.accountId !== null) {
+            if (
+              registration?.active == null ||
+              registration.pushManager === undefined ||
+              registration.active !== navigator.serviceWorker.controller
+            ) {
+              this.state = "worker_unavailable";
+
+              return;
+            }
+
             const dependencies = getOrderNotificationsDependencies();
             const publicKey = await dependencies.readProtected((accessToken) =>
               createPushApi(dependencies.apiClient).getPublicKey(accessToken),
@@ -66,13 +90,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
               return;
             }
 
-            this.publicKey = publicKey;
-          }
-
-          const subscription = await getBrowserSubscription();
-
-          if (!this.owns(snapshot)) {
-            return;
+            this.enrollment = {
+              registration,
+              applicationServerKey: toApplicationServerKey(publicKey),
+            };
           }
 
           if (subscription === null) {
@@ -111,6 +132,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           }
         } catch {
           if (this.owns(snapshot)) {
+            this.enrollment = null;
             this.state = "failed_check";
           }
         } finally {
@@ -133,7 +155,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
       }
 
       const snapshot = this.snapshot();
-      const accessToken = snapshot.accessToken;
+      const { accessToken, enrollment } = snapshot;
 
       if (accessToken === null || snapshot.accountId === null) {
         return;
@@ -147,7 +169,12 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         return;
       }
 
-      if (navigator.serviceWorker.controller === null) {
+      if (
+        enrollment === null ||
+        enrollment.registration.active === null ||
+        enrollment.registration.active !== navigator.serviceWorker.controller
+      ) {
+        this.enrollment = null;
         this.state = "failed_enable";
 
         return;
@@ -161,25 +188,18 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         let subscription: PushSubscriptionRequest | null = null;
 
         try {
-          const permission =
-            Notification.permission === "default"
-              ? await Notification.requestPermission()
-              : Notification.permission;
+          // Safari требует вызвать subscribe в исходном жесте пользователя.
+          subscription =
+            (Notification.permission === "granted"
+              ? snapshot.subscription
+              : null) ??
+            toPushSubscription(
+              await enrollment.registration.pushManager.subscribe({
+                applicationServerKey: enrollment.applicationServerKey,
+                userVisibleOnly: true,
+              }),
+            );
 
-          if (!this.owns(snapshot)) {
-            return;
-          }
-
-          if (permission !== "granted") {
-            this.state = "denied";
-
-            return;
-          }
-
-          subscription = await getOrCreateBrowserSubscription(
-            accessToken,
-            snapshot.publicKey,
-          );
           if (!this.owns(snapshot)) {
             return;
           }
@@ -206,7 +226,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           }
 
           if (subscription === null) {
-            this.state = "failed_enable";
+            this.state = getPushUnavailableState() ?? "failed_enable";
 
             return;
           }
@@ -255,7 +275,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
       this.operation = "disable";
 
-      return runWithOperationLock(this, async () => {
+      await runWithOperationLock(this, async () => {
         let serverStopped = false;
         let localStopped: boolean;
 
@@ -308,11 +328,16 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           this.subscription = null;
         }
 
+        this.enrollment = null;
         this.association = null;
         this.version = null;
         this.state = this.accountId === null ? "anonymous_off" : "off_current";
         this.operation = null;
       });
+
+      if (this.owns(snapshot) && this.state === "off_current") {
+        await this.inspect();
+      }
     },
     snapshot() {
       return {
@@ -321,7 +346,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         generation: this.generation,
         association: this.association,
         subscription: this.subscription,
-        publicKey: this.publicKey,
+        enrollment: this.enrollment,
         version: this.version,
       };
     },
@@ -344,11 +369,9 @@ async function runWithOperationLock(
   store: object,
   operation: () => Promise<void>,
 ): Promise<void> {
-  const work = operation();
-
   operationLocks.add(store);
   try {
-    await work;
+    await operation();
   } finally {
     operationLocks.delete(store);
   }
@@ -356,6 +379,7 @@ async function runWithOperationLock(
 
 function supportsPush(): boolean {
   return (
+    window.isSecureContext &&
     "Notification" in window &&
     "serviceWorker" in navigator &&
     "PushManager" in window
@@ -390,33 +414,7 @@ async function getBrowserSubscription(): Promise<PushSubscriptionRequest | null>
 async function readBrowserPushSubscription(): Promise<PushSubscription | null> {
   const registration = await navigator.serviceWorker.getRegistration();
 
-  return (await registration?.pushManager.getSubscription()) ?? null;
-}
-
-async function getOrCreateBrowserSubscription(
-  accessToken: string,
-  preparedPublicKey: string | null,
-): Promise<PushSubscriptionRequest> {
-  const registration = await navigator.serviceWorker.getRegistration();
-
-  if (registration === undefined || registration.active === null) {
-    throw new Error("Push service worker is not active.");
-  }
-
-  const current = await registration.pushManager.getSubscription();
-  const subscription =
-    current ??
-    (await registration.pushManager.subscribe({
-      applicationServerKey: toApplicationServerKey(
-        preparedPublicKey ??
-          (await createPushApi(
-            getOrderNotificationsDependencies().apiClient,
-          ).getPublicKey(accessToken)),
-      ),
-      userVisibleOnly: true,
-    }));
-
-  return toPushSubscription(subscription);
+  return (await registration?.pushManager?.getSubscription()) ?? null;
 }
 
 function toPushSubscription(value: PushSubscription): PushSubscriptionRequest {

@@ -70,6 +70,7 @@ const visible = computed(
     props.accountId !== null &&
     !dismissed.value &&
     !storageUnavailable.value &&
+    notifications.enrollment !== null &&
     (notifications.state === "off_current" ||
       notifications.state === "other_account" ||
       notifications.state === "failed_enable") &&

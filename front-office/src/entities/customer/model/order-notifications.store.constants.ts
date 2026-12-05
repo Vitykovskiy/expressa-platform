@@ -6,7 +6,7 @@ export const initialOrderNotificationsState: OrderNotificationsState = {
   generation: 0,
   association: null,
   operation: null,
-  publicKey: null,
+  enrollment: null,
   state: "checking",
   subscription: null,
   version: null,

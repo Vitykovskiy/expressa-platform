@@ -45,33 +45,53 @@
                 id="account-notifications-state"
                 class="account-settings__status"
               >
-                {{ isEnabled ? "Включены" : "Выключены" }}
+                {{ notificationStatus }}
               </p>
             </div>
             <UiToggle
+              v-if="showToggle"
               label="Уведомления о заказах"
               aria-describedby="account-notifications-state"
               :model-value="isEnabled"
-              :disabled="isBusy"
+              :disabled="
+                isBusy || (!isEnabled && notifications.enrollment === null)
+              "
               :loading="notifications.operation !== null"
               @update:model-value="toggleNotifications"
             />
           </section>
-        </div>
-        <footer v-if="props.authenticated" class="account-settings__footer">
-          <ui-btn
-            class="account-settings__logout"
-            :disabled="notifications.operation !== null"
-            type="button"
-            :loading="props.logoutPending"
-            @click="emit('signOut')"
+          <section
+            v-if="guidance.androidInstall"
+            class="account-settings__install"
+            aria-labelledby="account-install-title"
           >
-            <span class="account-settings__row-icon" aria-hidden="true">
-              <LogOut :size="22" :stroke-width="2.5" />
-            </span>
-            <span>Выйти из аккаунта</span>
-          </ui-btn>
-        </footer>
+            <h3 id="account-install-title">
+              {{ guidance.androidInstall.title }}
+            </h3>
+            <p>{{ guidance.androidInstall.steps }}</p>
+            <p>
+              Если установки нет, продолжайте пользоваться сайтом в браузере.
+            </p>
+          </section>
+          <footer class="account-settings__footer">
+            <ui-btn
+              class="account-settings__logout"
+              :disabled="notifications.operation !== null"
+              type="button"
+              :loading="props.logoutPending"
+              @click="emit('signOut')"
+            >
+              <span class="account-settings__row-icon" aria-hidden="true">
+                <LogOut :size="22" :stroke-width="2.5" />
+              </span>
+              <span>Выйти из аккаунта</span>
+            </ui-btn>
+            <AccountVersions
+              :active="props.modelValue"
+              :account-id="props.accountId"
+            />
+          </footer>
+        </div>
       </section>
       <slot name="notification" />
     </div>
@@ -88,7 +108,9 @@ import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import UiToggle from "@/shared/ui/customer/toggle/UiToggle.vue";
 import { rememberNotificationInvitationChoice } from "@/entities/customer/model/notification-invitation";
+import { getAccountGuidance } from "./account-install-guidance";
 import { accountSettingsDialogLabel } from "./AccountSettingsDialog.constants";
+import AccountVersions from "./AccountVersions.vue";
 import type {
   AccountSettingsDialogEmits,
   AccountSettingsDialogProps,
@@ -101,6 +123,39 @@ const isBusy = computed(
   () => notifications.operation !== null || props.logoutPending,
 );
 const isEnabled = computed(() => notifications.association === "current");
+const guidance = getAccountGuidance();
+const showToggle = computed(
+  () =>
+    !guidance.iosInstall &&
+    notifications.state !== "denied" &&
+    notifications.state !== "unsupported" &&
+    (isEnabled.value ||
+      notifications.enrollment !== null ||
+      notifications.operation === "inspect"),
+);
+const notificationStatus = computed(() => {
+  if (guidance.iosInstall) {
+    return "В Safari нажмите «Поделиться» → «На экран “Домой”». Включите «Открывать как веб-приложение», если есть такой пункт. Затем запустите «Экспрессу» с экрана «Домой». Для уведомлений нужна iOS или iPadOS 16.4 и новее.";
+  }
+
+  if (notifications.state === "denied") {
+    return guidance.blocked;
+  }
+
+  if (notifications.state === "unsupported") {
+    return orderNotificationsMessages.unsupported;
+  }
+
+  if (notifications.operation === "inspect" && !isEnabled.value) {
+    return "Проверяем доступность…";
+  }
+
+  if (!showToggle.value) {
+    return "Уведомления пока недоступны. Откройте «Аккаунт» снова, чтобы проверить.";
+  }
+
+  return isEnabled.value ? "Включены" : "Выключены";
+});
 const formattedPhone = computed(() =>
   props.accountLabel.replace(
     /^(\+7)(\d{3})(\d{3})(\d{2})(\d{2})$/,
@@ -109,12 +164,27 @@ const formattedPhone = computed(() =>
 );
 
 watch(
-  () => props.modelValue,
-  (open) => {
-    if (open && props.authenticated) {
-      void notifications.inspect();
+  [() => props.modelValue, () => props.authenticated, () => props.accountId],
+  ([open, authenticated, accountId], _previous, onCleanup) => {
+    if (!open || !authenticated || accountId === null || guidance.iosInstall) {
+      return;
     }
+
+    const inspect = () => void notifications.inspect();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", inspect);
+      onCleanup(() =>
+        navigator.serviceWorker.removeEventListener(
+          "controllerchange",
+          inspect,
+        ),
+      );
+    }
+
+    inspect();
   },
+  { immediate: true },
 );
 
 watch(
@@ -163,7 +233,7 @@ async function toggleNotifications(): Promise<void> {
   }
 
   if (notifications.state === "denied") {
-    emit("feedback", orderNotificationsMessages.blocked);
+    emit("feedback", guidance.blocked);
   } else if (notifications.state === "unsupported") {
     emit("feedback", orderNotificationsMessages.unsupported);
   } else if (isEnabled.value === wasEnabled) {
@@ -215,6 +285,19 @@ async function toggleNotifications(): Promise<void> {
   gap: var(--customer-space-9);
   min-height: 0;
   overflow-y: auto;
+}
+.account-settings__install {
+  display: grid;
+  gap: var(--customer-space-3);
+  padding: var(--customer-space-7);
+  border: 1px solid var(--customer-border-account);
+  border-radius: var(--customer-radius-md);
+  font-size: var(--customer-font-size-body);
+  line-height: var(--customer-line-height-label);
+}
+.account-settings__install h3 {
+  font-size: var(--customer-font-size-md);
+  font-weight: var(--customer-font-weight-extrabold);
 }
 .account-settings__close {
   flex: 0 0 44px;

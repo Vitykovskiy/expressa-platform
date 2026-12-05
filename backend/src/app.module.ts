@@ -8,9 +8,11 @@ import { validateEnvironment } from "./platform/config/environment";
 import { AuthModule } from "./auth/auth.module";
 import { DatabaseModule } from "./platform/database/database.module";
 import { HealthModule } from "./platform/health/health.module";
+import { PublicVersionController } from "./platform/http/public-version.controller";
 import { ObservabilityModule } from "./platform/observability/observability.module";
 
 @Module({
+  controllers: [PublicVersionController],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

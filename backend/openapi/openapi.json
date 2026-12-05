@@ -1,6 +1,37 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/v2/public/version": {
+      "get": {
+        "operationId": "PublicVersionController_getVersion",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVersionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/api/v2/auth/otp/request": {
       "post": {
         "operationId": "AuthController_requestCode",
@@ -4727,7 +4758,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "contact": {}
   },
   "tags": [],
@@ -4746,6 +4777,18 @@
       }
     },
     "schemas": {
+      "PublicVersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Release version of the serving backend."
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
       "RequestOtpDto": {
         "type": "object",
         "properties": {
