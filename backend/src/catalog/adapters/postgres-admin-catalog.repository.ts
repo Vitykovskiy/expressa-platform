@@ -8,10 +8,7 @@ import type {
   ServiceIntake,
   ServiceIntakeCommand,
 } from "../application/admin-catalog.repository.types";
-import {
-  catalogAdvisoryLockKey,
-  publicMenuAdvisoryLockSql,
-} from "./catalog-advisory-lock.constants";
+import { acceptsNewOrdersSettingKey } from "../domain/catalog.constants";
 import type { AdminCatalogPorts } from "./postgres-admin-catalog.repository.types";
 import {
   parseCategory,
@@ -21,6 +18,7 @@ import {
   parseModifierOption,
   parseCategoryModifierGroup,
   parseV3PriceChoice,
+  parseV3Product,
 } from "./catalog-candidate-row";
 import {
   readBoolean,
@@ -28,18 +26,17 @@ import {
   readNullableString,
   readString,
 } from "./catalog-row";
+import {
+  readCatalogSnapshot,
+  withSharedCatalogTransaction,
+} from "./catalog-row-transaction";
 import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
   constructor(private readonly pool: Pool) {}
 
   async findCandidates(): Promise<AdminCatalogCandidates> {
-    const client = await this.pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
-
+    return withSharedCatalogTransaction(this.pool, async (client) => {
       const [
         settings,
         categories,
@@ -53,7 +50,8 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
           `SELECT s.value, s.updated_by, s.updated_at, u.phone_e164, u.name
              FROM service_settings s
              LEFT JOIN users u ON u.id = s.updated_by
-             WHERE s.key = 'accepts_new_orders'`,
+             WHERE s.key = $1`,
+          [acceptsNewOrdersSettingKey],
         ),
         client.query<CatalogRow>(
           `SELECT c.id, c.name, c.description, c.sort_order, c.is_active, c.archived_at
@@ -99,7 +97,7 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
         ),
       ]);
 
-      const candidates = {
+      return {
         intake: parseStaffServiceIntake(settings.rows),
         categories: categories.rows.map(parseCategory),
         products: products.rows.map(parseProduct),
@@ -110,65 +108,55 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
           parseCategoryModifierGroup,
         ),
       };
-
-      await client.query("COMMIT");
-
-      return candidates;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
-  async findV3Candidates(): Promise<AdminCatalogV3Candidates> {
-    const [
-      categories,
-      products,
-      choices,
-      modifierGroups,
-      modifierOptions,
-      categoryModifierGroups,
-    ] = await Promise.all([
-      this.pool.query<CatalogRow>(
-        "SELECT id,name,description,sort_order,is_active,archived_at FROM categories WHERE archived_at IS NULL ORDER BY sort_order, id",
-      ),
-      this.pool.query<CatalogRow>(
-        "SELECT p.id,p.category_id,p.name,p.description,p.portion_label,p.price,p.sort_order,p.is_active,p.is_available,p.archived_at FROM products p INNER JOIN categories c ON c.id=p.category_id WHERE p.archived_at IS NULL AND c.archived_at IS NULL ORDER BY p.category_id,p.sort_order,p.id",
-      ),
-      this.pool.query<CatalogRow>(
-        "SELECT ppc.id,ppc.product_id,ppc.portion_label,ppc.price,ppc.sort_order,ppc.is_available,ppc.archived_at FROM product_price_choices ppc INNER JOIN products p ON p.id=ppc.product_id INNER JOIN categories c ON c.id=p.category_id WHERE ppc.archived_at IS NULL AND p.archived_at IS NULL AND c.archived_at IS NULL ORDER BY ppc.product_id,ppc.sort_order,ppc.id",
-      ),
-      this.pool.query<CatalogRow>(
-        "SELECT id,name,selection_type,min_select,max_select,is_active,archived_at FROM modifier_groups WHERE archived_at IS NULL ORDER BY id",
-      ),
-      this.pool.query<CatalogRow>(
-        "SELECT o.id,o.group_id,o.name,o.price_delta,o.sort_order,o.is_default,o.is_available,o.archived_at FROM modifier_options o INNER JOIN modifier_groups g ON g.id=o.group_id WHERE o.archived_at IS NULL AND g.archived_at IS NULL ORDER BY o.group_id,o.sort_order,o.id",
-      ),
-      this.pool.query<CatalogRow>(
-        "SELECT cmg.category_id,cmg.group_id,cmg.sort_order FROM category_modifier_groups cmg INNER JOIN categories c ON c.id=cmg.category_id INNER JOIN modifier_groups g ON g.id=cmg.group_id WHERE c.archived_at IS NULL AND g.archived_at IS NULL ORDER BY cmg.category_id,cmg.sort_order",
-      ),
-    ]);
 
-    return {
-      categories: categories.rows.map(parseCategory),
-      products: products.rows.map((row) => ({
-        ...parseProduct(row),
-        portionLabel: readNullableString(row, "portion_label"),
-      })),
-      priceChoices: choices.rows.map(parseV3PriceChoice),
-      modifierGroups: modifierGroups.rows.map(parseModifierGroup),
-      modifierOptions: modifierOptions.rows.map(parseModifierOption),
-      categoryModifierGroups: categoryModifierGroups.rows.map(
-        parseCategoryModifierGroup,
-      ),
-    };
+  async findV3Candidates(): Promise<AdminCatalogV3Candidates> {
+    return readCatalogSnapshot(this.pool, async (client) => {
+      const [
+        categories,
+        products,
+        choices,
+        modifierGroups,
+        modifierOptions,
+        categoryModifierGroups,
+      ] = await Promise.all([
+        client.query<CatalogRow>(
+          "SELECT id,name,description,sort_order,is_active,archived_at FROM categories WHERE archived_at IS NULL ORDER BY sort_order, id",
+        ),
+        client.query<CatalogRow>(
+          "SELECT p.id,p.category_id,p.name,p.description,p.portion_label,p.price,p.sort_order,p.is_active,p.is_available,p.archived_at FROM products p INNER JOIN categories c ON c.id=p.category_id WHERE p.archived_at IS NULL AND c.archived_at IS NULL ORDER BY p.category_id,p.sort_order,p.id",
+        ),
+        client.query<CatalogRow>(
+          "SELECT ppc.id,ppc.product_id,ppc.portion_label,ppc.price,ppc.sort_order,ppc.is_available,ppc.archived_at FROM product_price_choices ppc INNER JOIN products p ON p.id=ppc.product_id INNER JOIN categories c ON c.id=p.category_id WHERE ppc.archived_at IS NULL AND p.archived_at IS NULL AND c.archived_at IS NULL ORDER BY ppc.product_id,ppc.sort_order,ppc.id",
+        ),
+        client.query<CatalogRow>(
+          "SELECT id,name,selection_type,min_select,max_select,is_active,archived_at FROM modifier_groups WHERE archived_at IS NULL ORDER BY id",
+        ),
+        client.query<CatalogRow>(
+          "SELECT o.id,o.group_id,o.name,o.price_delta,o.sort_order,o.is_default,o.is_available,o.archived_at FROM modifier_options o INNER JOIN modifier_groups g ON g.id=o.group_id WHERE o.archived_at IS NULL AND g.archived_at IS NULL ORDER BY o.group_id,o.sort_order,o.id",
+        ),
+        client.query<CatalogRow>(
+          "SELECT cmg.category_id,cmg.group_id,cmg.sort_order FROM category_modifier_groups cmg INNER JOIN categories c ON c.id=cmg.category_id INNER JOIN modifier_groups g ON g.id=cmg.group_id WHERE c.archived_at IS NULL AND g.archived_at IS NULL ORDER BY cmg.category_id,cmg.sort_order",
+        ),
+      ]);
+
+      return {
+        categories: categories.rows.map(parseCategory),
+        products: products.rows.map(parseV3Product),
+        priceChoices: choices.rows.map(parseV3PriceChoice),
+        modifierGroups: modifierGroups.rows.map(parseModifierGroup),
+        modifierOptions: modifierOptions.rows.map(parseModifierOption),
+        categoryModifierGroups: categoryModifierGroups.rows.map(
+          parseCategoryModifierGroup,
+        ),
+      };
+    });
   }
 
   async updateAvailability(
     command: AvailabilityCommand,
   ): Promise<AvailabilityTarget> {
-    const client = await this.pool.connect();
     let table = "modifier_options";
 
     if (command.type === "product") {
@@ -180,11 +168,9 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
     const entityType =
       command.type === "modifier" ? "modifier_option" : command.type;
 
-    try {
-      await client.query("BEGIN");
-      await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
+    return withSharedCatalogTransaction(this.pool, async (client) => {
       const before = await client.query<CatalogRow>(
-        `SELECT id, is_available FROM ${table} WHERE id = $1 AND archived_at IS NULL`,
+        `SELECT id, is_available FROM ${table} WHERE id = $1 AND archived_at IS NULL FOR NO KEY UPDATE`,
         [command.id],
       );
 
@@ -210,28 +196,19 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
           command.requestId,
         ],
       );
-      await client.query("COMMIT");
 
       return target;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async updateServiceIntake(
     command: ServiceIntakeCommand,
   ): Promise<ServiceIntake> {
-    const client = await this.pool.connect();
-
-    try {
-      await client.query("BEGIN");
-      await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
+    return withSharedCatalogTransaction(this.pool, async (client) => {
       const before = await client.query<CatalogRow>(
         `SELECT id, value, updated_by, updated_at
-         FROM service_settings WHERE key = 'accepts_new_orders'`,
+         FROM service_settings WHERE key = $1 FOR NO KEY UPDATE`,
+        [acceptsNewOrdersSettingKey],
       );
 
       if (before.rows.length !== 1) {
@@ -245,14 +222,14 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
         `WITH updated AS (
            UPDATE service_settings
            SET value = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP
-           WHERE key = 'accepts_new_orders'
+           WHERE key = $3
            RETURNING id, value, updated_by, updated_at
          )
          SELECT updated.value, updated.updated_by, updated.updated_at,
                 users.phone_e164, users.name
          FROM updated
          LEFT JOIN users ON users.id = updated.updated_by`,
-        [command.acceptsNewOrders, command.actorId],
+        [command.acceptsNewOrders, command.actorId, acceptsNewOrdersSettingKey],
       );
       const { updatedByName, ...intake } = parseStaffServiceIntake(after.rows);
 
@@ -267,15 +244,9 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
           command.requestId,
         ],
       );
-      await client.query("COMMIT");
 
       return { ...intake, updatedByName };
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
 }
 

@@ -6,10 +6,13 @@ last_verified: 2026-10-21
 sources:
   - ../20-architecture/ADR/ADR-012-back-office-source-contract.md
   - ../../backend/openapi/openapi.json
+  - ../../backend/src/catalog/domain/product-admin.policy.ts
   - ../../backend/src/catalog/transport/admin-catalog-v3.controller.ts
+  - ../../backend/src/catalog/transport/backoffice-availability-v3.controller.ts
   - ../../backend/src/catalog/transport/catalog-products-v3.controller.ts
   - ../../backend/src/orders/transport/backoffice-orders-v3.controller.ts
   - ../../backend/src/orders/transport/backoffice-orders.controller.ts
+  - ../../backend/src/platform/observability/unified-exception.filter.ts
 knowledge_role: implementation
 scope: system
 ---
@@ -49,6 +52,23 @@ scope: system
 Чтение доступности и изменение приёма заказов всегда возвращают `updatedByName`.
 Сервер возвращает `null`, если имя не задано или совпадает с телефоном
 либо идентификатором автора. `updatedBy` хранит ID автора, `updatedAt` — время.
+
+## Ценовые опции
+
+`PATCH /api/v3/backoffice/availability/price-choice/{id}` требует UUID и
+булево поле `isAvailable`. Ошибка UUID, декодирования параметра, разбора JSON
+или проверки тела возвращает `400 VALIDATION_ERROR`. Если ценовая опция
+отсутствует, сервер возвращает `404 AVAILABILITY_ITEM_NOT_FOUND`. При успехе
+сервер возвращает `200` с полями `type: "price_choice"`, `id` и `isAvailable`.
+
+В `PATCH /api/v3/backoffice/catalog/products/{productId}` элемент
+`priceChoices` без `id` создаёт ценовую опцию. Каждый указанный ID должен
+соответствовать уникальной неархивной опции этого товара. Временно недоступные
+опции можно обновлять по ID. Регистр букв UUID при сравнении не учитывается.
+Если ID повторяется, принадлежит другому товару или отсутствует среди его
+неархивных опций, сервер возвращает `400 VALIDATION_ERROR` с полем
+`priceChoices.<index>.id`. При ошибке разбора JSON сервер возвращает
+`400 BAD_REQUEST`.
 
 ## Source API полного back-office
 

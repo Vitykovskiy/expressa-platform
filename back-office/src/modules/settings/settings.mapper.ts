@@ -1,5 +1,10 @@
+import { parseSettingsCapacity } from "./settings.validation";
 import type { OperatingSettingsDto } from "./settings.dto.types";
-import type { SettingsDraft, SettingsInput } from "./settings.types";
+import type {
+  DailyHours,
+  SettingsDraft,
+  SettingsInput,
+} from "./settings.types";
 
 export function mapSettings(dto: OperatingSettingsDto): SettingsInput {
   return {
@@ -23,6 +28,12 @@ export function rebaseSettingsDraft(
   baseline: SettingsDraft,
   fresh: SettingsDraft,
 ): SettingsDraft {
+  const draftCapacity = parseSettingsCapacity(draft.slotCapacity);
+  const keepDraftCapacity =
+    draftCapacity === null ||
+    (draftCapacity !== parseSettingsCapacity(baseline.slotCapacity) &&
+      draftCapacity !== parseSettingsCapacity(fresh.slotCapacity));
+
   return {
     weeklyHours: draft.weeklyHours.map((day, index) => {
       const original = baseline.weeklyHours[index];
@@ -40,24 +51,24 @@ export function rebaseSettingsDraft(
           day.closesAt === original.closesAt ? server.closesAt : day.closesAt,
       };
     }),
-    slotCapacity:
-      draft.slotCapacity === baseline.slotCapacity
-        ? fresh.slotCapacity
-        : draft.slotCapacity,
+    slotCapacity: keepDraftCapacity ? draft.slotCapacity : fresh.slotCapacity,
   };
 }
 
-export function sameSettings(
-  left: SettingsInput | SettingsDraft,
-  right: SettingsInput | SettingsDraft,
+export function sameWeeklyHours(
+  left: readonly DailyHours[],
+  right: readonly DailyHours[],
 ): boolean {
   return (
-    left.slotCapacity === right.slotCapacity &&
-    left.weeklyHours.length === right.weeklyHours.length &&
-    left.weeklyHours.every((day, index) => {
-      const other = right.weeklyHours[index];
+    left.length === right.length &&
+    left.every((day, index) => {
+      const other = right[index];
 
-      return day.opensAt === other?.opensAt && day.closesAt === other.closesAt;
+      return (
+        other !== undefined &&
+        day.opensAt === other.opensAt &&
+        day.closesAt === other.closesAt
+      );
     })
   );
 }

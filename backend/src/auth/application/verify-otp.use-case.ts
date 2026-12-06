@@ -5,7 +5,12 @@ import type {
   StoredOtpChallenge,
 } from "./auth-repository.types";
 import type { Clock } from "./clock.types";
-import { AccessDeniedError, InvalidOtpCodeError } from "../domain/auth.errors";
+import { SessionCreationUnavailableError } from "./otp-verification.errors";
+import {
+  AccessDeniedError,
+  ExpiredOtpCodeError,
+  InvalidOtpCodeError,
+} from "../domain/auth.errors";
 import {
   assertOtpChallengeCanBeVerified,
   assertValidOtpCode,
@@ -20,12 +25,6 @@ import {
 import type { VerifyOtpResult } from "./verify-otp.use-case.types";
 
 import type { AuthContext } from "../domain/auth.types";
-
-export class SessionCreationUnavailableError extends Error {
-  constructor() {
-    super("Session creation is unavailable.");
-  }
-}
 
 export class VerifyOtpUseCase {
   constructor(
@@ -91,6 +90,10 @@ export class VerifyOtpUseCase {
   ): VerifyOtpResult {
     if (authentication.status === "invalid") {
       throw new InvalidOtpCodeError();
+    }
+
+    if (authentication.status === "expired") {
+      throw new ExpiredOtpCodeError();
     }
 
     if (authentication.status === "unavailable") {

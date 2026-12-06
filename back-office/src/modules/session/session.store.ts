@@ -6,14 +6,17 @@ import {
   refreshSession,
   verifySession,
 } from "./session.api";
+import type {
+  RefreshSessionOutcome,
+  VerifySessionOutcome,
+} from "./session.api.types";
 import { MILLISECONDS_PER_SECOND } from "./session.constants";
 import type {
-  SessionOutcome,
-  SessionIdentity,
-  SessionState,
-  TokenOutcome,
   LogoutProofSupplier,
   LogoutPushProof,
+  SessionIdentity,
+  SessionOutcome,
+  SessionState,
 } from "./session.types";
 
 export const useSessionStore = defineStore("session", () => {
@@ -23,9 +26,11 @@ export const useSessionStore = defineStore("session", () => {
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
   function invalidate() {
-    activeRequest?.abort();
+    const request = activeRequest;
+
     activeRequest = null;
-    clearTimeout(expiryTimer);
+    request?.abort();
+    clearExpiryTimer();
     state.value = { kind: "anonymous" };
   }
 
@@ -33,33 +38,36 @@ export const useSessionStore = defineStore("session", () => {
     phone: string,
     code: string,
   ): Promise<SessionOutcome> {
-    if (activeRequest !== null) {
+    const controller = beginSessionRequest();
+
+    if (controller === null) {
       return { kind: "cancelled" };
     }
 
-    const controller = beginSessionRequest();
     const outcome = await verifySession(phone, code, controller.signal);
 
     return establishFromToken(outcome, controller);
   }
 
   async function restore(): Promise<SessionOutcome> {
-    if (activeRequest !== null) {
+    const controller = beginSessionRequest();
+
+    if (controller === null) {
       return { kind: "cancelled" };
     }
 
-    const controller = beginSessionRequest();
     const outcome = await refreshSession(controller.signal);
 
     return establishFromToken(outcome, controller);
   }
 
   async function logout(supplyProof?: LogoutProofSupplier): Promise<boolean> {
-    if (activeRequest !== null) {
+    const controller = beginSessionRequest();
+
+    if (controller === null) {
       return false;
     }
 
-    const controller = beginSessionRequest();
     let proof: LogoutPushProof | null = null;
 
     try {
@@ -74,7 +82,7 @@ export const useSessionStore = defineStore("session", () => {
 
     const ended = await endSession(controller.signal, proof);
 
-    if (activeRequest !== controller) {
+    if (!requestIsActive(controller)) {
       return false;
     }
 
@@ -89,14 +97,23 @@ export const useSessionStore = defineStore("session", () => {
     return ended;
   }
 
-  function beginSessionRequest() {
+  function clearExpiryTimer() {
     clearTimeout(expiryTimer);
-    state.value = { kind: "pending" };
+    expiryTimer = undefined;
+  }
+
+  function beginSessionRequest(): AbortController | null {
+    if (activeRequest !== null) {
+      return null;
+    }
+
     const controller = new AbortController();
 
     activeRequest = controller;
+    clearExpiryTimer();
+    state.value = { kind: "pending" };
 
-    return controller;
+    return requestIsActive(controller) ? controller : null;
   }
 
   function requestIsActive(controller: AbortController): boolean {
@@ -104,10 +121,10 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   async function establishFromToken(
-    outcome: TokenOutcome,
+    outcome: VerifySessionOutcome | RefreshSessionOutcome,
     controller: AbortController,
   ): Promise<SessionOutcome> {
-    if (activeRequest !== controller) {
+    if (!requestIsActive(controller)) {
       return { kind: "cancelled" };
     }
 
@@ -122,13 +139,13 @@ export const useSessionStore = defineStore("session", () => {
 
     // Ожидание /me входит в срок токена, поэтому отсчёт начинается до запроса.
     const expiresAt =
-      Date.now() + outcome.token.expiresInSeconds * MILLISECONDS_PER_SECOND;
+      Date.now() + outcome.expiresInSeconds * MILLISECONDS_PER_SECOND;
     const identityOutcome = await readIdentity(
-      outcome.token.accessToken,
+      outcome.accessToken,
       controller.signal,
     );
 
-    if (activeRequest !== controller) {
+    if (!requestIsActive(controller)) {
       return { kind: "cancelled" };
     }
 
@@ -144,7 +161,7 @@ export const useSessionStore = defineStore("session", () => {
 
     return acceptIdentity(
       identityOutcome.identity,
-      outcome.token.accessToken,
+      outcome.accessToken,
       expiresAt,
     );
   }
@@ -162,12 +179,15 @@ export const useSessionStore = defineStore("session", () => {
       return { kind: "denied" };
     }
 
-    if (expiresAt <= Date.now()) {
+    const remainingMs = expiresAt - Date.now();
+
+    if (remainingMs <= 0) {
       state.value = { kind: "anonymous" };
 
       return { kind: "anonymous" };
     }
 
+    expiryTimer = setTimeout(invalidate, remainingMs);
     state.value = {
       kind: "staff",
       session: {
@@ -175,7 +195,6 @@ export const useSessionStore = defineStore("session", () => {
         accessToken,
       },
     };
-    expiryTimer = setTimeout(invalidate, expiresAt - Date.now());
 
     return { kind: "staff" };
   }

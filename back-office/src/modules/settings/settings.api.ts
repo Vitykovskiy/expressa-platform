@@ -3,9 +3,10 @@ import {
   isStaffAccessDenied,
   parseApiHttpError,
 } from "../../shared/api/http-error";
+import type { ApiResult } from "../../shared/api/request.types";
 import { SETTINGS_ENDPOINT } from "./settings.constants";
 import { isSettingsDto } from "./settings.dto";
-import { mapSettings, sameSettings } from "./settings.mapper";
+import { mapSettings, sameWeeklyHours } from "./settings.mapper";
 import type {
   SettingsInput,
   SettingsReadOutcome,
@@ -30,15 +31,9 @@ export async function readSettings(
     return { kind: "cancelled" };
   }
 
-  if (
-    result.kind !== "http" ||
-    result.status !== 200 ||
-    !isSettingsDto(result.body)
-  ) {
-    return { kind: "failed" };
-  }
+  const settings = mapSettingsResponse(result);
 
-  return { kind: "loaded", settings: mapSettings(result.body) };
+  return settings === null ? { kind: "failed" } : { kind: "loaded", settings };
 }
 
 export async function saveSettings(
@@ -57,25 +52,36 @@ export async function saveSettings(
     return { kind: "session-expired" };
   }
 
-  if (result.kind !== "http") {
-    return { kind: "failed" };
-  }
-
   if (
+    result.kind === "http" &&
     result.status === 400 &&
     parseApiHttpError(result.body)?.code === "VALIDATION_ERROR"
   ) {
     return { kind: "rejected" };
   }
 
+  const settings = mapSettingsResponse(result);
+
   // Только ответ записи с теми же часами и вместимостью подтверждает команду.
   if (
-    result.status !== 200 ||
-    !isSettingsDto(result.body) ||
-    !sameSettings(result.body, input)
+    settings === null ||
+    settings.slotCapacity !== input.slotCapacity ||
+    !sameWeeklyHours(settings.weeklyHours, input.weeklyHours)
   ) {
     return { kind: "failed" };
   }
 
-  return { kind: "confirmed", settings: mapSettings(result.body) };
+  return { kind: "confirmed", settings };
+}
+
+function mapSettingsResponse(result: ApiResult): SettingsInput | null {
+  if (
+    result.kind !== "http" ||
+    result.status !== 200 ||
+    !isSettingsDto(result.body)
+  ) {
+    return null;
+  }
+
+  return mapSettings(result.body);
 }

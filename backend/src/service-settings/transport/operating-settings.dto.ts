@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import {
   minuteTimePattern,
+  pickupSlotMinutes,
   serviceTimeZone,
   slotCapacityMaximum,
   weekLength,
@@ -35,7 +36,8 @@ export class OperatingSettingsInputDto implements OperatingSettingsInput {
 export class OperatingSettingsResponseDto
   extends OperatingSettingsInputDto
   implements OperatingSettingsResponse {
-  @ApiProperty({ enum: [10], type: "integer" }) slotMinutes!: 10;
+  @ApiProperty({ enum: [pickupSlotMinutes], type: "integer" })
+  slotMinutes!: typeof pickupSlotMinutes;
   @ApiProperty({ enum: [serviceTimeZone] }) timeZone!: typeof serviceTimeZone;
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   updatedAt!: string | null;

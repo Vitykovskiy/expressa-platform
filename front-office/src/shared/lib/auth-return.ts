@@ -1,6 +1,13 @@
+import {
+  expiredOtpQueryReason,
+  routePaths,
+} from "@/shared/config/customer-routes.constants";
 import { authReturnBlockedPaths } from "./auth-return.constants";
 
-export function getSafeAuthReturnTo(value: unknown): string | undefined {
+export function getSafeAuthReturnTo(
+  value: unknown,
+  origin?: string,
+): string | undefined {
   if (
     typeof value !== "string" ||
     !value.startsWith("/") ||
@@ -11,12 +18,13 @@ export function getSafeAuthReturnTo(value: unknown): string | undefined {
   }
 
   try {
-    const target = new URL(value, window.location.origin);
+    const baseOrigin = origin ?? window.location.origin;
+    const target = new URL(value, baseOrigin);
     const decodedPathname = decodeURIComponent(target.pathname);
     const normalizedPathname =
       decodedPathname.replace(/\/+$/u, "").toLowerCase() || "/";
 
-    if (target.origin !== window.location.origin) {
+    if (target.origin !== baseOrigin) {
       return undefined;
     }
 
@@ -38,4 +46,23 @@ export function getSafeAuthReturnQuery(value: unknown): { returnTo?: string } {
   const returnTo = getSafeAuthReturnTo(value);
 
   return returnTo === undefined ? {} : { returnTo };
+}
+
+export function getOtpCodeEntryRedirect(
+  expiresAt: number | null,
+  observedAt: number,
+  returnTo: unknown,
+  origin: string,
+) {
+  if (expiresAt !== null && observedAt < expiresAt) {
+    return null;
+  }
+
+  return {
+    path: routePaths.authPhone,
+    query: {
+      returnTo: getSafeAuthReturnTo(returnTo, origin),
+      reason: expiresAt === null ? undefined : expiredOtpQueryReason,
+    },
+  };
 }

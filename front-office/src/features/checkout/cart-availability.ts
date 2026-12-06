@@ -1,6 +1,6 @@
 import type { CartItem } from "@/entities/customer/model/customer.types";
+import { isProductConfigurationValid } from "@/entities/customer/model/product-configuration";
 import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
-import { isProductConfigurationValid } from "@/features/menu/product-configuration";
 
 export function getCartConfigurationProblems(
   items: readonly CartItem[],

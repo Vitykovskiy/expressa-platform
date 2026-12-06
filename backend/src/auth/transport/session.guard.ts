@@ -14,7 +14,7 @@ import type {
 import { clockPort } from "../application/clock.constants";
 import type { Clock } from "../application/clock.types";
 import type { SessionGuardConfiguration } from "./session.guard.types";
-import { hasRequestHeaders } from "./request-headers";
+import { hasRequestHeaders, readBearerToken } from "./request-headers";
 import {
   authRepositoryPort,
   sessionGuardConfigurationToken,
@@ -37,7 +37,7 @@ export class SessionGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    const token = parseBearerToken(request.headers.authorization);
+    const token: string | null = readBearerToken(request.headers.authorization);
 
     if (token === null) {
       throw new UnauthorizedException();
@@ -93,10 +93,4 @@ function isCurrentSession(
     typeof value.user.phoneE164 === "string" &&
     (value.session.context === "customer" || value.session.context === "staff")
   );
-}
-
-function parseBearerToken(value: unknown): string | null {
-  return typeof value === "string" && /^Bearer [^\s]+$/.test(value)
-    ? value.slice("Bearer ".length)
-    : null;
 }

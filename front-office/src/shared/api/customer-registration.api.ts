@@ -1,4 +1,4 @@
-import { isCurrentUserProfile } from "./auth.api";
+import { isCurrentUserProfile } from "./auth.api.profile";
 import { bearerHeaders } from "./client";
 import type { ApiRequestClient } from "./client.types";
 import { customerRegistrationPath } from "./customer-registration.api.constants";

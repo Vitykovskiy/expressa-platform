@@ -1,5 +1,8 @@
 import {
+  assertCurrentV3Product,
+  assertFullV3ProductReorder,
   assertV3ProductDetails,
+  assertV3ProductPriceChoiceIds,
   ProductAdminError,
 } from "../domain/product-admin.policy";
 import type {
@@ -49,6 +52,11 @@ export class ManageV3ProductsUseCase {
           if (!(await repository.categoryExists(command.categoryId))) {
             throw new ProductAdminError("PRODUCT_CATEGORY_NOT_FOUND");
           }
+
+          assertV3ProductPriceChoiceIds(
+            before.priceChoices,
+            command.priceChoices,
+          );
 
           return {
             before,
@@ -121,37 +129,5 @@ export class ManageV3ProductsUseCase {
           after: result.after,
         }),
     );
-  }
-}
-
-function assertCurrentV3Product(
-  product: V3AdminProduct | null,
-): V3AdminProduct {
-  if (product === null) {
-    throw new ProductAdminError("PRODUCT_NOT_FOUND");
-  }
-
-  if (product.archivedAt !== null) {
-    throw new ProductAdminError("PRODUCT_ARCHIVED");
-  }
-
-  return product;
-}
-
-function assertFullV3ProductReorder(
-  products: readonly V3AdminProduct[],
-  productIds: readonly string[],
-): void {
-  if (
-    products.length !== productIds.length ||
-    new Set(productIds).size !== productIds.length ||
-    products.some((product) => !productIds.includes(product.id))
-  ) {
-    throw new ProductAdminError("PRODUCT_INVALID", [
-      {
-        path: "productIds",
-        reason: "Must contain every current category product exactly once",
-      },
-    ]);
   }
 }

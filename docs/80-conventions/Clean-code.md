@@ -10,7 +10,6 @@ sources:
   - Code-Definition-of-Done-front-office.md
   - Code-Definition-of-Done-back-office.md
   - ../40-quality/Vue-code-style.md
-  - "Запрос пользователя от 2026-10-20 о переносе критериев из barsim-4.0-frontend"
 knowledge_role: requirements
 scope: system
 status: active

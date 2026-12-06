@@ -15,20 +15,24 @@ import {
 } from "./catalog-pricing";
 import type {
   CatalogCategoryDraft,
-  CatalogProductDraft,
-} from "./components/CatalogEditor.types";
-import type {
   CatalogConfirmation,
   CatalogEditor,
+  CatalogProductDraft,
 } from "./catalog-editor.types";
 
 export function useCatalogEditor() {
   const catalog = useCatalogStore();
   const notice = useOperationNoticeStore();
   const editor = shallowRef<CatalogEditor | null>(null);
-  const confirmation = shallowRef<CatalogConfirmation | null>(null);
+  const pendingConfirmation = shallowRef<CatalogConfirmation | null>(null);
   let version = 0;
 
+  const confirmation = computed(() => {
+    const pending = pendingConfirmation.value;
+
+    // После перечитывания меню удаляемые позиции нужно подтвердить заново.
+    return pending?.readRevision === catalog.readRevision ? pending : null;
+  });
   const state = computed(() =>
     getOperationsFormState(hasDraftChanges(editor.value), catalog.saving),
   );
@@ -38,45 +42,6 @@ export function useCatalogEditor() {
       ? ("edit" as const)
       : ("create" as const),
   );
-  const canSave = computed(() => {
-    const current = editor.value;
-
-    if (
-      current === null ||
-      state.value !== "dirty" ||
-      catalog.stale ||
-      catalog.loading
-    ) {
-      return false;
-    }
-
-    if (current.draft.name.trim() === "") {
-      return false;
-    }
-
-    if (current.kind === "category") {
-      return (
-        current.draft.isOptionGroup ||
-        current.draft.optionGroupIds.every((id) =>
-          categoryOptions.value.some((group) => group.value === id),
-        )
-      );
-    }
-
-    const hasCurrentParent = productOptions.value.some(
-      (option) => option.value === current.draft.categoryId,
-    );
-
-    if (!hasCurrentParent) {
-      return false;
-    }
-
-    if (!productOption.value && current.draft.hasSizes) {
-      return readPricedChoices(current.draft.choices) !== null;
-    }
-
-    return parseCatalogMoney(current.draft.price) !== null;
-  });
   const categoryOptions = computed(() =>
     (catalog.data?.modifierGroups ?? []).map((group) => ({
       value: group.id,
@@ -113,6 +78,50 @@ export function useCatalogEditor() {
       editor.value?.kind === "product" &&
       editor.value.draft.categoryId.startsWith("group:"),
   );
+
+  const saveCommand = computed<CatalogCommand | null>(() => {
+    const current = editor.value;
+
+    if (
+      current === null ||
+      state.value !== "dirty" ||
+      catalog.stale ||
+      catalog.loading
+    ) {
+      return null;
+    }
+
+    const name = current.draft.name.trim();
+
+    if (name === "") {
+      return null;
+    }
+
+    if (current.kind === "category") {
+      const hasValidAssociations =
+        current.draft.isOptionGroup ||
+        current.draft.optionGroupIds.every((id) =>
+          categoryOptions.value.some((group) => group.value === id),
+        );
+
+      if (!hasValidAssociations) {
+        return null;
+      }
+
+      return buildCategorySave(current, name);
+    }
+
+    const hasCurrentParent = productOptions.value.some(
+      (option) => option.value === current.draft.categoryId,
+    );
+
+    if (!hasCurrentParent) {
+      return null;
+    }
+
+    return buildProductSave(current, name);
+  });
+  const canSave = computed(() => saveCommand.value !== null);
 
   function editableCatalog() {
     return busy.value || catalog.loading || catalog.stale ? null : catalog.data;
@@ -199,7 +208,6 @@ export function useCatalogEditor() {
         target: { kind: "new-product" },
         draft,
         initialDraft: draft,
-        originalChoices: [],
         summary: null,
       };
     } else if (target.kind === "product") {
@@ -228,10 +236,6 @@ export function useCatalogEditor() {
         target: { kind: "product", id: product.id },
         draft,
         initialDraft: draft,
-        originalChoices: product.priceChoices.map((choice) => ({
-          id: choice.id,
-          label: choice.portionLabel,
-        })),
         summary:
           category === undefined ? null : `Категория: "${category.name}"`,
       };
@@ -260,7 +264,6 @@ export function useCatalogEditor() {
         target: { kind: "option", id: option.id },
         draft,
         initialDraft: draft,
-        originalChoices: [],
         summary: group === undefined ? null : `Группа: «${group.name}»`,
       };
     }
@@ -312,28 +315,14 @@ export function useCatalogEditor() {
     }
 
     editor.value = null;
-    confirmation.value = null;
+    pendingConfirmation.value = null;
     version += 1;
-  }
-
-  function buildSave(): CatalogCommand | null {
-    const current = editor.value;
-
-    if (current === null || !canSave.value) {
-      return null;
-    }
-
-    if (current.kind === "category") {
-      return buildCategorySave(current);
-    }
-
-    return buildProductSave(current);
   }
 
   function buildCategorySave(
     current: Extract<CatalogEditor, { kind: "category" }>,
+    name: string,
   ): CatalogCommand {
-    const name = current.draft.name.trim();
     const id = "id" in current.target ? current.target.id : null;
 
     if (current.draft.isOptionGroup) {
@@ -364,8 +353,8 @@ export function useCatalogEditor() {
 
   function buildProductSave(
     current: Extract<CatalogEditor, { kind: "product" }>,
+    name: string,
   ): CatalogCommand | null {
-    const name = current.draft.name.trim();
     const id = "id" in current.target ? current.target.id : null;
     const [kind, parentId] = current.draft.categoryId.split(":");
 
@@ -440,48 +429,59 @@ export function useCatalogEditor() {
   }
 
   async function submit() {
-    const command = buildSave();
-    const current = editor.value;
+    const command = saveCommand.value;
+    const data = catalog.data;
 
-    if (command === null || current === null) {
+    if (command === null || data === null) {
       return;
     }
 
-    if (current.kind === "category" && command.action === "save-category") {
-      const removed = current.initialDraft.optionGroupIds.filter(
-        (id) => !current.draft.optionGroupIds.includes(id),
-      );
+    if (
+      command.action === "save-category" &&
+      command.target.kind === "category" &&
+      command.association.kind === "replace"
+    ) {
+      const categoryId = command.target.id;
+      const retainedGroups = new Set(command.association.groupIds);
+      const removedNames = data.categoryModifierGroups.flatMap((link) => {
+        if (
+          link.categoryId !== categoryId ||
+          retainedGroups.has(link.groupId)
+        ) {
+          return [];
+        }
 
-      if (removed.length > 0) {
-        const names = removed
-          .map(
-            (id) =>
-              catalog.data?.modifierGroups.find((group) => group.id === id)
-                ?.name ?? id,
-          )
-          .join(", ");
+        const group = data.modifierGroups.find(({ id }) => id === link.groupId);
 
-        confirmation.value = {
-          version,
+        return group === undefined ? [] : [group.name];
+      });
+
+      if (removedNames.length > 0) {
+        requestConfirmation(
           command,
-          title: "Убрать группы опций?",
-          description: `Из категории будут убраны группы: ${names}.`,
-        };
+          "Убрать группы опций?",
+          `Из категории будут убраны группы: ${removedNames.join(", ")}.`,
+        );
 
         return;
       }
     }
 
-    if (current.kind === "product" && command.action === "save-product") {
+    if (
+      command.action === "save-product" &&
+      command.target.kind === "product"
+    ) {
+      const productId = command.target.id;
+      const product = data.products.find(({ id }) => id === productId);
       const pricing = command.values.pricing;
       const retainedIds = new Set(
         pricing.kind === "choices"
           ? pricing.choices.map((choice) => choice.id)
           : [],
       );
-      const removed = current.originalChoices.filter(
-        (choice) => !retainedIds.has(choice.id),
-      );
+      const removed =
+        product?.priceChoices.filter((choice) => !retainedIds.has(choice.id)) ??
+        [];
 
       if (removed.length > 0) {
         const consequence =
@@ -489,12 +489,11 @@ export function useCatalogEditor() {
             ? "Будет сохранена одна цена."
             : "Остальные ценовые опции сохранятся.";
 
-        confirmation.value = {
-          version,
+        requestConfirmation(
           command,
-          title: "Сохранить изменения товара?",
-          description: `Будут удалены ценовые опции: ${removed.map((choice) => choice.label).join(", ")}. ${consequence}`,
-        };
+          "Сохранить изменения товара?",
+          `Будут удалены ценовые опции: ${removed.map((choice) => choice.portionLabel).join(", ")}. ${consequence}`,
+        );
 
         return;
       }
@@ -510,13 +509,24 @@ export function useCatalogEditor() {
       return;
     }
 
-    const target = current.target;
+    requestConfirmation(
+      { action: "archive", target: current.target },
+      "Удалить из меню?",
+      `«${current.initialDraft.name}» будет удалён из меню. Данные ранее оформленных заказов сохранятся.`,
+    );
+  }
 
-    confirmation.value = {
+  function requestConfirmation(
+    command: CatalogCommand,
+    title: string,
+    description: string,
+  ) {
+    pendingConfirmation.value = {
       version,
-      command: { action: "archive", target },
-      title: "Удалить из меню?",
-      description: `«${current.initialDraft.name}» будет удалён из меню. Данные ранее оформленных заказов сохранятся.`,
+      readRevision: catalog.readRevision,
+      command,
+      title,
+      description,
     };
   }
 
@@ -532,7 +542,7 @@ export function useCatalogEditor() {
       return;
     }
 
-    confirmation.value = null;
+    pendingConfirmation.value = null;
     await execute(current.command);
   }
 
@@ -568,19 +578,19 @@ export function useCatalogEditor() {
 
   function cancelConfirmation() {
     if (!busy.value) {
-      confirmation.value = null;
+      pendingConfirmation.value = null;
     }
   }
 
   function reset() {
     editor.value = null;
-    confirmation.value = null;
+    pendingConfirmation.value = null;
     version += 1;
   }
 
   return {
     editor: readonly(editor),
-    confirmation: readonly(confirmation),
+    confirmation,
     busy,
     mode,
     canSave,

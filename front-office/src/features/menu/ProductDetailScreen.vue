@@ -133,18 +133,20 @@ import { ArrowLeft, Minus, Plus, ShoppingCart } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import { formatRubles } from "@/entities/customer/model/money";
-import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
-  createProductConfiguration,
   getProductConfigurationLineTotal,
   getSelectedOptionIds,
   isProductConfigurationValid,
-  selectProductConfigurationPriceChoice,
   setProductConfigurationQuantity,
+} from "@/entities/customer/model/product-configuration";
+import { minimumProductConfigurationQuantity } from "@/entities/customer/model/product-configuration.constants";
+import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import {
+  createProductConfiguration,
+  selectProductConfigurationPriceChoice,
   toCartItemDraft,
   toggleProductConfigurationOption,
 } from "./product-configuration";
-import { minimumProductConfigurationQuantity } from "./product-configuration.constants";
 import type {
   ProductDetailScreenEmits,
   ProductDetailScreenProps,

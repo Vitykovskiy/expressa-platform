@@ -13,24 +13,37 @@ import {
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
+  ApiExtraModels,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
+  getSchemaPath,
 } from "@nestjs/swagger";
 import { CurrentAuth } from "../../auth/transport/current-auth.decorator";
 import type { CurrentAuth as Auth } from "../../auth/transport/current-auth.decorator.types";
 import { Roles } from "../../auth/transport/roles.decorator";
 import { RolesGuard } from "../../auth/transport/roles.guard";
 import { SessionGuard } from "../../auth/transport/session.guard";
+import {
+  ApiHttpErrorDto,
+  ApiValidationErrorDto,
+} from "../../platform/observability/http-error.dto";
 import { ManageV3ProductsUseCase } from "../application/manage-products.use-case";
+import { isNonNegativeInt32 } from "../domain/catalog-integer";
 import { ProductAdminError } from "../domain/product-admin.policy";
+import type { V3ProductDetails } from "../domain/product-admin.policy.types";
 import {
   V3ProductDto,
   V3ProductResponseDto,
   V3ReorderProductsDto,
 } from "./catalog-products-v3.dto";
-import { assertCatalogUuid, isCatalogUuid } from "./catalog-command.validation";
+import { catalogV3ProductResponse } from "./catalog-products-v3.response";
+import type { CatalogV3ProductResponse } from "./catalog-products-v3.response.types";
+import {
+  assertCatalogUuid,
+  parseCatalogUuidArray,
+} from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
 
 @ApiTags("catalog-v3")
@@ -48,39 +61,69 @@ export class CatalogProductsV3Controller {
     @Body() body: V3ProductDto,
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
-  ): Promise<V3ProductResponseDto> {
-    assertProductBody(body);
+  ): Promise<CatalogV3ProductResponse> {
+    const details = parseProductDetails(body);
 
-    return execute(() =>
+    const product = await execute(() =>
       this.products.create({
-        ...body,
+        ...details,
         actorId: auth.userId,
         requestId: request.requestId ?? "unknown-request",
       }),
     );
+
+    return catalogV3ProductResponse(product);
   }
 
   @Patch(":productId")
   @ApiOperation({ summary: "Update a v3 catalog product" })
   @ApiParam({ name: "productId", format: "uuid" })
   @ApiResponse({ status: 200, type: V3ProductResponseDto })
+  @ApiExtraModels(ApiValidationErrorDto, ApiHttpErrorDto)
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      "Invalid product request or malformed JSON. Omit a price choice ID to create a choice. Each supplied ID must identify a distinct, unarchived choice of this product.",
+    schema: {
+      oneOf: [
+        {
+          allOf: [
+            { $ref: getSchemaPath(ApiValidationErrorDto) },
+            {
+              properties: {
+                code: { type: "string", enum: ["VALIDATION_ERROR"] },
+              },
+            },
+          ],
+        },
+        {
+          allOf: [
+            { $ref: getSchemaPath(ApiHttpErrorDto) },
+            { properties: { code: { type: "string", enum: ["BAD_REQUEST"] } } },
+          ],
+        },
+      ],
+    },
+  })
   async update(
     @Param("productId") productId: string,
     @Body() body: V3ProductDto,
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
-  ): Promise<V3ProductResponseDto> {
+  ): Promise<CatalogV3ProductResponse> {
     assertCatalogUuid(productId, "productId");
-    assertProductBody(body);
+    const details = parseProductDetails(body);
 
-    return execute(() =>
+    const product = await execute(() =>
       this.products.update({
-        ...body,
+        ...details,
         productId,
         actorId: auth.userId,
         requestId: request.requestId ?? "unknown-request",
       }),
     );
+
+    return catalogV3ProductResponse(product);
   }
 
   @Post("reorder")
@@ -91,24 +134,20 @@ export class CatalogProductsV3Controller {
     @Body() body: V3ReorderProductsDto,
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
-  ): Promise<V3ProductResponseDto[]> {
+  ): Promise<CatalogV3ProductResponse[]> {
     assertCatalogUuid(body?.categoryId, "categoryId");
-    if (
-      !Array.isArray(body.productIds) ||
-      body.productIds.some((id) => !isCatalogUuid(id))
-    ) {
-      throw validationError([
-        { path: "productIds", reason: "Must be an array of UUIDs" },
-      ]);
-    }
+    const productIds = parseCatalogUuidArray(body.productIds, "productIds");
 
-    return execute(() =>
+    const products = await execute(() =>
       this.products.reorder({
-        ...body,
+        categoryId: body.categoryId,
+        productIds,
         actorId: auth.userId,
         requestId: request.requestId ?? "unknown-request",
       }),
     );
+
+    return products.map(catalogV3ProductResponse);
   }
 
   @Delete(":productId")
@@ -133,10 +172,8 @@ export class CatalogProductsV3Controller {
   }
 }
 
-function assertProductBody(body: V3ProductDto): void {
-  if (!isCatalogUuid(body?.categoryId)) {
-    throw validationError([{ path: "categoryId", reason: "Must be a UUID" }]);
-  }
+function parseProductDetails(body: V3ProductDto): V3ProductDetails {
+  assertCatalogUuid(body?.categoryId, "categoryId");
 
   if (typeof body.name !== "string" || body.name.trim() === "") {
     throw validationError([
@@ -157,13 +194,13 @@ function assertProductBody(body: V3ProductDto): void {
     throw validationError([{ path: "body", reason: "Invalid product" }]);
   }
 
-  if (!isInt32(body.sortOrder)) {
+  if (!isNonNegativeInt32(body.sortOrder)) {
     throw validationError([
       { path: "sortOrder", reason: "Must be a non-negative int32" },
     ]);
   }
 
-  if (!(body.price === null || isInt32(body.price))) {
+  if (!(body.price === null || isNonNegativeInt32(body.price))) {
     throw validationError([
       { path: "price", reason: "Must be a non-negative int32 or null" },
     ]);
@@ -181,7 +218,7 @@ function assertProductBody(body: V3ProductDto): void {
     ]);
   }
 
-  body.priceChoices.forEach((choice, index) => {
+  const priceChoices = body.priceChoices.map((choice, index) => {
     if (
       typeof choice?.portionLabel !== "string" ||
       choice.portionLabel.trim() === ""
@@ -195,8 +232,8 @@ function assertProductBody(body: V3ProductDto): void {
     }
 
     if (
-      !isInt32(choice.price) ||
-      !isInt32(choice.sortOrder) ||
+      !isNonNegativeInt32(choice.price) ||
+      !isNonNegativeInt32(choice.sortOrder) ||
       typeof choice.isAvailable !== "boolean"
     ) {
       throw validationError([
@@ -204,20 +241,33 @@ function assertProductBody(body: V3ProductDto): void {
       ]);
     }
 
-    if (choice.id !== undefined && !isCatalogUuid(choice.id)) {
-      throw validationError([
-        { path: `priceChoices.${index}.id`, reason: "Must be a UUID" },
-      ]);
-    }
-  });
-}
+    const fields = {
+      portionLabel: choice.portionLabel,
+      price: choice.price,
+      sortOrder: choice.sortOrder,
+      isAvailable: choice.isAvailable,
+    };
 
-function isInt32(value: unknown): value is number {
-  return (
-    Number.isInteger(value) &&
-    (value as number) >= 0 &&
-    (value as number) <= 2_147_483_647
-  );
+    if (choice.id === undefined) {
+      return fields;
+    }
+
+    assertCatalogUuid(choice.id, `priceChoices.${index}.id`);
+
+    return { id: choice.id, ...fields };
+  });
+
+  return {
+    categoryId: body.categoryId,
+    name: body.name,
+    description: body.description,
+    price: body.price,
+    portionLabel: body.portionLabel,
+    priceChoices,
+    sortOrder: body.sortOrder,
+    isActive: body.isActive,
+    isAvailable: body.isAvailable,
+  };
 }
 
 async function execute<Result>(action: () => Promise<Result>): Promise<Result> {

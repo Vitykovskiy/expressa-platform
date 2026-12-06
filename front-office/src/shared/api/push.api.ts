@@ -101,11 +101,13 @@ function isPushPublicKeyResponse(
   return (
     isRecord(value) &&
     typeof value.publicKey === "string" &&
-    toVapidPublicKeyBytes(value.publicKey) !== null
+    decodeVapidPublicKey(value.publicKey) !== null
   );
 }
 
-function toVapidPublicKeyBytes(value: string): Uint8Array<ArrayBuffer> | null {
+export function decodeVapidPublicKey(
+  value: string,
+): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9_-]+$/u.test(value)) {
     return null;
   }
@@ -124,7 +126,7 @@ function toVapidPublicKeyBytes(value: string): Uint8Array<ArrayBuffer> | null {
 }
 
 async function isP256PublicKey(value: string): Promise<boolean> {
-  const key = toVapidPublicKeyBytes(value);
+  const key = decodeVapidPublicKey(value);
 
   if (key === null) {
     return false;

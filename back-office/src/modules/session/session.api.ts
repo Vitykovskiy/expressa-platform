@@ -2,6 +2,7 @@ import { parseApiHttpError } from "../../shared/api/http-error";
 import { requestApi } from "../../shared/api/request";
 import type { ApiResult } from "../../shared/api/request.types";
 import {
+  INVALID_BEARER_HEADER_CHARACTERS,
   SESSION_ACCOUNT_ID_PATTERN,
   SESSION_ENDPOINTS,
 } from "./session.constants";
@@ -9,15 +10,17 @@ import type {
   AccessTokenDto,
   CurrentUserDto,
   IdentityOutcome,
-  TokenOutcome,
-  LogoutPushProof,
-} from "./session.types";
+  RefreshSessionOutcome,
+  TokenResponse,
+  VerifySessionOutcome,
+} from "./session.api.types";
+import type { LogoutPushProof } from "./session.types";
 
 export async function verifySession(
   phone: string,
   code: string,
   signal: AbortSignal,
-): Promise<TokenOutcome> {
+): Promise<VerifySessionOutcome> {
   const response = await requestApi(SESSION_ENDPOINTS.verify, {
     method: "POST",
     body: { phone, code, context: "staff" },
@@ -40,12 +43,12 @@ export async function verifySession(
     }
   }
 
-  return readTokenOutcome(response);
+  return readTokenResponse(response);
 }
 
 export async function refreshSession(
   signal: AbortSignal,
-): Promise<TokenOutcome> {
+): Promise<RefreshSessionOutcome> {
   const response = await requestApi(SESSION_ENDPOINTS.refresh, {
     method: "POST",
     signal,
@@ -55,7 +58,7 @@ export async function refreshSession(
     return { kind: "anonymous" };
   }
 
-  return readTokenOutcome(response);
+  return readTokenResponse(response);
 }
 
 export async function readIdentity(
@@ -84,14 +87,17 @@ export async function readIdentity(
     return { kind: "uncertain" };
   }
 
-  const dto = response.body;
+  const { id, context, employee } = response.body;
 
   return {
     kind: "identity",
     identity: {
-      id: dto.id,
-      context: dto.context,
-      employee: dto.employee,
+      id,
+      context,
+      employee:
+        employee === null
+          ? null
+          : { role: employee.role, accessEnabled: employee.accessEnabled },
     },
   };
 }
@@ -109,7 +115,7 @@ export async function endSession(
   return response.kind === "no-content" && response.status === 204;
 }
 
-function readTokenOutcome(response: ApiResult): TokenOutcome {
+function readTokenResponse(response: ApiResult): TokenResponse {
   if (response.kind === "aborted") {
     return { kind: "cancelled" };
   }
@@ -119,7 +125,9 @@ function readTokenOutcome(response: ApiResult): TokenOutcome {
     response.status === 200 &&
     isAccessToken(response.body)
   ) {
-    return { kind: "token", token: response.body };
+    const { accessToken, expiresInSeconds } = response.body;
+
+    return { kind: "token", accessToken, expiresInSeconds };
   }
 
   if (
@@ -141,7 +149,8 @@ function isAccessToken(value: unknown): value is AccessTokenDto {
   if (
     !("accessToken" in value) ||
     typeof value.accessToken !== "string" ||
-    value.accessToken.trim().length === 0
+    value.accessToken.length === 0 ||
+    INVALID_BEARER_HEADER_CHARACTERS.test(value.accessToken)
   ) {
     return false;
   }
@@ -195,6 +204,13 @@ function isCurrentUser(value: unknown): value is CurrentUserDto {
   }
 
   if (!("customer" in value) || !("employee" in value)) {
+    return false;
+  }
+
+  if (
+    (value.context === "staff" && value.customer !== null) ||
+    (value.context === "customer" && value.employee !== null)
+  ) {
     return false;
   }
 

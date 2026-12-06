@@ -45,8 +45,8 @@ import {
   parseSourceOption,
   parseSourceProduct,
   parseSourceRequestId,
-  parseSourceUuid,
 } from "./source-menu.validation";
+import { parseCatalogUuid } from "./catalog-command.validation";
 import {
   sourceCategoryResponse,
   sourceProductResponse,
@@ -113,7 +113,7 @@ export class SourceMenuController {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<SourceCategoryResponseDto> {
-    const id = parseSourceUuid(categoryId, "categoryId");
+    const id = parseCatalogUuid(categoryId, "categoryId");
     const input = parseSourceCategory(body, false);
     const actor = {
       actorId: auth.userId,
@@ -160,7 +160,7 @@ export class SourceMenuController {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<ModifierGroupResponseDto> {
-    const id = parseSourceUuid(groupId, "groupId");
+    const id = parseCatalogUuid(groupId, "groupId");
     const input = parseSourceGroup(body);
     const actor = {
       actorId: auth.userId,
@@ -183,7 +183,7 @@ export class SourceMenuController {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<ModifierOptionResponseDto> {
-    const id = parseSourceUuid(groupId, "groupId");
+    const id = parseCatalogUuid(groupId, "groupId");
     const input = parseSourceOption(body);
     const actor = {
       actorId: auth.userId,
@@ -210,7 +210,7 @@ export class SourceMenuController {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<ModifierOptionResponseDto> {
-    const id = parseSourceUuid(optionId, "optionId");
+    const id = parseCatalogUuid(optionId, "optionId");
     const input = parseSourceOption(body);
     const actor = {
       actorId: auth.userId,
@@ -257,7 +257,7 @@ export class SourceMenuController {
     @CurrentAuth() auth: Auth,
     @Req() request: { requestId?: string },
   ): Promise<V3ProductResponseDto> {
-    const id = parseSourceUuid(productId, "productId");
+    const id = parseCatalogUuid(productId, "productId");
     const input = parseSourceProduct(body);
     const actor = {
       actorId: auth.userId,

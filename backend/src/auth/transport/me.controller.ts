@@ -39,6 +39,7 @@ import type { Response } from "express";
 import { CurrentAuth } from "./current-auth.decorator";
 import type { CurrentAuth as CurrentAuthData } from "./current-auth.decorator.types";
 import { CurrentUserDto } from "./auth.dto";
+import { readBearerToken } from "./request-headers";
 import { SessionGuard } from "./session.guard";
 
 @ApiTags("auth")
@@ -152,10 +153,4 @@ export class MeController {
       throw error;
     }
   }
-}
-
-function readBearerToken(value: string | undefined): string | null {
-  return value !== undefined && /^Bearer [^\s]+$/.test(value)
-    ? value.slice("Bearer ".length)
-    : null;
 }

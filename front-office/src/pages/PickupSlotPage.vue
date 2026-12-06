@@ -36,6 +36,7 @@ import SlotPickerScreen from "@/features/checkout/SlotPickerScreen.vue";
 import { apiClientKey } from "@/shared/api/client";
 import { createPickupSlotsApi } from "@/shared/api/pickup-slots.api";
 import { pickupSlotDurationMs } from "@/shared/api/pickup-slots.api.constants";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import {
   formatServiceTimeRange,
   getServiceDay,
@@ -167,7 +168,7 @@ const hasPickupConflict = computed(
 
 onMounted(async () => {
   if (cart.items.length === 0) {
-    await router.replace("/cart");
+    await router.replace(routePaths.cart);
 
     return;
   }
@@ -246,7 +247,7 @@ async function submit(): Promise<void> {
     );
 
     if (cart.hasOversizedPosition) {
-      await router.push("/cart");
+      await router.push(routePaths.cart);
       notify(checkoutMessages.reducePositionQuantity, "warning");
 
       return;
@@ -257,7 +258,7 @@ async function submit(): Promise<void> {
         ({ problem }) => problem === "options-required",
       )
     ) {
-      await router.push("/cart");
+      await router.push(routePaths.cart);
       notify(checkoutMessages.chooseRequiredOptions, "warning");
 
       return;
@@ -279,15 +280,15 @@ async function submit(): Promise<void> {
     return;
   }
 
-  if (
-    checkout.status === checkoutStatuses.succeeded &&
-    checkout.order !== null
-  ) {
-    const orderId = checkout.order.id;
+  const purchase = checkout.confirmedPurchase;
 
-    cart.clear();
-    checkout.clearAttempt();
-    await router.push(`/orders/${orderId}`);
+  if (purchase?.customerId === owner.id) {
+    const durableCartCleared = cart.clearConfirmedPurchase(
+      purchase.cartSnapshot,
+    );
+
+    checkout.finishConfirmedPurchase(durableCartCleared);
+    await router.push(`${routePaths.orders}/${purchase.orderId}`);
 
     return;
   }
@@ -319,7 +320,7 @@ async function submit(): Promise<void> {
 
 function back(): void {
   if (!busy.value) {
-    void router.push("/cart");
+    void router.push(routePaths.cart);
   }
 }
 </script>

@@ -1,12 +1,15 @@
 import {
   SmsDeliveryError,
+  type SmsRecipientAccess,
   type SmsRecipientPolicy,
   type SmsSender,
+  type StartSmsDelivery,
 } from "../application/sms-sender.types";
 import { otpLifetimeMs } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
 import {
   smsPilotEndpoint,
+  smsPilotSendRejectionCodes,
   smsPilotSender,
   smsPilotTimeoutMs,
 } from "./sms-pilot.sender.constants";
@@ -18,23 +21,40 @@ export class SmsPilotSender implements SmsSender {
     private readonly fetchImplementation: typeof fetch = fetch,
   ) {}
 
-  canSendTo(phone: RussianPhone): boolean | Promise<boolean> {
-    return this.recipientPolicy?.canSendTo(phone) ?? true;
+  canSendTo(phone: RussianPhone): boolean {
+    return this.getRecipientAccess(phone) === "direct";
+  }
+
+  staffDeliveryFor(phone: RussianPhone): StartSmsDelivery | undefined {
+    if (this.getRecipientAccess(phone) !== "staff") {
+      return undefined;
+    }
+
+    return (code) => this.submit(phone, code);
   }
 
   concealsOutcomeFor(phone: RussianPhone): boolean {
-    return this.recipientPolicy?.concealsOutcomeFor?.(phone) ?? false;
+    return this.getRecipientAccess(phone) === "staff";
   }
 
   async send(phone: RussianPhone, code: string): Promise<void> {
-    if (!(await this.canSendTo(phone))) {
+    if (!this.canSendTo(phone)) {
       throw new SmsDeliveryError("rejected");
     }
 
+    await this.submit(phone, code);
+  }
+
+  private getRecipientAccess(phone: RussianPhone): SmsRecipientAccess {
+    return this.recipientPolicy?.(phone) ?? "direct";
+  }
+
+  private async submit(phone: RussianPhone, code: string): Promise<void> {
     const recipient = phone.slice(1);
     const signal = AbortSignal.timeout(smsPilotTimeoutMs);
 
     try {
+      // Запускаем запрос до первого await, пока действует допуск сотрудника.
       const response = await this.fetchImplementation(smsPilotEndpoint, {
         method: "POST",
         body: new URLSearchParams({
@@ -91,9 +111,15 @@ function isRejectedSmsPilotResponse(body: unknown): boolean {
     return false;
   }
 
-  return typeof code === "string"
-    ? /^[1-9]\d*$/.test(code)
-    : typeof code === "number" && Number.isSafeInteger(code) && code > 0;
+  if (typeof code === "number") {
+    return smsPilotSendRejectionCodes.has(code);
+  }
+
+  return (
+    typeof code === "string" &&
+    /^[1-9]\d{0,2}$/.test(code) &&
+    smsPilotSendRejectionCodes.has(Number(code))
+  );
 }
 
 function isAcceptedSmsPilotResponse(body: unknown, recipient: string): boolean {

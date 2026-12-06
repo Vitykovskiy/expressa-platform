@@ -1,10 +1,12 @@
 import {
   Injectable,
+  Logger,
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Pool } from "pg";
+import { observePostgresIdleErrors } from "./postgres-pool-errors";
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -19,7 +21,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       throw new Error("Invalid environment variable: DATABASE_URL");
     }
 
-    this.pool = new Pool({ connectionString });
+    const pool = new Pool({ connectionString });
+
+    observePostgresIdleErrors(pool, (event) => {
+      Logger.error(event, DatabaseService.name);
+    });
+    this.pool = pool;
   }
 
   get connectionPool(): Pool {

@@ -26,10 +26,6 @@ export async function readAvailability(
     signal,
   });
 
-  if (result.kind === "aborted") {
-    return { kind: "cancelled" };
-  }
-
   if (isStaffAccessDenied(result)) {
     return { kind: "session-expired" };
   }

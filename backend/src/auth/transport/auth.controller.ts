@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  Logger,
   Post,
   Req,
   Res,
@@ -35,10 +36,8 @@ import {
   OtpDeliveryUnavailableError,
   RequestOtpUseCase,
 } from "../application/request-otp.use-case";
-import {
-  SessionCreationUnavailableError,
-  VerifyOtpUseCase,
-} from "../application/verify-otp.use-case";
+import { SessionCreationUnavailableError } from "../application/otp-verification.errors";
+import { VerifyOtpUseCase } from "../application/verify-otp.use-case";
 import { accessTokenLifetimeMs } from "../application/verify-otp.use-case.constants";
 import {
   AccessDeniedError,
@@ -149,6 +148,16 @@ export class AuthController {
         body.context,
       );
     } catch (error) {
+      if (error instanceof SessionCreationUnavailableError) {
+        Logger.warn(
+          error.cause === undefined
+            ? "OTP verification unavailable: session ID conflict"
+            : "OTP verification unavailable: storage failure",
+          AuthController.name,
+        );
+        throw new ServiceUnavailableException();
+      }
+
       throwSafeAuthError(error);
     }
 
@@ -285,6 +294,7 @@ export class AuthController {
     response: AuthCookieResponse,
     request: AuthRequest | undefined,
   ): AuthErrorResponse {
+    Logger.warn("Logout unavailable: storage failure", AuthController.name);
     response.status?.(HttpStatus.SERVICE_UNAVAILABLE);
 
     return {
@@ -441,13 +451,6 @@ function throwSafeAuthError(error: unknown): never {
     throw new HttpException(
       authErrorResponses.rateLimited,
       HttpStatus.TOO_MANY_REQUESTS,
-    );
-  }
-
-  if (error instanceof SessionCreationUnavailableError) {
-    throw new HttpException(
-      authErrorResponses.serviceUnavailable,
-      HttpStatus.SERVICE_UNAVAILABLE,
     );
   }
 

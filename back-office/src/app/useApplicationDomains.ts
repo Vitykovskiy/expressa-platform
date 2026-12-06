@@ -77,6 +77,7 @@ export function useApplicationDomains(
         // Снимки хранилищ переживают уход из раздела и его наблюдателя чтения.
         availability.invalidate();
         orders.invalidateDetail();
+        settings.interruptRead();
       }
     },
     { flush: "sync" },

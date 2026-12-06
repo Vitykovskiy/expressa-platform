@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { ObservabilityLogger } from "./observability-logger.service";
 import { ObservabilityMetrics } from "./observability-metrics.service";
-import { getRequestPath } from "./request-path";
+import { getMatchedRoutePath, getRequestPath } from "./request-path";
 
 function isValidRequestId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(value);
@@ -42,20 +42,10 @@ export class RequestObservabilityMiddleware implements NestMiddleware {
       });
       this.metrics.recordHttpResponse(
         response.statusCode,
-        getMetricPath(request),
+        getMatchedRoutePath(request) ?? "/unmatched",
       );
     });
 
     next();
   }
-}
-
-function getMetricPath(request: RequestWithId): string {
-  const routePath = request.route?.path;
-
-  if (typeof routePath !== "string") {
-    return "/unmatched";
-  }
-
-  return `${request.baseUrl ?? ""}${routePath}`;
 }

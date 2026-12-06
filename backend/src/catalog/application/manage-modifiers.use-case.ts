@@ -1,7 +1,7 @@
 import {
   assertCurrentModifierGroup,
   assertCurrentModifierOption,
-  assertFullModifierOptionReorder,
+  reorderCurrentModifierOptions,
 } from "../domain/modifier-admin.policy";
 import { saveModifierOptions } from "./save-modifier-options";
 import type { AdminModifierOption } from "../domain/modifier-admin.policy.types";
@@ -46,13 +46,9 @@ export class ManageModifiersUseCase {
             await repository.findGroupById(command.groupId),
           );
 
-          assertFullModifierOptionReorder(
+          const ordered = reorderCurrentModifierOptions(
             before.options,
             command.groupId,
-            command.optionIds,
-          );
-          const ordered = await repository.reorderOptions(
-            before.options,
             command.optionIds,
           );
           const after = await saveModifierOptions(repository, before, ordered);

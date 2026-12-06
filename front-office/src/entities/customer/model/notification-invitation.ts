@@ -3,10 +3,10 @@ import type { NotificationInvitationStorage } from "./notification-invitation.ty
 
 export function hasNotificationInvitationChoice(
   accountId: string,
-  storage: NotificationInvitationStorage = window.localStorage,
+  storage?: NotificationInvitationStorage,
 ): boolean {
   try {
-    return storage.getItem(key(accountId)) === "seen";
+    return (storage ?? window.localStorage).getItem(key(accountId)) === "seen";
   } catch {
     return true;
   }
@@ -14,10 +14,10 @@ export function hasNotificationInvitationChoice(
 
 export function rememberNotificationInvitationChoice(
   accountId: string,
-  storage: NotificationInvitationStorage = window.localStorage,
+  storage?: NotificationInvitationStorage,
 ): boolean {
   try {
-    storage.setItem(key(accountId), "seen");
+    (storage ?? window.localStorage).setItem(key(accountId), "seen");
 
     return true;
   } catch {

@@ -23,6 +23,7 @@ export type OrderPush = {
   customerId: string;
 };
 export type PushNotification = { title: string; body: string; orderId: string };
+export type PushDeliveryResult = "sent" | "subscription-gone";
 
 export interface PushSubscriptionRepository {
   deleteSnapshot(subscription: PushSubscription): Promise<void>;
@@ -34,5 +35,5 @@ export interface PushSender {
   send(
     subscription: PushSubscription,
     notification: PushNotification,
-  ): Promise<void>;
+  ): Promise<PushDeliveryResult>;
 }

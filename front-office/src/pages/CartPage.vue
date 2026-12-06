@@ -234,13 +234,13 @@ async function checkout(): Promise<void> {
   ) {
     await router.push({
       path: routePaths.authPhone,
-      query: { returnTo: "/checkout/pickup" },
+      query: { returnTo: routePaths.checkoutPickup },
     });
 
     return;
   }
 
-  await router.push("/checkout/pickup");
+  await router.push(routePaths.checkoutPickup);
 }
 
 function getReconfirmedTotalRub(): number {

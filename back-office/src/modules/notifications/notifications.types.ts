@@ -7,6 +7,14 @@ export type PushInspection =
   | { readonly association: "none"; readonly version: null }
   | { readonly association: "current" | "other"; readonly version: string };
 
+export type InspectedPushSubscription =
+  | (PushInspection & { readonly proof: PushProof })
+  | {
+      readonly association: "none";
+      readonly version: null;
+      readonly proof: null;
+    };
+
 export type PushOutcome<T> =
   | { readonly kind: "confirmed"; readonly value: T }
   | { readonly kind: "expired" }

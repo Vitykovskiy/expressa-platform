@@ -1,5 +1,8 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { serviceTimeZone } from "../../service-settings/domain/operating-settings.constants";
+import {
+  pickupSlotMinutes,
+  serviceTimeZone,
+} from "../../service-settings/domain/operating-settings.constants";
 
 export class CustomerPickupSlotDto {
   @ApiProperty({ format: "date-time" }) startsAt!: string;
@@ -14,7 +17,8 @@ export class CustomerPickupSlotsDto {
   })
   serviceDay!: string;
   @ApiProperty({ enum: [serviceTimeZone] }) timeZone!: typeof serviceTimeZone;
-  @ApiProperty({ enum: [10] }) slotMinutes!: 10;
+  @ApiProperty({ enum: [pickupSlotMinutes] })
+  slotMinutes!: typeof pickupSlotMinutes;
   @ApiProperty() acceptsNewOrders!: boolean;
   @ApiProperty({ type: () => CustomerPickupSlotDto, isArray: true })
   slots!: CustomerPickupSlotDto[];

@@ -1,4 +1,4 @@
-import { maximumModifierInteger } from "./modifier-admin.policy.constants";
+import { isNonNegativeInt32 } from "./catalog-integer";
 import { hasRequiredModifierDefaults } from "./modifier-option-defaults";
 import type {
   AdminModifierGroup,
@@ -33,14 +33,14 @@ function assertModifierGroupDetails(value: ModifierGroupDetails): void {
     ]);
   }
 
-  if (!isNonNegativeInteger(value.minSelect)) {
+  if (!isNonNegativeInt32(value.minSelect)) {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "minSelect", reason: "Must be a non-negative int32" },
     ]);
   }
 
   if (
-    !isNonNegativeInteger(value.maxSelect) ||
+    !isNonNegativeInt32(value.maxSelect) ||
     value.maxSelect < value.minSelect ||
     (value.selectionType === "single" && value.maxSelect !== 1)
   ) {
@@ -63,13 +63,13 @@ function assertModifierOptionDetails(value: ModifierOptionDetails): void {
     ]);
   }
 
-  if (!isNonNegativeInteger(value.priceDelta)) {
+  if (!isNonNegativeInt32(value.priceDelta)) {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "priceDelta", reason: "Must be an int32" },
     ]);
   }
 
-  if (!isNonNegativeInteger(value.sortOrder)) {
+  if (!isNonNegativeInt32(value.sortOrder)) {
     throw new ModifierAdminError("MODIFIER_INVALID", [
       { path: "sortOrder", reason: "Must be a non-negative int32" },
     ]);
@@ -136,31 +136,33 @@ export function assertCurrentModifierOption(
   return value;
 }
 
-export function assertFullModifierOptionReorder(
+export function reorderCurrentModifierOptions(
   options: readonly AdminModifierOption[],
   groupId: string,
   optionIds: readonly string[],
-): void {
-  const currentIds = options
-    .filter(
-      (option) => option.groupId === groupId && option.archivedAt === null,
-    )
-    .map((option) => option.id);
+): AdminModifierOption[] {
+  const currentOptions = new Map<string, AdminModifierOption>();
+
+  for (const option of options) {
+    if (option.groupId === groupId && option.archivedAt === null) {
+      currentOptions.set(option.id, option);
+    }
+  }
 
   if (
-    optionIds.length !== currentIds.length ||
-    new Set(optionIds).size !== optionIds.length ||
-    optionIds.some((id) => !currentIds.includes(id))
+    optionIds.length !== currentOptions.size ||
+    new Set(optionIds).size !== optionIds.length
   ) {
     throw new ModifierAdminError("MODIFIER_REORDER_INVALID");
   }
-}
 
-function isNonNegativeInteger(value: unknown): boolean {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= maximumModifierInteger
-  );
+  return optionIds.map((id, sortOrder) => {
+    const option = currentOptions.get(id);
+
+    if (option === undefined) {
+      throw new ModifierAdminError("MODIFIER_REORDER_INVALID");
+    }
+
+    return { ...option, sortOrder };
+  });
 }

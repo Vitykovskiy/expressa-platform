@@ -83,7 +83,7 @@ App владеет afterEach/onError и native/background-переходами; 
 | `modules/catalog`       | CatalogPage, store/API/DTO/mapper, catalog-editor и catalog-pricing; меню, диалоги и CatalogOptionGroupSelect в components.          |
 | `modules/users`         | UsersRoute, UsersPage, store/API/DTO; users.mapper преобразует DTO, users.presenter готовит UI/query; строки и диалоги в components. |
 | `modules/settings`      | SettingsRoute, store/API/DTO/validation; форма и поля в components.                                                                  |
-| `modules/notifications` | Store/API, native-push и native-intent; NotificationsDialog в components.                                                            |
+| `modules/notifications` | Store/API, native-push и native-intent. Компонент `OrderNotificationsToggle` используется в настройках аккаунта.                     |
 
 Users domain-контракты сохраняют `users.types.ts` и `users.constants.ts`.
 Store-контракты различимы как `users.store.types.ts` и `users.store.constants.ts`;
@@ -96,15 +96,16 @@ CatalogCategoryDialog; его тип опции также использует 
 `app/App.vue` выбирает кешированный вход или рабочее содержимое с ключом
 `ID:role:token`, сохраняет restore/expiry/logout, native intent/proof
 и фоновые сообщения. Адрес и history принадлежат injected Vue Router. `app/AppContent.vue` компонует пять рабочих страниц,
-роль и отказ, NotificationsDialog, активацию владельцев, Catalog KeepAlive
+роль и отказ, приглашение включить уведомления при первом входе, настройки аккаунта, активацию владельцев, Catalog KeepAlive
 `max=1`, title и content focus. `app/router.ts` выбирает пять компонентов и задаёт metadata, root/catch-all redirect;
 `app/useApplicationDomains.ts` синхронно очищает защищённых владельцев и
 связывает catalog revision с invalidation доступности.
 
 `layouts/AppLayout.vue` — общий авторизованный каркас с действиями учётной
 записи и выбором уведомления. Он принимает readonly props, сообщает действия
-событиями и выводит default slot. AppContent помещает в slot сначала
-NotificationsDialog, затем `.staff-content`; ref, стили и фокус остаются у
+событиями и выводит default slot. AppContent размещает в slot диалоги
+первого входа и аккаунта, включая [OrderNotificationsToggle](../../src/modules/notifications/components/OrderNotificationsToggle.vue)
+в настройках, затем `.staff-content`. Ref, стили и фокус остаются у
 AppContent. AppNavigation содержит пять разделов Administrator и два Barista.
 Вход сохраняет самостоятельное представление без защищённой навигации.
 Бизнес-команды остаются у stores; API и DTO не смешаны с компонентами.
@@ -125,8 +126,8 @@ AppContent. AppNavigation содержит пять разделов Administrat
   [session store](../../src/modules/session/session.store.ts).
 
 Публичные URL текущего worker `/service-worker.js`, manifest и assets,
-DOM и порядок CSS сохранены переносом. Снятые `/queue`, `/availability`,
-`/menu`, `/sw.js` не возвращены; [границы входа](../10-architecture/pwa-installation.md#текущий-вход-и-снятые-переходы)
-не менялись. Подробные обязанности состояния и команд принадлежат
+DOM и порядок CSS сохранены переносом. Действующий `/availability` ведёт на [AvailabilityPage](../../src/modules/availability/AvailabilityPage.vue).
+Прежние `/queue`, `/menu` и `/sw.js` не возвращены. [Границы входа](../10-architecture/pwa-installation.md#текущий-вход-и-снятые-переходы)
+описаны в ноте об установке PWA. Подробные обязанности состояния и команд принадлежат
 [UI ownership](../10-architecture/ui-ownership.md), HTTP/native —
 [интеграционной ноте](../10-architecture/staff-read-slice.md).

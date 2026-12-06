@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
+import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 import type {
   CustomerRegistrationCommand,
   CustomerRegistrationRepository,
@@ -42,11 +43,16 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
   async complete(
     command: CustomerRegistrationCommand,
   ): Promise<RegisteredAuthUser> {
-    let client: PoolClient | undefined;
+    let lease: Awaited<ReturnType<typeof checkoutPostgresClient>> | undefined;
+    let discardClient = false;
 
     try {
-      client = await this.getPool().connect();
+      lease = await checkoutPostgresClient(this.getPool());
+      const { client } = lease;
+
+      lease.throwIfConnectionFailed();
       await client.query("BEGIN");
+      lease.throwIfConnectionFailed();
       // Блокировка аккаунта упорядочивает параллельные регистрации и изменения клиентского доступа.
       const account = await client.query<CustomerRegistrationRow>(
         "SELECT id, name, blocked_at FROM users WHERE id = $1 FOR UPDATE",
@@ -126,14 +132,35 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
 
       const user = parseUser(profile.rows[0]);
 
-      await client.query("COMMIT");
+      await lease.commit();
 
       return user;
     } catch (error) {
-      if (client !== undefined) {
+      if (lease?.commitOutcomeUnknown) {
+        throw new CustomerRegistrationUnavailableError(error);
+      }
+
+      const connectionFailure = lease?.connectionFailure;
+
+      if (connectionFailure !== undefined) {
+        if (error === connectionFailure) {
+          throw new CustomerRegistrationUnavailableError(connectionFailure);
+        }
+
+        throw new CustomerRegistrationUnavailableError(
+          new AggregateError(
+            [connectionFailure, error],
+            "Registration transaction lost its connection.",
+            { cause: connectionFailure },
+          ),
+        );
+      }
+
+      if (lease !== undefined) {
         try {
-          await client.query("ROLLBACK");
+          await lease.client.query("ROLLBACK");
         } catch (rollbackError) {
+          discardClient = true;
           throw new CustomerRegistrationUnavailableError(
             new AggregateError(
               [error, rollbackError],
@@ -153,7 +180,7 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
 
       throw new CustomerRegistrationUnavailableError(error);
     } finally {
-      client?.release();
+      lease?.release(discardClient);
     }
   }
 }

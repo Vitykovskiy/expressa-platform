@@ -1,20 +1,53 @@
-import { readOperatingSettings } from "../../service-settings/adapters/operating-settings-row";
-import { operatingSettingsProjection } from "../../service-settings/adapters/postgres-operating-settings.repository.constants";
 import { acceptsNewOrdersSettingKey } from "../../catalog/domain/catalog.constants";
+import { selectOperatingSettings } from "../../service-settings/adapters/postgres-operating-settings.repository";
+import {
+  pickupSlotDurationMilliseconds,
+  pickupSlotMinutes,
+} from "../../service-settings/domain/operating-settings.constants";
 import type { CustomerPickupSlots } from "../application/pickup-slots.types";
-import { pickupSlotMilliseconds } from "../domain/order-metadata.constants";
 import type { TransactionClient } from "./postgres-order-unit-of-work.types";
 import type { OrderRow } from "./order-row.types";
 
-/** Вызывающий владеет транзакцией; при бронировании настройки блокируются перед чтением текущего времени. */
-export async function readPickupCandidates(
+export async function readPickupAvailability(
   client: TransactionClient,
-  options: { lockSettings: boolean },
 ): Promise<CustomerPickupSlots> {
-  const settings = await client.query<OrderRow>(
-    `SELECT ${operatingSettingsProjection} FROM service_operating_settings WHERE id = 1${options.lockSettings ? " FOR UPDATE" : ""}`,
+  const bounds = await readPickupBounds(client, "read");
+  const intake = await client.query<OrderRow>(
+    "SELECT value FROM service_settings WHERE key = $1",
+    [acceptsNewOrdersSettingKey],
   );
-  const operating = readOperatingSettings(settings.rows);
+
+  if (intake.rows.length !== 1 || typeof intake.rows[0]?.value !== "boolean") {
+    throw new Error("Invalid PostgreSQL intake setting");
+  }
+
+  return {
+    serviceDay: bounds.serviceDay,
+    timeZone: bounds.timeZone,
+    slotMinutes: pickupSlotMinutes,
+    acceptsNewOrders: intake.rows[0].value,
+    slots: await readSlotsWithAvailability(client, bounds),
+  };
+}
+
+/** Вызывающий владеет транзакцией; при бронировании настройки блокируются перед чтением текущего времени. */
+export async function readPickupCandidatesForAllocation(
+  client: TransactionClient,
+): Promise<Pick<CustomerPickupSlots, "serviceDay" | "slots">> {
+  // Приём проверен перед блокировкой настроек. Здесь проверяется вместимость.
+  const bounds = await readPickupBounds(client, "for-update");
+
+  return {
+    serviceDay: bounds.serviceDay,
+    slots: await readSlotsWithAvailability(client, bounds),
+  };
+}
+
+async function readPickupBounds(
+  client: TransactionClient,
+  settingsMode: "read" | "for-update",
+) {
+  const operating = await selectOperatingSettings(client, settingsMode);
   const boundaries = await client.query<OrderRow>(
     `WITH clock AS (
        SELECT clock_timestamp() AS now
@@ -38,7 +71,7 @@ export async function readPickupCandidates(
     [
       operating.timeZone,
       JSON.stringify(operating.weeklyHours),
-      pickupSlotMilliseconds / 1000,
+      pickupSlotDurationMilliseconds / 1000,
     ],
   );
   const {
@@ -58,44 +91,46 @@ export async function readPickupCandidates(
     throw new Error("Invalid PostgreSQL pickup bounds");
   }
 
-  const intake = await client.query<OrderRow>(
-    "SELECT value FROM service_settings WHERE key = $1",
-    [acceptsNewOrdersSettingKey],
-  );
-
-  if (intake.rows.length !== 1 || typeof intake.rows[0]?.value !== "boolean") {
-    throw new Error("Invalid PostgreSQL intake setting");
-  }
-
-  const candidates = await client.query<OrderRow>(
-    `SELECT candidate AS starts_at,
-       (SELECT count(*) FROM orders WHERE rejected_at IS NULL AND stage <> 'ISSUED' AND pickup_slot_start = candidate) < $3 AS available
-     FROM generate_series($1::timestamptz, $2::timestamptz - interval '10 minutes', interval '10 minutes') AS candidate
-     ORDER BY candidate`,
-    [earliest, closesAt, operating.slotCapacity],
-  );
-
   return {
     serviceDay,
     timeZone: operating.timeZone,
-    slotMinutes: 10,
-    acceptsNewOrders: intake.rows[0].value,
-    slots: candidates.rows.map((row) => {
-      const startsAt = row.starts_at;
-
-      if (
-        !(startsAt instanceof Date) ||
-        Number.isNaN(startsAt.getTime()) ||
-        typeof row.available !== "boolean"
-      ) {
-        throw new Error("Invalid PostgreSQL pickup candidate");
-      }
-
-      return {
-        startsAt,
-        endsAt: new Date(startsAt.getTime() + pickupSlotMilliseconds),
-        available: row.available,
-      };
-    }),
+    earliest,
+    closesAt,
+    slotCapacity: operating.slotCapacity,
   };
+}
+
+async function readSlotsWithAvailability(
+  client: TransactionClient,
+  {
+    earliest,
+    closesAt,
+    slotCapacity,
+  }: { earliest: Date; closesAt: Date; slotCapacity: number },
+): Promise<CustomerPickupSlots["slots"]> {
+  const candidates = await client.query<OrderRow>(
+    `SELECT candidate AS starts_at,
+       (SELECT count(*) FROM orders WHERE rejected_at IS NULL AND stage <> 'ISSUED' AND pickup_slot_start = candidate) < $3 AS available
+     FROM generate_series($1::timestamptz, $2::timestamptz - $4::interval, $4::interval) AS candidate
+     ORDER BY candidate`,
+    [earliest, closesAt, slotCapacity, `${pickupSlotMinutes} minutes`],
+  );
+
+  return candidates.rows.map((row) => {
+    const startsAt = row.starts_at;
+
+    if (
+      !(startsAt instanceof Date) ||
+      Number.isNaN(startsAt.getTime()) ||
+      typeof row.available !== "boolean"
+    ) {
+      throw new Error("Invalid PostgreSQL pickup candidate");
+    }
+
+    return {
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + pickupSlotDurationMilliseconds),
+      available: row.available,
+    };
+  });
 }

@@ -1,9 +1,9 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
+import { withExclusiveCatalogTransaction } from "../src/catalog/adapters/catalog-row-transaction";
 import { normalizeModifierDefaults } from "../src/catalog/domain/modifier-option-defaults";
-import {
-  getBootstrapAdministrators,
-  validateEnvironment,
-} from "../src/platform/config/environment";
+import { getBootstrapAdministrators } from "../src/platform/config/environment";
+import { observePostgresIdleErrors } from "../src/platform/database/postgres-pool-errors";
+import { validateDisposableDatabaseEnvironment } from "./disposable-database-environment";
 import {
   catalogSeed,
   categoryModifierGroupUpsertSql,
@@ -17,9 +17,9 @@ import {
 } from "./seed.constants";
 import { upsertOperationsAccount } from "./upsert-operations-account";
 
-async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
-  for (const category of seed.categories) {
-    await pool.query(categoryUpsertSql, [
+async function seedCatalog(client: PoolClient): Promise<void> {
+  for (const category of catalogSeed.categories) {
+    await client.query(categoryUpsertSql, [
       category.id,
       category.name,
       category.description,
@@ -28,8 +28,8 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
     ]);
   }
 
-  for (const modifierGroup of seed.modifierGroups) {
-    await pool.query(modifierGroupUpsertSql, [
+  for (const modifierGroup of catalogSeed.modifierGroups) {
+    await client.query(modifierGroupUpsertSql, [
       modifierGroup.id,
       modifierGroup.name,
       modifierGroup.selectionType,
@@ -39,8 +39,8 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
     ]);
   }
 
-  for (const product of seed.products) {
-    await pool.query(productUpsertSql, [
+  for (const product of catalogSeed.products) {
+    await client.query(productUpsertSql, [
       product.id,
       product.categoryId,
       product.name,
@@ -53,8 +53,8 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
     ]);
   }
 
-  for (const priceChoice of seed.productPriceChoices) {
-    await pool.query(productPriceChoiceUpsertSql, [
+  for (const priceChoice of catalogSeed.productPriceChoices) {
+    await client.query(productPriceChoiceUpsertSql, [
       priceChoice.id,
       priceChoice.productId,
       priceChoice.portionLabel,
@@ -64,13 +64,15 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
     ]);
   }
 
-  for (const group of seed.modifierGroups) {
+  for (const group of catalogSeed.modifierGroups) {
     const options = normalizeModifierDefaults(
-      seed.modifierOptions.filter((option) => option.groupId === group.id),
+      catalogSeed.modifierOptions.filter(
+        (option) => option.groupId === group.id,
+      ),
     );
 
     for (const modifierOption of options) {
-      await pool.query(modifierOptionUpsertSql, [
+      await client.query(modifierOptionUpsertSql, [
         modifierOption.id,
         modifierOption.groupId,
         modifierOption.name,
@@ -82,8 +84,8 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
     }
   }
 
-  for (const categoryModifierGroup of seed.categoryModifierGroups) {
-    await pool.query(categoryModifierGroupUpsertSql, [
+  for (const categoryModifierGroup of catalogSeed.categoryModifierGroups) {
+    await client.query(categoryModifierGroupUpsertSql, [
       categoryModifierGroup.categoryId,
       categoryModifierGroup.groupId,
       categoryModifierGroup.sortOrder,
@@ -92,14 +94,10 @@ async function seedCatalog(pool: Pool, seed = catalogSeed): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  validateEnvironment(process.env);
-  if (!["local", "test"].includes(process.env.NODE_ENV ?? "")) {
-    throw new Error(
-      "Standalone seed requires a disposable local or test database",
-    );
-  }
-
+  validateDisposableDatabaseEnvironment(process.env, "Standalone seed");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+  observePostgresIdleErrors(pool, (event) => console.error("seed:", event));
 
   try {
     const history = await pool.query<{ persistent: boolean }>(
@@ -146,10 +144,24 @@ async function main(): Promise<void> {
       await upsertOperationsAccount(pool, phone, "administrator", name);
     }
 
-    await seedCatalog(pool);
+    await withExclusiveCatalogTransaction(pool, seedCatalog);
   } finally {
     await pool.end();
   }
 }
 
-void main();
+void main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : undefined;
+
+  switch (message) {
+    case "Standalone seed requires a disposable local or test database":
+    case "Standalone seed cannot modify a versioned database":
+    case "Database schema is not initialized.":
+      console.error(message);
+      break;
+    default:
+      console.error("Database seed failed");
+  }
+
+  process.exitCode = 1;
+});

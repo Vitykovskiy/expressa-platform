@@ -67,7 +67,7 @@ async function submitName(): Promise<void> {
   const isCurrentOperation = registration.captureOperation();
 
   try {
-    const saved = await registration.complete(name.value.trim());
+    const saved = await registration.complete(name.value.trim(), () => mounted);
 
     if (!mounted || !saved || !isCurrentOperation()) {
       return;

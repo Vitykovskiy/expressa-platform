@@ -4,7 +4,10 @@ type: verification
 owner: front-office
 last_verified: 2026-08-11
 sources:
-  - ../../src/app/App.spec.ts
+  - ../../package.json
+  - ../../src/app/router.ts
+  - ../../src/entities/customer/model/session.store.ts
+  - ../../../AGENTS.md
 knowledge_role: requirements
 scope: front-office
 ---
@@ -15,15 +18,16 @@ scope: front-office
 `typecheck` и `build` проверяют код; `contract:check` сверяет
 OpenAPI.
 
-| Сценарий                               | Основные доказательства                                                                                                                                                                                    |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Меню, навигация, конфигурация, корзина | [shell spec](../../src/widgets/customer-shell/ShellNavigation.spec.ts), [MenuFlow spec](../../src/features/menu/MenuFlow.spec.ts), [cart store spec](../../src/entities/customer/model/cart.store.spec.ts) |
-| Phone/OTP и безопасный возврат         | [form spec](../../src/features/auth/AuthForm.spec.ts), [страницы auth](../../src/pages/AuthCodePage.spec.ts)                                                                                               |
-| Оформление и ошибки API                | [checkout store spec](../../src/features/checkout/checkout.store.spec.ts), [orders API spec](../../src/shared/api/orders.api.spec.ts)                                                                      |
+| Сценарий                                | Источники и границы проверки                                                                                                                                                                                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Меню, навигация, конфигурация и корзина | [Маршрутизатор](../../src/app/router.ts) и [корзина](../../src/entities/customer/model/cart.store.ts). Прежние ShellNavigation, MenuFlow и cart store specs отсутствуют. Навигацию и редактирование проверяют в браузере.                                                                                             |
+| Phone/OTP и безопасный возврат          | Есть [spec формы](../../src/features/auth/AuthForm.spec.ts) и [spec безопасного возврата](../../src/shared/lib/auth-return.spec.ts). Прежний spec страницы кода отсутствует. Переходы после входа проверяют вручную.                                                                                                  |
+| Оформление и ошибки API                 | Есть [spec API заказов](../../src/shared/api/orders.api.spec.ts) и [spec типов CartScreen](../../src/features/checkout/CartScreen.types.spec.ts). Последний проверяет обязательность новой суммы для повторного подтверждения на уровне типов. Прежний spec checkout store отсутствует. Оформление проверяют вручную. |
 
-Покрытие объектов и их основные ноты: [COVERAGE](../COVERAGE.md).
-
-Тестовые файлы в таблице — существующие исходники, не доказательство выполненного прогона. Создание, изменение и запуск тестов допустимы только по [корневым ограничениям](../../../AGENTS.md).
+Карта сценариев и исходников — [COVERAGE](../COVERAGE.md).
+Ссылки на specs подтверждают наличие исходников. Фактический прогон и ручную
+приёмку фиксируют отдельно для проверяемой ревизии. Допустимость создания,
+изменения и запуска тестов задаёт [корневой AGENTS.md](../../../AGENTS.md).
 
 Visual snapshots с OS suffix — evidence, созданное на указанной платформе из
 одной revision, а не ветка дизайна. Darwin image нельзя выдавать за Linux или
@@ -42,7 +46,7 @@ sessions.
 
 Реализация [auth API](../../src/shared/api/auth.api.ts) отправляет
 `context=customer` при OTP verify, проверяет обязательные nullable memberships
-и отображает DTO в профиль без scalar role. [Session store](../../src/app/session.store.ts)
+и отображает DTO в профиль без scalar role. [Session store](../../src/entities/customer/model/session.store.ts)
 и [маршрутизатор](../../src/app/router.ts) определяют enrollment по customer,
 а [страница имени](../../src/pages/AuthNamePage.vue) принимает новое имя либо
 подтверждает сохранённое без редактирования. Источник ожидаемого поведения —
@@ -55,9 +59,9 @@ sessions.
 не доказывает enrollment; существующий invitation UI не расширяется.
 Предпочтительный режим браузерных проверок — headless.
 
-Для текущей партии lint и contract:check выполнены. Полные typecheck/build
-блокируются устаревшими fixtures в существующих
-`session.store.spec.ts` и `OrdersPage.spec.ts`; тесты не исправлялись и не
-запускались. Browser-приёмка изменённых registration-состояний пока не
-подтверждена: нужны совместный runtime и customer-context session.
-Статическая проверка и доступность phone-формы не заменяют эту приёмку.
+Прежняя запись о проверке регистрации фиксировала lint и contract:check.
+Typecheck и build были заблокированы устаревшими fixtures. На том снимке
+браузерная приёмка регистрации оставалась неподтверждённой. В текущем дереве
+прежние specs session store и OrdersPage отсутствуют. Есть отдельный
+[spec деталей заказа](../../src/pages/OrderPage.spec.ts). Статическая проверка и доступность формы телефона не
+подтверждают вход и регистрацию в работающем приложении.

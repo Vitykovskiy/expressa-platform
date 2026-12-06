@@ -1,13 +1,15 @@
 import { defineStore } from "pinia";
 
+import { calculateCartLineTotal } from "@/entities/customer/model/cart-line-total";
+import { serializeCart } from "@/entities/customer/model/cart.store";
 import type { CartItem } from "@/entities/customer/model/customer.types";
-import { ApiError } from "@/shared/api/client";
+import { ApiError, isInteger, isRecord } from "@/shared/api/client";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import type {
   CreateOrderItem,
   CreateOrderRequest,
 } from "@/shared/api/orders.api";
-import { canonicalUtcPattern } from "@/shared/api/pickup-slots.api.constants";
+import { isCanonicalUtcTimestamp } from "@/shared/lib/service-time";
 import {
   checkoutAttemptKeyPattern,
   checkoutAttemptStorageKey,
@@ -15,24 +17,33 @@ import {
   checkoutMessages,
   checkoutStatuses,
   checkoutStoreId,
-  initialCheckoutState,
+  initialCheckoutAttemptState,
 } from "./checkout.store.constants";
 import { getCheckoutStoreDependencies } from "./checkout.store.dependencies";
 import type {
   CheckoutAttempt,
   CheckoutErrorCode,
+  CheckoutState,
   CheckoutSubmission,
   StoredCheckoutAttempt,
 } from "./checkout.store.types";
 
 export const useCheckoutStore = defineStore(checkoutStoreId, {
-  state: () => ({ ...initialCheckoutState }),
+  state: (): CheckoutState => ({
+    ...initialCheckoutAttemptState,
+    hasConfirmedPurchaseInDocument: false,
+  }),
   actions: {
     hasPendingAttemptFor(customerId: string | undefined): boolean {
       return this.attempt !== null && this.attempt.customerId === customerId;
     },
     restoreAttempt(customerId: string, cartItems: readonly CartItem[]): void {
-      if (this.attempt !== null || cartItems.length === 0) {
+      // После успешного оформления новая корзина в этой вкладке может совпасть со старой по составу.
+      if (
+        this.hasConfirmedPurchaseInDocument ||
+        this.attempt !== null ||
+        cartItems.length === 0
+      ) {
         return;
       }
 
@@ -69,8 +80,31 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       this.setError(checkoutErrorCodes.network, checkoutMessages.retryFailed);
     },
     clearAttempt(): void {
-      Object.assign(this, initialCheckoutState);
+      Object.assign(this, initialCheckoutAttemptState);
       removeStoredAttempt();
+    },
+    finishConfirmedPurchase(durableCartCleared: boolean): void {
+      const purchase = this.confirmedPurchase;
+
+      if (purchase === null) {
+        return;
+      }
+
+      Object.assign(this, initialCheckoutAttemptState);
+
+      if (!durableCartCleared) {
+        // Старая корзина после перезагрузки должна повторить исходный заказ.
+        return;
+      }
+
+      const stored = readStoredAttempt();
+
+      if (
+        stored?.customerId === purchase.customerId &&
+        stored.idempotencyKey === purchase.idempotencyKey
+      ) {
+        removeStoredAttempt();
+      }
     },
     submit(submission: CheckoutSubmission): Promise<void> {
       if (this.submitPromise !== null) {
@@ -114,7 +148,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
     },
     resetAfterCartChange(): void {
       if (this.attempt === null) {
-        Object.assign(this, initialCheckoutState, {
+        Object.assign(this, initialCheckoutAttemptState, {
           unavailableCartItemIds: this.unavailableCartItemIds,
         });
       }
@@ -122,7 +156,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
     setError(code: CheckoutErrorCode, message: string): void {
       this.errorCode = code;
       this.errorMessage = message;
-      this.order = null;
+      this.confirmedPurchase = null;
       this.status = checkoutStatuses.error;
       this.unavailableCartItemIds = [];
     },
@@ -134,6 +168,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       }
 
       this.status = checkoutStatuses.submitting;
+      this.confirmedPurchase = null;
       this.errorCode = null;
       this.errorMessage = null;
       this.sessionRefreshRequired = false;
@@ -150,7 +185,13 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
             return;
           }
 
-          this.order = order;
+          this.confirmedPurchase = {
+            customerId: attempt.customerId,
+            cartSnapshot: attempt.cartSnapshot,
+            idempotencyKey: attempt.idempotencyKey,
+            orderId: order.id,
+          };
+          this.hasConfirmedPurchaseInDocument = true;
           this.status = checkoutStatuses.succeeded;
           this.attempt = null;
         })
@@ -202,7 +243,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         if (total !== null) {
           this.errorCode = checkoutErrorCodes.totalChanged;
           this.errorMessage = checkoutMessages.totalChanged;
-          this.order = null;
+          this.confirmedPurchase = null;
           this.reconfirmedTotal = total;
           this.status = checkoutStatuses.reconfirmationRequired;
           this.unavailableCartItemIds = [];
@@ -298,6 +339,7 @@ function createAttempt(
 ): CheckoutAttempt {
   return {
     customerId,
+    cartSnapshot: serializeCart(cartItems),
     cartItemIdsByAddressableId: cartItems.reduce<Record<string, string[]>>(
       (result, item) => {
         for (const id of getAddressableIds(item)) {
@@ -383,11 +425,7 @@ function isStoredCheckoutAttempt(
     checkoutAttemptKeyPattern.test(value.idempotencyKey) &&
     isNonNegativeInteger(value.expectedTotal) &&
     (value.pickupSlotStart === undefined ||
-      (typeof value.pickupSlotStart === "string" &&
-        canonicalUtcPattern.test(value.pickupSlotStart) &&
-        Number.isFinite(Date.parse(value.pickupSlotStart)) &&
-        new Date(value.pickupSlotStart).toISOString() ===
-          value.pickupSlotStart))
+      isCanonicalUtcTimestamp(value.pickupSlotStart))
   );
 }
 
@@ -402,7 +440,7 @@ function getAddressableIds(item: CartItem): string[] {
 }
 
 function toCheckoutRequestItem(cartItem: CartItem): CreateOrderItem | null {
-  if (!isPersistedCartItem(cartItem)) {
+  if (!canSubmitCartItem(cartItem)) {
     return null;
   }
 
@@ -418,31 +456,29 @@ function toCheckoutRequestItem(cartItem: CartItem): CreateOrderItem | null {
   };
 }
 
-function isPersistedCartItem(value: CartItem): boolean {
-  if (value.type !== "PRICED" && value.type !== "OTHER") {
+function canSubmitCartItem(item: CartItem): boolean {
+  if (item.type !== "PRICED" && item.type !== "OTHER") {
     return false;
   }
 
   if (
-    !isNonEmptyString(value.productId) ||
-    !isPositiveInteger(value.quantity) ||
-    !isNonNegativeInteger(value.unitTotal) ||
-    value.lineTotal !== value.unitTotal * value.quantity
+    !isNonEmptyString(item.productId) ||
+    !isPositiveInteger(item.quantity) ||
+    !isNonNegativeInteger(item.unitTotal) ||
+    item.lineTotal !== calculateCartLineTotal(item.unitTotal, item.quantity)
   ) {
     return false;
   }
 
   if (
-    !value.selectedModifierOptions.every((option) =>
-      isNonEmptyString(option.id),
-    )
+    !item.selectedModifierOptions.every((option) => isNonEmptyString(option.id))
   ) {
     return false;
   }
 
-  return value.type === "PRICED"
-    ? value.selectedPriceChoice !== null &&
-        isNonEmptyString(value.selectedPriceChoice.id)
+  return item.type === "PRICED"
+    ? item.selectedPriceChoice !== null &&
+        isNonEmptyString(item.selectedPriceChoice.id)
     : true;
 }
 
@@ -476,13 +512,9 @@ function isPositiveInteger(value: unknown): value is number {
 }
 
 function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+  return isInteger(value) && value >= 0;
 }
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

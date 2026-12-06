@@ -1,5 +1,8 @@
 import type { OperatingSettings } from "../domain/operating-settings.types";
-import { serviceTimeZone } from "../domain/operating-settings.constants";
+import {
+  pickupSlotMinutes,
+  serviceTimeZone,
+} from "../domain/operating-settings.constants";
 import {
   InvalidOperatingSettingsError,
   isSlotCapacity,
@@ -33,7 +36,7 @@ export function readOperatingSettings(
   return {
     weeklyHours: row.weekly_hours,
     slotCapacity: row.slot_capacity,
-    slotMinutes: 10,
+    slotMinutes: pickupSlotMinutes,
     timeZone: serviceTimeZone,
     updatedAt: row.updated_at,
   };

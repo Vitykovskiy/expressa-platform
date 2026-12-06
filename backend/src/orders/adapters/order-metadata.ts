@@ -1,4 +1,4 @@
-import { pickupSlotMilliseconds } from "../domain/order-metadata.constants";
+import { storedPickupSlotMilliseconds } from "../domain/order-metadata.constants";
 import type { OrderMetadata } from "../domain/order-metadata.types";
 import type { OrderRow } from "./order-row.types";
 
@@ -14,7 +14,7 @@ export function readOrderMetadata(row: OrderRow): OrderMetadata {
   if (
     startsAt !== null &&
     endsAt !== null &&
-    endsAt.getTime() - startsAt.getTime() !== pickupSlotMilliseconds
+    endsAt.getTime() - startsAt.getTime() !== storedPickupSlotMilliseconds
   ) {
     throw new Error("Invalid stored pickup duration");
   }

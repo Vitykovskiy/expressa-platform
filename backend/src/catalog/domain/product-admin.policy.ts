@@ -1,9 +1,10 @@
-import {
-  maximumPriceChoiceLabelLength,
-  maximumProductSortOrder,
-} from "./product-admin.policy.constants";
+import { maximumPriceChoiceLabelLength } from "./product-admin.policy.constants";
+import { isNonNegativeInt32 } from "./catalog-integer";
 import type {
+  PriceChoiceDetails,
   ProductAdminErrorCode,
+  V3AdminPriceChoice,
+  V3AdminProduct,
   V3ProductDetails,
 } from "./product-admin.policy.types";
 import type {
@@ -22,6 +23,67 @@ export class ProductAdminError extends Error {
   ) {
     super(code);
     this.fields = fields ?? [];
+  }
+}
+
+export function assertCurrentV3Product(
+  product: V3AdminProduct | null,
+): V3AdminProduct {
+  if (product === null) {
+    throw new ProductAdminError("PRODUCT_NOT_FOUND");
+  }
+
+  if (product.archivedAt !== null) {
+    throw new ProductAdminError("PRODUCT_ARCHIVED");
+  }
+
+  return product;
+}
+
+export function assertV3ProductPriceChoiceIds(
+  currentChoices: readonly V3AdminPriceChoice[],
+  requestedChoices: readonly PriceChoiceDetails[],
+): void {
+  const currentIds = new Set(
+    currentChoices
+      .filter((choice) => choice.archivedAt === null)
+      .map((choice) => choice.id.toLowerCase()),
+  );
+  const requestedIds = new Set<string>();
+
+  requestedChoices.forEach(({ id }, index) => {
+    if (id === undefined) {
+      return;
+    }
+
+    const choiceId = id.toLowerCase();
+
+    if (!currentIds.has(choiceId) || requestedIds.has(choiceId)) {
+      invalidV3(
+        `priceChoices.${index}.id`,
+        "Must identify a distinct current choice of this product",
+      );
+    }
+
+    requestedIds.add(choiceId);
+  });
+}
+
+export function assertFullV3ProductReorder(
+  products: readonly V3AdminProduct[],
+  productIds: readonly string[],
+): void {
+  const requestedIds = new Set(productIds);
+
+  if (
+    products.length !== productIds.length ||
+    requestedIds.size !== productIds.length ||
+    products.some((product) => !requestedIds.has(product.id))
+  ) {
+    invalidV3(
+      "productIds",
+      "Must contain every current category product exactly once",
+    );
   }
 }
 
@@ -102,13 +164,4 @@ export function normalizeLabel(value: string): string {
 
 function invalidV3(path: string, reason: string): never {
   throw new ProductAdminError("PRODUCT_INVALID", [{ path, reason }]);
-}
-
-function isNonNegativeInt32(value: unknown): boolean {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= maximumProductSortOrder
-  );
 }

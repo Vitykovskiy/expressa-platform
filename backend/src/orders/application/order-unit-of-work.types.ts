@@ -4,7 +4,11 @@ export type CreateOrderCommand = {
   customerId: string;
   idempotencyKey: string;
   request: OrderRequest;
-  now: Date;
+  /**
+   * Совместимость с существующими типизированными вызовами.
+   * Начало окна получения определяется по времени PostgreSQL после блокировки настроек.
+   */
+  now?: Date;
 };
 
 import type { OrderMetadata } from "../domain/order-metadata.types";

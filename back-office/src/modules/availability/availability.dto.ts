@@ -23,58 +23,7 @@ export function parseAvailability(value: unknown): AvailabilityDto | null {
     );
     const priceChoices = collection(source.priceChoices).map(readPriceChoice);
 
-    for (const rows of [
-      categories,
-      modifierGroups,
-      products,
-      modifierOptions,
-      priceChoices,
-    ]) {
-      if (new Set(rows.map((row) => row.id)).size !== rows.length) {
-        return null;
-      }
-    }
-
-    if (
-      products.some(
-        (product) =>
-          !categories.some((category) => category.id === product.categoryId),
-      )
-    ) {
-      return null;
-    }
-
-    if (
-      modifierOptions.some(
-        (option) =>
-          !modifierGroups.some((group) => group.id === option.groupId),
-      )
-    ) {
-      return null;
-    }
-
-    if (
-      priceChoices.some(
-        (choice) =>
-          !products.some((product) => product.id === choice.productId),
-      )
-    ) {
-      return null;
-    }
-
-    // Активному товару нужна фиксированная цена или хотя бы один размер.
-    if (
-      products.some(
-        (product) =>
-          product.isActive &&
-          product.price === null &&
-          !priceChoices.some((choice) => choice.productId === product.id),
-      )
-    ) {
-      return null;
-    }
-
-    return {
+    const snapshot = {
       intake: readIntake(object(source.intake)),
       categories,
       modifierGroups,
@@ -82,9 +31,54 @@ export function parseAvailability(value: unknown): AvailabilityDto | null {
       modifierOptions,
       priceChoices,
     };
+
+    return hasValidAvailabilityLinks(snapshot) ? snapshot : null;
   } catch {
     return null;
   }
+}
+
+function hasValidAvailabilityLinks(snapshot: AvailabilityDto): boolean {
+  const categoryIds = collectIds(snapshot.categories);
+  const productIds = collectIds(snapshot.products);
+  const modifierGroupIds = collectIds(snapshot.modifierGroups);
+
+  if (
+    categoryIds.size !== snapshot.categories.length ||
+    productIds.size !== snapshot.products.length ||
+    modifierGroupIds.size !== snapshot.modifierGroups.length ||
+    collectIds(snapshot.modifierOptions).size !==
+      snapshot.modifierOptions.length ||
+    collectIds(snapshot.priceChoices).size !== snapshot.priceChoices.length
+  ) {
+    return false;
+  }
+
+  if (
+    snapshot.products.some((product) => !categoryIds.has(product.categoryId)) ||
+    snapshot.modifierOptions.some(
+      (option) => !modifierGroupIds.has(option.groupId),
+    ) ||
+    snapshot.priceChoices.some((choice) => !productIds.has(choice.productId))
+  ) {
+    return false;
+  }
+
+  const productsWithChoices = new Set(
+    snapshot.priceChoices.map((choice) => choice.productId),
+  );
+
+  // Активному товару нужна фиксированная цена или хотя бы один размер.
+  return snapshot.products.every(
+    (product) =>
+      !product.isActive ||
+      product.price !== null ||
+      productsWithChoices.has(product.id),
+  );
+}
+
+function collectIds(rows: readonly { readonly id: string }[]): Set<string> {
+  return new Set(rows.map((row) => row.id));
 }
 
 export function confirmsAvailabilityChange(

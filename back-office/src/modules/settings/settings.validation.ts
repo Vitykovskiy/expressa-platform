@@ -1,6 +1,6 @@
 import {
   SETTINGS_CAPACITY_MAX,
-  SETTINGS_CAPACITY_PATTERN,
+  SETTINGS_CAPACITY_NON_DIGIT,
   SETTINGS_MESSAGES,
   SETTINGS_TIME_PATTERN,
   SETTINGS_WEEKDAYS,
@@ -56,24 +56,31 @@ export function hasValidCapacity(capacity: number): boolean {
   );
 }
 
+export function parseSettingsCapacity(text: string): number | null {
+  if (text === "" || SETTINGS_CAPACITY_NON_DIGIT.test(text)) {
+    return null;
+  }
+
+  const capacity = Number(text);
+
+  return hasValidCapacity(capacity) ? capacity : null;
+}
+
 export function validateSettingsDraft(draft: SettingsDraft) {
-  const slotCapacity = Number(draft.slotCapacity);
+  const slotCapacity = parseSettingsCapacity(draft.slotCapacity);
   const hours = draft.weeklyHours.map(validateHours);
   const hoursValid =
     hours.length === SETTINGS_WEEKDAYS.length &&
     hours.every((day) => !day.message);
-  const capacityValid =
-    SETTINGS_CAPACITY_PATTERN.test(draft.slotCapacity) &&
-    hasValidCapacity(slotCapacity);
 
   return {
     input:
-      hoursValid && capacityValid
+      hoursValid && slotCapacity !== null
         ? { weeklyHours: draft.weeklyHours, slotCapacity }
         : null,
     errors: {
       hours,
-      capacity: capacityValid ? "" : SETTINGS_MESSAGES.invalidCapacity,
+      capacity: slotCapacity === null ? SETTINGS_MESSAGES.invalidCapacity : "",
     },
   };
 }

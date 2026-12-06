@@ -4,6 +4,8 @@ import type {
   OtpChallenge,
 } from "../domain/auth.types";
 import type { LogoutPushSubscription } from "./logout.use-case.types";
+import type { RussianPhone } from "../domain/phone.types";
+import type { SmsDeliveryFailureKind } from "./sms-sender.types";
 
 export type AuthUser = AuthIdentity & {
   id: string;
@@ -15,9 +17,49 @@ export type StoredOtpChallenge = OtpChallenge & {
   codeHash: string;
 };
 
+export type OtpReservationRateLimit = {
+  status: "rate_limited";
+  retryAfterSeconds?: number;
+};
+
 export type OtpChallengeReservation =
   | { status: "created"; challenge: StoredOtpChallenge }
-  | { status: "rate_limited"; retryAfterSeconds?: number };
+  | OtpReservationRateLimit;
+
+export type OtpRecipient = {
+  phoneE164: RussianPhone;
+  sourceId: string;
+};
+
+export type OtpRequest = OtpRecipient & {
+  sentAt: Date;
+};
+
+export type OtpChallengeDraft = {
+  challengeId: string;
+  codeHash: string;
+  expiresAt: Date;
+};
+
+export type OtpDeliveryCompletion = {
+  outcome: Promise<SmsDeliveryFailureKind | null>;
+};
+
+export type PreparedOtpDelivery = OtpChallengeDraft & {
+  start: () => OtpDeliveryCompletion;
+};
+
+export type StaffOtpDispatchResult = (
+  | { status: "recipient_refused" }
+  | { status: "admission_lost" }
+  | { status: "reservation_expired" }
+  | OtpReservationRateLimit
+  | {
+      status: "started";
+      challengeId: string;
+      delivery: OtpDeliveryCompletion;
+    }
+) & { membershipUnlockFailed?: true };
 
 export type AuthSession = {
   id: string;
@@ -33,6 +75,7 @@ export type AuthSession = {
 export type OtpAuthentication =
   | { status: "authenticated"; user: AuthUser; session: AuthSession }
   | { status: "invalid"; challenge: StoredOtpChallenge }
+  | { status: "expired" }
   | { status: "unavailable"; challenge: StoredOtpChallenge | null }
   | { status: "access_denied" }
   | { status: "session_conflict" };
@@ -51,11 +94,15 @@ export type SessionLogout =
   { status: "revoked"; session: AuthSession } | { status: "unavailable" };
 
 export interface AuthRepository {
-  hasActiveStaffAccess(phoneE164: string): Promise<boolean>;
+  /** Prepare using the serialized issue instant. Start an unexpired reservation after COMMIT while admission is still held. */
+  reserveStaffOtpAndStart(
+    recipient: OtpRecipient,
+    prepareDelivery: (sentAt: Date) => PreparedOtpDelivery,
+  ): Promise<StaffOtpDispatchResult>;
   recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void>;
   findOpenOtpChallenge(phoneE164: string): Promise<StoredOtpChallenge | null>;
   reserveOtpChallenge(
-    phoneE164: string,
+    phoneE164: RussianPhone,
     codeHash: string,
     expiresAt: Date,
     sentAt: Date,

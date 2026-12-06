@@ -92,7 +92,7 @@ export interface AvailabilityGroup {
 
 export type AvailabilityReadOutcome =
   | { readonly kind: "loaded"; readonly groups: readonly AvailabilityGroup[] }
-  | { readonly kind: "session-expired" | "failed" | "cancelled" };
+  | { readonly kind: "session-expired" | "failed" };
 
 export interface AvailabilityChangeOutcome {
   readonly kind: "confirmed" | "session-expired" | "failed";

@@ -1,11 +1,4 @@
 import type { SessionState } from "./session.store.types";
-import type { AccessSession } from "@/shared/api/auth.api.types";
-
-export const logoutPromises = new WeakMap<object, Promise<void>>();
-export const authenticationRequests = new WeakMap<
-  object,
-  Promise<AccessSession>
->();
 
 export const sessionStatuses = {
   anonymous: "anonymous",

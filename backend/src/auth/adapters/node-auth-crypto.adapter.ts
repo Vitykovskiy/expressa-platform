@@ -50,6 +50,10 @@ export class NodeAuthCryptoAdapter implements AuthCrypto {
       .digest("base64url");
   }
 
+  generateOtpChallengeId(): string {
+    return randomUUID();
+  }
+
   generateRefreshSecret(): string {
     return randomBytes(refreshTokenByteLength).toString("base64url");
   }

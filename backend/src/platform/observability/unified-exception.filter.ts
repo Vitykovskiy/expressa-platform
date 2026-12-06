@@ -6,11 +6,16 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
+import type { Request } from "express";
 import { ObservabilityLogger } from "./observability-logger.service";
 import { ObservabilityMetrics } from "./observability-metrics.service";
 import type { RequestWithId } from "./request-observability.middleware.types";
-import { getRequestPath } from "./request-path";
-import { clientMessages } from "./unified-exception.filter.constants";
+import { getMatchedRoutePath, getRequestPath } from "./request-path";
+import {
+  clientMessages,
+  invalidPriceChoiceAvailabilityRequest,
+  priceChoiceAvailabilityPath,
+} from "./unified-exception.filter.constants";
 import type { StructuredErrorResponse } from "./unified-exception.filter.types";
 
 function isStructuredErrorResponse(
@@ -27,7 +32,7 @@ function isStructuredErrorResponse(
   );
 }
 
-function isOtpFailurePath(path: string): boolean {
+function isOtpRoute(path: string | undefined): boolean {
   return (
     path === "/api/v2/auth/otp/request" || path === "/api/v2/auth/otp/verify"
   );
@@ -44,7 +49,7 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const { httpAdapter } = this.adapterHost;
     const context = host.switchToHttp();
-    const request = context.getRequest<RequestWithId>();
+    const request = context.getRequest<RequestWithId & Pick<Request, "path">>();
     const statusCode =
       exception instanceof HttpException
         ? exception.getStatus()
@@ -55,11 +60,18 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
     let errorResponse: StructuredErrorResponse;
 
     if (!isStructuredErrorResponse(exceptionResponse)) {
-      errorResponse = {
-        code: HttpStatus[statusCode]?.toString() ?? "INTERNAL_SERVER_ERROR",
-        message: clientMessages[statusCode] ?? "Internal server error",
-        details: null,
-      };
+      const isPriceChoiceAvailabilityBadRequest =
+        statusCode === HttpStatus.BAD_REQUEST &&
+        request.method === "PATCH" &&
+        priceChoiceAvailabilityPath.test(request.path);
+
+      errorResponse = isPriceChoiceAvailabilityBadRequest
+        ? invalidPriceChoiceAvailabilityRequest
+        : {
+            code: HttpStatus[statusCode]?.toString() ?? "INTERNAL_SERVER_ERROR",
+            message: clientMessages[statusCode] ?? "Internal server error",
+            details: null,
+          };
     } else if (isServerError) {
       errorResponse = {
         code: "INTERNAL_SERVER_ERROR",
@@ -76,7 +88,7 @@ export class UnifiedExceptionFilter implements ExceptionFilter {
     const requestPath = getRequestPath(requestUrl);
 
     this.metrics.recordApiError();
-    if (isOtpFailurePath(requestPath)) {
+    if (isOtpRoute(getMatchedRoutePath(request))) {
       this.metrics.recordOtpFailure();
     }
 

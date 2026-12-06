@@ -18,11 +18,13 @@ E05 реализует публичный каталог и его просмо�
 
 ## [backend](backend/INDEX.md)
 
-| Карточка                         | Статус                | Доказательство                                                                                                                                                           |
-| -------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [BL-0075.md](backend/BL-0075.md) | superseded by ADR-008 | [Миграция схемы](../../../../backend/schema.sql)                                                                                                                         |
-| [BL-0076.md](backend/BL-0076.md) | superseded by ADR-008 | [Правила публикации v3](../../../../backend/docs/30-domains/Catalog.md)                                                                                                  |
-| [BL-0077.md](backend/BL-0077.md) | complete              | [OpenAPI публичного меню](../../../../backend/openapi/openapi.json) и [проверка current schema](../../../../backend/test/integration/catalog-schema.integration.spec.ts) |
+| Карточка                         | Статус                | Доказательство                                                                                                        |
+| -------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [BL-0075.md](backend/BL-0075.md) | superseded by ADR-008 | [Миграция схемы](../../../../backend/schema.sql)                                                                      |
+| [BL-0076.md](backend/BL-0076.md) | superseded by ADR-008 | [Правила публикации v3](../../../../backend/docs/30-domains/Catalog.md)                                               |
+| [BL-0077.md](backend/BL-0077.md) | complete              | [OpenAPI публичного меню](../../../../backend/openapi/openapi.json) и [текущая схема](../../../../backend/schema.sql) |
+
+Прежний интеграционный spec схемы каталога отсутствует в текущем дереве.
 
 ## [front-office](front-office/INDEX.md)
 

@@ -94,7 +94,7 @@ async function handleMessage(event) {
   }
 
   if (data.action === "claim") {
-    claimView(client.id, data.lifetime);
+    // Открытые страницы прежней версии ждут ACK. Окно выбирает только клик.
     port.postMessage({ accepted: true });
     return;
   }
@@ -131,14 +131,6 @@ async function handleMessage(event) {
   }
 
   port.postMessage({ accepted: Boolean(matchesCurrentIntent) });
-}
-
-function claimView(clientId, lifetime) {
-  if (ownedView?.clientId !== clientId || ownedView.lifetime !== lifetime) {
-    latestIntent = null;
-  }
-
-  ownedView = { clientId, lifetime };
 }
 
 async function handleOrderClick(orderId) {

@@ -1,9 +1,12 @@
 import { bearerHeaders, isRecord } from "./client";
 import type { ApiRequestClient } from "./client.types";
-import { formatServiceTimeRange, getServiceDay } from "../lib/service-time";
+import {
+  formatServiceTimeRange,
+  getServiceDay,
+  isCanonicalUtcTimestamp,
+} from "../lib/service-time";
 import { serviceTimeZone } from "../lib/service-time.constants";
 import {
-  canonicalUtcPattern,
   pickupSlotDurationMinutes,
   pickupSlotDurationMs,
   pickupSlotsPath,
@@ -53,7 +56,7 @@ function isPickupSlotsResponse(value: unknown): value is PickupSlotsResponse {
   if (
     !isRecord(value) ||
     typeof value.serviceDay !== "string" ||
-    !isCanonicalTimestamp(`${value.serviceDay}T00:00:00.000Z`) ||
+    !isCanonicalUtcTimestamp(`${value.serviceDay}T00:00:00.000Z`) ||
     value.timeZone !== serviceTimeZone ||
     value.slotMinutes !== pickupSlotDurationMinutes ||
     typeof value.acceptsNewOrders !== "boolean" ||
@@ -67,8 +70,8 @@ function isPickupSlotsResponse(value: unknown): value is PickupSlotsResponse {
   for (const slot of value.slots) {
     if (
       !isRecord(slot) ||
-      !isCanonicalTimestamp(slot.startsAt) ||
-      !isCanonicalTimestamp(slot.endsAt) ||
+      !isCanonicalUtcTimestamp(slot.startsAt) ||
+      !isCanonicalUtcTimestamp(slot.endsAt) ||
       typeof slot.available !== "boolean" ||
       getServiceDay(Date.parse(slot.startsAt)) !== value.serviceDay ||
       getServiceDay(Date.parse(slot.endsAt)) !== value.serviceDay ||
@@ -83,16 +86,4 @@ function isPickupSlotsResponse(value: unknown): value is PickupSlotsResponse {
   }
 
   return true;
-}
-
-function isCanonicalTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || !canonicalUtcPattern.test(value)) {
-    return false;
-  }
-
-  const timestamp = Date.parse(value);
-
-  return (
-    Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value
-  );
 }

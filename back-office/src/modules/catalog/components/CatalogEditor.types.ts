@@ -1,31 +1,8 @@
+import type {
+  CatalogCategoryDraft,
+  CatalogProductDraft,
+} from "../catalog-editor.types";
 import type { CatalogSelectOption } from "./CatalogOptionGroupSelect.types";
-
-export interface CatalogCategoryDraft {
-  readonly name: string;
-  readonly isOptionGroup: boolean;
-  /** Порядок выбора участвует в атомарном сохранении связей категории. */
-  readonly optionGroupIds: readonly string[];
-  readonly singleSelection: boolean;
-}
-
-export interface CatalogChoiceDraft {
-  /** Локальный ключ строки сохраняется и до появления серверного ID. */
-  readonly key: string;
-  readonly id: string | null;
-  readonly label: string;
-  /** Пустую цену и явный "0" различает общий catalog-pricing. */
-  readonly price: string;
-}
-
-export interface CatalogProductDraft {
-  readonly categoryId: string;
-  readonly name: string;
-  readonly description: string;
-  readonly hasSizes: boolean;
-  /** Обе ценовые ветки сохраняют ввод при переключении видимого режима. */
-  readonly price: string;
-  readonly choices: readonly CatalogChoiceDraft[];
-}
 
 export interface CatalogDialogState {
   readonly open: boolean;

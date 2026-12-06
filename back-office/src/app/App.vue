@@ -288,18 +288,20 @@ async function bindNativeIntent() {
 
   const worker = await currentIntentWorker();
 
-  if (worker === null || !bindingRequestIsCurrent(epoch, ownerKey)) {
+  if (
+    worker === null ||
+    worker !== globalThis.navigator.serviceWorker.controller ||
+    !bindingRequestIsCurrent(epoch, ownerKey)
+  ) {
     return;
   }
 
-  const lifetime = globalThis.crypto.randomUUID();
-  const accepted = await requestNativeIntent(worker, "claim", lifetime);
-
-  if (!accepted || !bindingRequestIsCurrent(epoch, ownerKey)) {
-    return;
-  }
-
-  intentBinding = { ownerKey, lifetime, worker };
+  // Worker выбирает окно после клика. Здесь готовим lifetime для его challenge.
+  intentBinding = {
+    ownerKey,
+    lifetime: globalThis.crypto.randomUUID(),
+    worker,
+  };
 }
 
 function bindingRequestIsCurrent(epoch: number, ownerKey: string): boolean {

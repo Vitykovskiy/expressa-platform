@@ -17,18 +17,16 @@ import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import {
-  expiredOtpQueryReason,
-  routePaths,
-} from "@/shared/config/customer-routes.constants";
-import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
+import { useOtpClock } from "@/features/auth/useOtpClock";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
+  getOtpCodeEntryRedirect,
   getSafeAuthReturnQuery,
   getSafeAuthReturnTo,
 } from "@/shared/lib/auth-return";
@@ -41,29 +39,28 @@ const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
 const isResending = shallowRef(false);
 const otp = shallowRef("");
-const now = shallowRef(getSessionDependencies().now());
+const { sampledAt, refreshClock } = useOtpClock();
 let pageActive = true;
-const resendTimer = setInterval(
-  () => (now.value = getSessionDependencies().now()),
-  1000,
-);
 const resendRemainingSeconds = computed(() =>
-  sessionStore.otpResendSeconds(sessionStore.pendingPhone ?? "", now.value),
+  sessionStore.otpResendSeconds(
+    sessionStore.pendingPhone ?? "",
+    sampledAt.value,
+  ),
 );
 
 onBeforeUnmount(() => {
   pageActive = false;
-  clearInterval(resendTimer);
 });
 
-if (!hasActiveOtpRequest()) {
-  void router.replace({
-    path: routePaths.authPhone,
-    query: {
-      ...getSafeAuthReturnQuery(route.query.returnTo),
-      reason: expiredOtpQueryReason,
-    },
-  });
+const entryRedirect = getOtpCodeEntryRedirect(
+  sessionStore.otpExpiresAt,
+  refreshClock(),
+  route.query.returnTo,
+  window.location.origin,
+);
+
+if (entryRedirect !== null) {
+  void router.replace(entryRedirect);
 }
 
 const authState = computed<AuthState>(() => ({
@@ -140,7 +137,7 @@ async function resendOtp(): Promise<void> {
     }
 
     otp.value = "";
-    now.value = getSessionDependencies().now();
+    refreshClock();
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
       notify(getOtpRequestErrorMessage(error));
@@ -156,13 +153,5 @@ function backToPhone(): void {
     path: routePaths.authPhone,
     query: getSafeAuthReturnQuery(route.query.returnTo),
   });
-}
-
-function hasActiveOtpRequest(): boolean {
-  return (
-    sessionStore.pendingPhone !== null &&
-    sessionStore.otpExpiresAt !== null &&
-    getSessionDependencies().now() < sessionStore.otpExpiresAt
-  );
 }
 </script>

@@ -4,6 +4,7 @@ import type {
   ModifiersRepository,
   ModifiersUnitOfWork,
 } from "../application/modifiers.repository.types";
+import { isNonNegativeInt32 } from "../domain/catalog-integer";
 import type {
   AdminModifierGroup,
   AdminModifierOption,
@@ -88,25 +89,6 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     );
 
     return requiredGroup(await this.findGroupById(requiredId(result.rows[0])));
-  }
-  async reorderOptions(
-    options: readonly AdminModifierOption[],
-    optionIds: readonly string[],
-  ): Promise<AdminModifierOption[]> {
-    await this.client.query(
-      "UPDATE modifier_options SET archived_at = CURRENT_TIMESTAMP WHERE id = ANY($1::uuid[]) AND archived_at IS NULL",
-      [options.map((option) => option.id)],
-    );
-    await this.client.query(
-      "UPDATE modifier_options AS option SET sort_order = ordered.sort_order - 1 FROM unnest($1::uuid[]) WITH ORDINALITY AS ordered(id, sort_order) WHERE option.id = ordered.id",
-      [optionIds],
-    );
-    await this.client.query(
-      "UPDATE modifier_options SET archived_at = NULL WHERE id = ANY($1::uuid[])",
-      [options.map((option) => option.id)],
-    );
-
-    return this.findOptions("WHERE id = ANY($1::uuid[])", [optionIds]);
   }
   async writeAudit(event: ModifierAuditEvent): Promise<void> {
     await this.client.query(
@@ -291,25 +273,10 @@ function readUuid(row: CatalogRow, key: string): string {
   return value;
 }
 
-function readInteger(row: CatalogRow, key: string): number {
+function readNonNegativeInteger(row: CatalogRow, key: string): number {
   const value = row[key];
 
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < -2_147_483_647 ||
-    value > 2_147_483_647
-  ) {
-    throw invalidCatalogRowField(key);
-  }
-
-  return value;
-}
-
-function readNonNegativeInteger(row: CatalogRow, key: string): number {
-  const value = readInteger(row, key);
-
-  if (value < 0) {
+  if (!isNonNegativeInt32(value)) {
     throw invalidCatalogRowField(key);
   }
 

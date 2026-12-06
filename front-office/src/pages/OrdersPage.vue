@@ -6,14 +6,15 @@
     @repeat="repeatOrder"
   />
   <OrderRepeatDialog
-    v-model="confirmationOpen"
+    :model-value="confirmationOpen"
     :return-focus-to="returnFocusTo"
     @confirm="confirm"
+    @update:model-value="closeConfirmation"
   />
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref } from "vue";
+import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
@@ -41,6 +42,7 @@ const {
   returnFocusTo,
   prepare,
   confirm,
+  closeConfirmation,
 } = useOrderRepeat();
 const orders = ref<CustomerOrder[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -72,6 +74,19 @@ onUnmounted(() => {
   stopPolling();
 });
 
+watch(
+  () => sessionStore.currentUser?.id,
+  () => {
+    protectedReadOwner += 1;
+    loading.value = false;
+    activeRefreshPending.value = false;
+    clearHistory();
+    if (isMounted) {
+      void loadPage();
+    }
+  },
+);
+
 function continueShopping(): void {
   void router.push("/");
 }
@@ -101,6 +116,8 @@ async function loadPage(cursor?: string): Promise<void> {
   }
 
   const owner = ++protectedReadOwner;
+  const accountId = sessionStore.currentUser?.id;
+  const ownsRead = () => ownsProtectedRead(owner, accountId);
   const previousOrders = orders.value;
 
   loading.value = true;
@@ -108,11 +125,11 @@ async function loadPage(cursor?: string): Promise<void> {
   try {
     const page = await sessionStore.readProtected(
       (accessToken) => ordersApi.listOrders(accessToken, cursor),
-      () => ownsProtectedRead(owner),
+      ownsRead,
       clearHistory,
     );
 
-    if (!ownsProtectedRead(owner)) {
+    if (!ownsRead()) {
       return;
     }
 
@@ -124,11 +141,11 @@ async function loadPage(cursor?: string): Promise<void> {
     ];
     nextCursor.value = page.nextCursor;
   } catch (error) {
-    if (ownsProtectedRead(owner)) {
+    if (ownsRead()) {
       showHistoryError(error, "Не удалось загрузить историю заказов.");
     }
   } finally {
-    if (ownsProtectedRead(owner)) {
+    if (ownsRead()) {
       loading.value = false;
       syncPolling();
     }
@@ -174,8 +191,15 @@ function showHistoryError(error: unknown, message: string): void {
   }
 }
 
-function ownsProtectedRead(owner: number): boolean {
-  return isMounted && protectedReadOwner === owner;
+function ownsProtectedRead(
+  owner: number,
+  accountId: string | undefined,
+): boolean {
+  return (
+    isMounted &&
+    protectedReadOwner === owner &&
+    sessionStore.currentUser?.id === accountId
+  );
 }
 
 async function refreshActiveOrders(): Promise<void> {
@@ -200,6 +224,8 @@ async function refreshActiveOrders(): Promise<void> {
   }
 
   const owner = ++protectedReadOwner;
+  const accountId = sessionStore.currentUser?.id;
+  const ownsRead = () => ownsProtectedRead(owner, accountId);
 
   activeRefreshPending.value = true;
   try {
@@ -207,13 +233,13 @@ async function refreshActiveOrders(): Promise<void> {
       activeOrders.map((order) =>
         sessionStore.readProtected(
           (accessToken) => ordersApi.getOrder(accessToken, order.id),
-          () => ownsProtectedRead(owner),
+          ownsRead,
           clearHistory,
         ),
       ),
     );
 
-    if (!ownsProtectedRead(owner)) {
+    if (!ownsRead()) {
       return;
     }
 
@@ -223,11 +249,11 @@ async function refreshActiveOrders(): Promise<void> {
     nextCursor.value = previousCursor;
     syncPolling();
   } catch (error) {
-    if (ownsProtectedRead(owner)) {
+    if (ownsRead()) {
       showHistoryError(error, "Не удалось обновить историю заказов.");
     }
   } finally {
-    if (ownsProtectedRead(owner)) {
+    if (ownsRead()) {
       activeRefreshPending.value = false;
     }
   }

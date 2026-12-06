@@ -22,7 +22,7 @@ export function useActiveOrderCount() {
   const count = shallowRef(0);
   let accountRevision = 0;
   let mounted = false;
-  let pending = false;
+  let pendingRevision: number | null = null;
   let queued = false;
   let pollTimer: number | undefined;
 
@@ -30,6 +30,7 @@ export function useActiveOrderCount() {
     if (id !== previousId) {
       accountRevision += 1;
       count.value = 0;
+      queued = false;
     }
 
     void refresh();
@@ -64,14 +65,15 @@ export function useActiveOrderCount() {
       return;
     }
 
-    if (pending) {
+    const revision = accountRevision;
+
+    if (pendingRevision === revision) {
       queued = true;
 
       return;
     }
 
-    pending = true;
-    const revision = accountRevision;
+    pendingRevision = revision;
     const isCurrent = () =>
       mounted && revision === accountRevision && accountId.value === customer;
 
@@ -89,10 +91,12 @@ export function useActiveOrderCount() {
         count.value = 0;
       }
     } finally {
-      pending = false;
-      if (queued) {
-        queued = false;
-        void refresh();
+      if (pendingRevision === revision) {
+        pendingRevision = null;
+        if (queued) {
+          queued = false;
+          void refresh();
+        }
       }
     }
   }

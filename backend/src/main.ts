@@ -14,8 +14,10 @@ export async function createApplication(): Promise<INestApplication> {
   const express = app.getHttpAdapter().getInstance() as Express;
 
   express.set("trust proxy", 1);
-  configureHttp(app, process.env.NODE_ENV);
+
+  // CORS может завершить предварительный запрос до маршрутизации.
   configureObservability(app);
+  configureHttp(app, process.env.NODE_ENV);
 
   return app;
 }

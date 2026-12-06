@@ -59,14 +59,16 @@ export async function readOrders(
   }
 
   const orders: OrderDto[] = [];
+  const orderIds = new Set<string>();
 
   for (const value of result.body) {
     const order = parseOrder(value);
 
-    if (order === null || orders.some((known) => known.id === order.id)) {
+    if (order === null || orderIds.has(order.id)) {
       return { kind: "failed" };
     }
 
+    orderIds.add(order.id);
     orders.push(order);
   }
 

@@ -29,7 +29,7 @@ export type CustomerOrdersPage = {
 };
 
 export interface OrderReadRepository {
-  list(query: ListOrdersQuery): Promise<readonly OrderQueueItem[]>;
+  list(query: ListOrdersQuery): Promise<readonly OrderDetails[]>;
   findDetails(orderId: string): Promise<OrderDetails | null>;
   listForCustomer(
     customerId: string,

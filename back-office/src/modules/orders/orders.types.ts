@@ -8,6 +8,13 @@ export interface OrdersContext {
   readonly accessToken: string;
 }
 
+export type QueueReadMode = "foreground" | "background" | "recover-dialog";
+
+export interface OrderDetailRead {
+  readonly orderId: string;
+  readonly controller: AbortController;
+}
+
 export interface OrderSnapshotModifier {
   readonly modifierName: string;
   readonly priceDelta: number;

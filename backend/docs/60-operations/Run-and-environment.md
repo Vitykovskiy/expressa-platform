@@ -23,8 +23,9 @@ Local/test используют пустую базу и `db:init`. Development 
 
 Перед стартом проверяются `NODE_ENV`, `PORT`, `DATABASE_URL`, access-token
 secret, OTP pepper, VAPID subject/public/private keys и точные `CORS_ORIGINS`.
-Фиксированный OTP используется в local и development без SMSPILOT,
-а также в local с публичным ключом эмулятора. Значения и проверки
+Фиксированный OTP используется в local и development без SMSPILOT, в staging
+без SMSPILOT при `AUTH_OTP_MODE=staging_test` и в local с публичным ключом
+эмулятора. Значения и проверки
 определяет [environment](../../src/platform/config/environment.ts), безопасный
 пример — [.env.example](../../.env.example).
 
@@ -55,4 +56,5 @@ Backend доверяет forwarded адресу OTP только от private ed
 - С рабочим ключом и пополненным балансом на указанный номер приходит
   случайный шестизначный код. Введите код из СМС.
 
-Для опубликованного стенда действует [настройка development](../../../docs/70-deployment/Environments.md#провайдер-смс).
+Конфигурацию опубликованных стендов описывает
+[настройка SMSPILOT для development и staging](../../../docs/70-deployment/Environments.md#провайдер-смс).

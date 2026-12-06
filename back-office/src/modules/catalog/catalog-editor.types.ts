@@ -1,8 +1,23 @@
 import type { CatalogCommand, CatalogTarget } from "./catalog.types";
-import type {
-  CatalogCategoryDraft,
-  CatalogProductDraft,
-} from "./components/CatalogEditor.types";
+import type { CatalogChoiceDraft } from "./catalog-pricing.types";
+
+export interface CatalogCategoryDraft {
+  readonly name: string;
+  readonly isOptionGroup: boolean;
+  /** Порядок выбора участвует в атомарном сохранении связей категории. */
+  readonly optionGroupIds: readonly string[];
+  readonly singleSelection: boolean;
+}
+
+export interface CatalogProductDraft {
+  readonly categoryId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly hasSizes: boolean;
+  /** Обе ценовые ветки сохраняют ввод при переключении видимого режима. */
+  readonly price: string;
+  readonly choices: readonly CatalogChoiceDraft[];
+}
 
 export type CatalogEditor =
   | {
@@ -17,15 +32,12 @@ export type CatalogEditor =
       readonly target: CatalogTarget;
       readonly draft: CatalogProductDraft;
       readonly initialDraft: CatalogProductDraft;
-      readonly originalChoices: readonly {
-        readonly id: string;
-        readonly label: string;
-      }[];
       readonly summary: string | null;
     };
 
 export interface CatalogConfirmation {
   readonly version: number;
+  readonly readRevision: number;
   readonly command: CatalogCommand;
   readonly title: string;
   readonly description: string;

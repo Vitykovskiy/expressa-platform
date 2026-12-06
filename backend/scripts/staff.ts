@@ -2,6 +2,8 @@ import { Pool } from "pg";
 import { userRoles } from "../src/auth/domain/auth.constants";
 import type { UserRole } from "../src/auth/domain/auth.types";
 import { validateEnvironment } from "../src/platform/config/environment";
+import { observePostgresIdleErrors } from "../src/platform/database/postgres-pool-errors";
+import { StaffUserError } from "../src/staff-users/domain/staff-user.policy";
 import { phonePattern } from "./staff.constants";
 import type { StaffCommand } from "./staff.types";
 import { upsertOperationsAccount } from "./upsert-operations-account";
@@ -60,6 +62,8 @@ async function main(): Promise<void> {
   const { phone, role } = parseCommandArguments();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
+  observePostgresIdleErrors(pool, (event) => console.error("staff:", event));
+
   try {
     await upsertOperationsAccount(pool, phone, role);
   } finally {
@@ -67,4 +71,12 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+void main().catch((error: unknown) => {
+  if (error instanceof StaffUserError) {
+    console.error("Staff update failed:", error.code);
+  } else {
+    console.error("Staff update failed");
+  }
+
+  process.exitCode = 1;
+});

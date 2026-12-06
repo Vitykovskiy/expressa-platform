@@ -24,7 +24,7 @@ if (isServiceWorker()) {
   });
   precacheAndRoute(self.__WB_MANIFEST);
   self.addEventListener("push", (event) => {
-    const notification = toOrderNotification(event.data?.json());
+    const notification = readOrderNotification(event.data);
 
     if (notification === null) {
       return;
@@ -59,6 +59,20 @@ export function toOrderUrl(value: unknown): string | null {
 
 function isServiceWorker(): boolean {
   return "clients" in globalThis && "registration" in globalThis;
+}
+
+function readOrderNotification(
+  data: PushMessageData | null,
+): OrderNotification | null {
+  let value: unknown;
+
+  try {
+    value = data?.json();
+  } catch {
+    return null;
+  }
+
+  return toOrderNotification(value);
 }
 
 function toOrderNotification(value: unknown): OrderNotification | null {

@@ -2,10 +2,14 @@
 title: "Время получения customer-заказа"
 type: contract
 owner: backend
+last_verified: 2026-12-05
 knowledge_role: requirements
 scope: backend
 sources:
   - ../../../docs/20-architecture/ADR/ADR-018-customer-pickup-selection.md
+  - ../../openapi/openapi.json
+  - ../../src/orders/transport/orders-v3.controller.ts
+  - ../../src/orders/adapters/postgres-pickup-slots.ts
 ---
 
 # Время получения customer-заказа

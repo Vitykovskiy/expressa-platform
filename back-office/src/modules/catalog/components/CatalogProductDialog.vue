@@ -47,7 +47,6 @@
         v-if="!props.isOption"
         label="Описание"
         type="textarea"
-        placeholder="Необязательно"
         :model-value="props.draft.description"
         :disabled="props.pending"
         @update:model-value="emitDraftField('description', $event)"
@@ -191,10 +190,10 @@ import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
 import { CATALOG_DELETE_ICON } from "./CatalogEditor.constants";
+import type { CatalogProductDraft } from "../catalog-editor.types";
 import type {
   CatalogProductDialogEmits,
   CatalogProductDialogProps,
-  CatalogProductDraft,
 } from "./CatalogEditor.types";
 
 const props = defineProps<CatalogProductDialogProps>();

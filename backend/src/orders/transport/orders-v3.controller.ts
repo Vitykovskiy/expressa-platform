@@ -16,7 +16,6 @@ import {
   Header,
   HttpException,
   HttpStatus,
-  Inject,
   Param,
   Post,
   Query,
@@ -29,8 +28,6 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
-import { clockPort } from "../../auth/application/clock.constants";
-import type { Clock } from "../../auth/application/clock.types";
 import { CurrentAuth } from "../../auth/transport/current-auth.decorator";
 import type { CurrentAuth as CurrentAuthData } from "../../auth/transport/current-auth.decorator.types";
 import { Roles } from "../../auth/transport/roles.decorator";
@@ -39,6 +36,7 @@ import { SessionGuard } from "../../auth/transport/session.guard";
 import { CreateOrderUseCase } from "../application/create-order.use-case";
 import { GetOrdersUseCase } from "../application/get-orders.use-case";
 import type { StoredOrder } from "../application/order-unit-of-work.types";
+import { minimumOrderItemQuantity } from "../domain/order.constants";
 import {
   IdempotencyKeyReusedError,
   OrderCapacityUnavailableError,
@@ -77,7 +75,6 @@ export class OrdersV3Controller {
     private readonly getOrders: GetOrdersUseCase,
     private readonly getActiveOrderCount: GetActiveOrderCountUseCase,
     private readonly getPickupSlots: GetPickupSlotsUseCase,
-    @Inject(clockPort) private readonly clock: Clock,
   ) {}
 
   @Get()
@@ -230,27 +227,24 @@ export class OrdersV3Controller {
     customerId: string,
   ): Promise<OrderV3Dto> {
     try {
-      return toOrderDto(
-        (
-          await this.createOrder.execute({
-            customerId,
-            idempotencyKey,
-            now: this.clock.now(),
-            request: {
-              total: body.expectedTotal,
-              ...(body.pickupSlotStart === undefined
-                ? {}
-                : { pickupSlotStart: body.pickupSlotStart }),
-              items: body.items.map((item) => ({
-                productId: item.productId,
-                priceChoiceId: item.priceChoiceId ?? null,
-                modifierOptionIds: item.modifierOptionIds,
-                quantity: item.quantity,
-              })),
-            },
-          })
-        ).order,
-      );
+      const { order } = await this.createOrder.execute({
+        customerId,
+        idempotencyKey,
+        request: {
+          total: body.expectedTotal,
+          ...(body.pickupSlotStart === undefined
+            ? {}
+            : { pickupSlotStart: body.pickupSlotStart }),
+          items: body.items.map((item) => ({
+            productId: item.productId,
+            priceChoiceId: item.priceChoiceId ?? null,
+            modifierOptionIds: item.modifierOptionIds,
+            quantity: item.quantity,
+          })),
+        },
+      });
+
+      return toOrderDto(order);
     } catch (error) {
       throwOrderError(error);
     }
@@ -372,7 +366,7 @@ function isItem(value: unknown): boolean {
     new Set(value.modifierOptionIds).size === value.modifierOptionIds.length &&
     typeof quantity === "number" &&
     Number.isInteger(quantity) &&
-    quantity >= 1
+    quantity >= minimumOrderItemQuantity
   );
 }
 

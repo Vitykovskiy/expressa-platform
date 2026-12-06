@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 
 import {
   createPushApi,
+  decodeVapidPublicKey,
   type PushSubscriptionRequest,
 } from "@/shared/api/push.api";
 import type { LogoutPushSubscription } from "@/shared/api/auth.api.types";
@@ -90,10 +91,15 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
               return;
             }
 
-            this.enrollment = {
-              registration,
-              applicationServerKey: toApplicationServerKey(publicKey),
-            };
+            const applicationServerKey = decodeVapidPublicKey(publicKey);
+
+            if (applicationServerKey === null) {
+              this.state = "failed_check";
+
+              return;
+            }
+
+            this.enrollment = { registration, applicationServerKey };
           }
 
           if (subscription === null) {
@@ -450,18 +456,6 @@ function toPushSubscription(value: PushSubscription): PushSubscriptionRequest {
     endpoint: value.endpoint,
     keys: { auth: toBase64(auth), p256dh: toBase64(p256dh) },
   };
-}
-
-function toApplicationServerKey(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const bytes = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-  const key = new Uint8Array(new ArrayBuffer(bytes.length));
-
-  for (const [index, character] of Array.from(bytes).entries()) {
-    key[index] = character.charCodeAt(0);
-  }
-
-  return key;
 }
 
 function toBase64(value: ArrayBuffer): string {

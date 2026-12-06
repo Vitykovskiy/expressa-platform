@@ -1,4 +1,5 @@
 import {
+  assertCurrentV3Product,
   assertV3ProductDetails,
   ProductAdminError,
 } from "../domain/product-admin.policy";
@@ -21,15 +22,9 @@ export class ManageSourceProductsUseCase {
       .runV3(
         async (repository) => {
           const before =
-            productId === null ? null : await repository.findV3ById(productId);
-
-          if (productId !== null && before === null) {
-            throw new ProductAdminError("PRODUCT_NOT_FOUND");
-          }
-
-          if (before?.archivedAt != null) {
-            throw new ProductAdminError("PRODUCT_ARCHIVED");
-          }
+            productId === null
+              ? null
+              : assertCurrentV3Product(await repository.findV3ById(productId));
 
           if (!(await repository.categoryExists(input.categoryId))) {
             throw new ProductAdminError("PRODUCT_CATEGORY_NOT_FOUND");

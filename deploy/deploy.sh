@@ -223,7 +223,8 @@ cp "$work/assets.sha256" "$receipt/assets.sha256"
 compose run --rm --no-deps -T -e "DATABASE_BINDING=$DATABASE_BINDING" backend dist/scripts/migrate-database.js inspect
 : "${MINIMUM_FREE_BYTES:?}"
 [[ "$MINIMUM_FREE_BYTES" =~ ^[1-9][0-9]*$ ]] || fail 'invalid free space reserve'
-mkdir -p "$BACKUP_DIRECTORY" "$BACKUP_METRICS_DIRECTORY"
+mkdir -p "$BACKUP_DIRECTORY"
+bash "$scripts/backup.sh" prepare-metrics
 docker_root="$(docker info --format '{{.DockerRootDir}}')"
 backup_path="$(realpath -e "$BACKUP_DIRECTORY")"
 volume_path="$(docker volume inspect --format '{{.Mountpoint}}' "$DATABASE_VOLUME")"

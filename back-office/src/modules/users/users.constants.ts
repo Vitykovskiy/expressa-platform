@@ -4,8 +4,6 @@ export const CUSTOMERS_ENDPOINT = "/api/v3/backoffice/customers";
 export const USER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const USER_PHONE_PATTERN = /^\+7\d{10}$/;
-export const USER_TIMESTAMP_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export const USER_COMMAND_ERRORS: Readonly<
   Record<string, { readonly status: number; readonly message: string }>

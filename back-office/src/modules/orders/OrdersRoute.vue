@@ -23,7 +23,7 @@
   >
     <template #details>
       <OperationsSkeleton
-        v-if="orders.detailLoading && orders.selectedOrder === null"
+        v-if="orders.selectedOrderPending"
         label="Загрузка заказа"
         v-bind="SKELETON_SHAPES.card"
       />

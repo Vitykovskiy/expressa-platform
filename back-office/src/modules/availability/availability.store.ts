@@ -124,6 +124,7 @@ export const useAvailabilityStore = defineStore("availability", () => {
       controller.signal,
     );
 
+    // При отмене чтение теряет владельца до возвращения сетевого результата.
     if (context !== owner || reading !== controller) {
       return;
     }
@@ -147,7 +148,7 @@ export const useAvailabilityStore = defineStore("availability", () => {
     }
 
     stale.value = true;
-    phase.value = outcome.kind === "cancelled" ? "idle" : "error";
+    phase.value = "error";
 
     if (outcome.kind === "session-expired") {
       sessionExpired.value = true;

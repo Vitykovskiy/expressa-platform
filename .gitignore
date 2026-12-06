@@ -12,3 +12,4 @@ node_modules/
 **/.playwright-cli/
 **/output/playwright/
 **/storybook-static/
+deploy/vps-access.env

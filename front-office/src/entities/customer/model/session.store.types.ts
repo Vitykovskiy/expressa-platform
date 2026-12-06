@@ -1,4 +1,4 @@
-import type { AuthApi, CurrentUser } from "@/shared/api/auth.api.types";
+import type { AuthApi } from "@/shared/api/auth.api.types";
 
 export type SessionStatus = "unknown" | "anonymous" | "authenticated";
 
@@ -7,10 +7,17 @@ export interface OtpRequestState {
   cooldownUntil: number;
 }
 
+export interface CustomerSessionProfile {
+  id: string;
+  phoneE164: string;
+  name: string | null;
+  registered: boolean;
+}
+
 export interface SessionState {
   accessToken: string | null;
   generation: number;
-  currentUser: CurrentUser | null;
+  currentUser: CustomerSessionProfile | null;
   errorMessage: string | null;
   otpRequestId: number;
   otpRequests: Partial<Record<string, OtpRequestState>>;

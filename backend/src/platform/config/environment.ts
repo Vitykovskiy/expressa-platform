@@ -11,7 +11,9 @@ import {
 import type {
   BootstrapAdministrator,
   DeliveryEnvironment,
+  ValidatedEnvironment,
 } from "./environment.types";
+import { parseStagingOtpAllowlist } from "./staging-otp-allowlist";
 
 function requireEnvironmentVariable(
   environment: NodeJS.ProcessEnv,
@@ -61,6 +63,14 @@ function validateDatabaseUrl(value: string): void {
 export function validateEnvironment(
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
+  validateEnvironmentVariables(environment);
+
+  return environment;
+}
+
+function validateEnvironmentVariables(
+  environment: NodeJS.ProcessEnv,
+): ValidatedEnvironment {
   const nodeEnvironment = requireEnvironmentVariable(environment, "NODE_ENV");
 
   if (!isDeliveryEnvironment(nodeEnvironment)) {
@@ -73,38 +83,38 @@ export function validateEnvironment(
   requireEnvironmentVariable(environment, "AUTH_OTP_PEPPER");
   validateVapidConfiguration(environment);
   getCorsOrigins(environment);
-  validateEnvironmentSpecificVariables(environment, nodeEnvironment);
 
-  return environment;
+  const administrators = getBootstrapAdministrators(environment);
+  const stagingOtpAllowlist = validateEnvironmentSpecificVariables(
+    environment,
+    nodeEnvironment,
+    administrators,
+  );
+
+  return { nodeEnvironment, administrators, stagingOtpAllowlist };
 }
 
 export function validatePersistentDeliveryEnvironment(
   environment: NodeJS.ProcessEnv,
 ): void {
-  validateEnvironment(environment);
-  if (
-    environment.NODE_ENV !== "development" &&
-    environment.NODE_ENV !== "staging"
-  ) {
+  const { nodeEnvironment, administrators, stagingOtpAllowlist } =
+    validateEnvironmentVariables(environment);
+
+  if (nodeEnvironment !== "development" && nodeEnvironment !== "staging") {
     throw new Error("Expected development or staging");
   }
-
-  const administrators = getBootstrapAdministrators(environment);
 
   if (administrators.length !== bootstrapAdminSlots.length) {
     throw new Error("Persistent delivery requires both named administrators");
   }
 
-  if (environment.NODE_ENV === "staging") {
-    const allowed = new Set(
-      environment.STAGING_TEST_PHONE_ALLOWLIST?.split(","),
+  if (
+    stagingOtpAllowlist !== undefined &&
+    administrators.some(({ phone }) => !stagingOtpAllowlist.has(phone))
+  ) {
+    throw new Error(
+      "Staging access policy must admit both bootstrap administrators",
     );
-
-    if (administrators.some(({ phone }) => !allowed.has(phone))) {
-      throw new Error(
-        "Staging access policy must admit both bootstrap administrators",
-      );
-    }
   }
 }
 
@@ -196,14 +206,14 @@ export function shouldUseSecureCookies(
 function validateEnvironmentSpecificVariables(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
-): void {
-  const administrators = getBootstrapAdministrators(environment);
+  administrators: readonly BootstrapAdministrator[],
+): ReadonlySet<string> | undefined {
   const smsProvider = environment.AUTH_SMS_PROVIDER;
 
   if (smsProvider === smsPilotProvider) {
     validateSmsPilotConfiguration(environment, nodeEnvironment, administrators);
 
-    return;
+    return undefined;
   }
 
   if (smsProvider !== undefined && smsProvider !== "") {
@@ -220,7 +230,7 @@ function validateEnvironmentSpecificVariables(
 
     validateOtpCode(environment, "AUTH_DEVELOPMENT_OTP");
 
-    return;
+    return undefined;
   }
 
   if (nodeEnvironment === "staging") {
@@ -232,26 +242,13 @@ function validateEnvironmentSpecificVariables(
 
     validateOtpCode(environment, "STAGING_TEST_OTP_CODE");
 
-    const allowlist = requireEnvironmentVariable(
-      environment,
-      "STAGING_TEST_PHONE_ALLOWLIST",
-    );
-    const phones = allowlist.split(",");
-
-    if (
-      phones.some((phone) => !phonePattern.test(phone)) ||
-      new Set(phones).size !== phones.length
-    ) {
-      throw new Error(
-        "Invalid environment variable: STAGING_TEST_PHONE_ALLOWLIST",
-      );
-    }
-
-    return;
+    return parseStagingOtpAllowlist(environment.STAGING_TEST_PHONE_ALLOWLIST);
   }
 
   requireEnvironmentVariable(environment, "SMS_RU_API_ID");
   requireEnvironmentVariable(environment, "SMS_RU_SENDER");
+
+  return undefined;
 }
 
 function validateSmsPilotConfiguration(
@@ -259,10 +256,6 @@ function validateSmsPilotConfiguration(
   nodeEnvironment: DeliveryEnvironment,
   administrators: readonly BootstrapAdministrator[],
 ): void {
-  if (nodeEnvironment === "staging") {
-    throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
-  }
-
   const key = requireEnvironmentVariable(environment, "SMS_PILOT_API_KEY");
 
   if (
@@ -283,7 +276,7 @@ function validateSmsPilotConfiguration(
     phonePattern,
   );
 
-  if (nodeEnvironment === "development") {
+  if (nodeEnvironment === "development" || nodeEnvironment === "staging") {
     if (administrators.length === 0) {
       throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
     }

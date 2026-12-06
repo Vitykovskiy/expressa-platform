@@ -13,13 +13,11 @@ import CartPage from "../pages/CartPage.vue";
 import MenuPage from "../pages/MenuPage.vue";
 import OrderPage from "../pages/OrderPage.vue";
 import OrdersPage from "../pages/OrdersPage.vue";
-import {
-  expiredOtpQueryReason,
-  routePaths,
-} from "@/shared/config/customer-routes.constants";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import {
+  getOtpCodeEntryRedirect,
   getSafeAuthReturnQuery,
   getSafeAuthReturnTo,
 } from "../shared/lib/auth-return";
@@ -116,20 +114,15 @@ const customerNavigationGuard: NavigationGuard = async (to) => {
   }
 
   if (destinationPath === routePaths.authCode) {
-    const expiresAt = sessionStore.otpExpiresAt;
-    const isOtpExpired =
-      expiresAt !== null && getSessionDependencies().now() >= expiresAt;
+    const redirect = getOtpCodeEntryRedirect(
+      sessionStore.otpExpiresAt,
+      getSessionDependencies().now(),
+      to.query.returnTo,
+      window.location.origin,
+    );
 
-    if (expiresAt === null || isOtpExpired) {
-      const returnTo = getSafeAuthReturnTo(to.query.returnTo);
-
-      return {
-        path: routePaths.authPhone,
-        query: {
-          returnTo,
-          reason: isOtpExpired ? expiredOtpQueryReason : undefined,
-        },
-      };
+    if (redirect !== null) {
+      return redirect;
     }
   }
 
