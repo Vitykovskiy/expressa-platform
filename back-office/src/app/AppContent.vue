@@ -53,13 +53,17 @@
             @click="confirmLogout"
           />
         </template>
-        <OperationsButton
-          v-else
-          class="account-settings__logout"
-          label="Выйти из аккаунта"
-          kind="secondary"
-          @click="requestLogout"
-        />
+        <template v-else-if="accountDialog === 'settings'">
+          <OperationsButton
+            class="account-settings__logout"
+            label="Выйти из аккаунта"
+            kind="secondary"
+            @click="requestLogout"
+          />
+          <p class="account-settings__version">
+            Версия приложения {{ appVersion }}
+          </p>
+        </template>
       </template>
     </OperationsModal>
     <OperationsModal
@@ -143,6 +147,8 @@ const settings = useSettingsStore();
 const notifications = useNotificationsStore();
 const layout = useTemplateRef<AppLayoutHandle>("layout");
 const content = useTemplateRef<globalThis.HTMLDivElement>("content");
+
+const appVersion = import.meta.env.APP_VERSION;
 const accountDialog = shallowRef<"settings" | "logout" | null>(null);
 let accountTrigger: globalThis.HTMLButtonElement | null = null;
 
@@ -328,6 +334,14 @@ onScopeDispose(() => {
 }
 .account-settings__logout {
   width: 100%;
+}
+.account-settings__version {
+  width: 100%;
+  margin: 0;
+  color: var(--color-foreground-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
 }
 .staff-content {
   flex: 1;

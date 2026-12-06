@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { version } from "./package.json";
 import {
   API_PROXY_TARGET,
   DEVELOPMENT_HOST,
@@ -8,6 +9,9 @@ import {
 
 export default defineConfig({
   plugins: [vue()],
+  define: {
+    "import.meta.env.APP_VERSION": JSON.stringify(version),
+  },
   server: {
     host: DEVELOPMENT_HOST,
     port: DEVELOPMENT_PORT,
