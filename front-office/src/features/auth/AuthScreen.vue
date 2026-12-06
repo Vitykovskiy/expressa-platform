@@ -32,6 +32,7 @@
         @update-phone="emit('updatePhone', $event)"
         @verify-otp="emit('verifyOtp', $event)"
       />
+      <slot name="footer" />
     </div>
   </section>
 </template>

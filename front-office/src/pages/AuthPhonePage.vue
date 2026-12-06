@@ -8,7 +8,11 @@
     :resend-remaining-seconds="resendRemainingSeconds"
     @send-code="requestOtp"
     @update-phone="updatePhone"
-  />
+  >
+    <template v-if="isProfileAuth" #footer>
+      <p class="auth-app-version">Версия приложения {{ appVersion }}</p>
+    </template>
+  </AuthScreen>
 </template>
 
 <script setup lang="ts">
@@ -35,6 +39,7 @@ const route = useRoute();
 const router = useRouter();
 const sessionStore = useSessionStore();
 const isProfileAuth = inject(profileAuthDialogKey, false);
+const appVersion = import.meta.env.APP_VERSION;
 const phone = shallowRef(sessionStore.pendingPhone ?? "");
 const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
@@ -145,3 +150,13 @@ function getContextDescription(): string | undefined {
   return undefined;
 }
 </script>
+
+<style scoped>
+.auth-app-version {
+  margin: 0;
+  color: var(--customer-text-strong-on-brand);
+  font-size: var(--customer-font-size-xs);
+  line-height: var(--customer-line-height-label);
+  text-align: center;
+}
+</style>
