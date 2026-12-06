@@ -22,26 +22,37 @@ export const useNotificationsStore = defineStore("notifications", () => {
   const firstEntryPrompt = shallowRef(false);
   const promptedIdentities = new Set<string>();
   const busy = shallowRef(false);
-  const permissionGranted = shallowRef(false);
+  const permission = shallowRef<NotificationPermission | null>(null);
+  const refreshFailed = shallowRef(false);
+  const preparedPush =
+    shallowRef<Awaited<ReturnType<typeof prepareNativePush>>>(null);
   const inspection = shallowRef<PushInspection | null>(null);
   const sessionExpired = shallowRef(false);
   let activeContext: PushContext | null = null;
-  let preparedPush: Awaited<ReturnType<typeof prepareNativePush>> = null;
   let subscriptionProof: PushProof | null = null;
 
   const enabled = computed(
     () =>
-      permissionGranted.value && inspection.value?.association === "current",
+      permission.value === "granted" &&
+      !refreshFailed.value &&
+      inspection.value?.association === "current",
+  );
+  const canEnable = computed(
+    () =>
+      preparedPush.value !== null &&
+      permission.value !== null &&
+      permission.value !== "denied",
   );
 
   function reset() {
     activeContext = null;
-    preparedPush = null;
+    preparedPush.value = null;
     subscriptionProof = null;
     open.value = false;
     firstEntryPrompt.value = false;
     busy.value = false;
-    permissionGranted.value = false;
+    permission.value = null;
+    refreshFailed.value = false;
     inspection.value = null;
     sessionExpired.value = false;
   }
@@ -82,19 +93,15 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return;
     }
 
-    if (globalThis.Notification.permission === "granted") {
-      await refresh(false);
+    await refresh(false);
 
-      if (
-        activeContext !== owner ||
-        inspection.value === null ||
-        enabled.value
-      ) {
-        return;
-      }
-    }
-
-    if (open.value) {
+    if (
+      activeContext !== owner ||
+      !canEnable.value ||
+      refreshFailed.value ||
+      enabled.value ||
+      open.value
+    ) {
       return;
     }
 
@@ -113,8 +120,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
   }
 
   async function prepare(requestContext: PushContext) {
-    if (preparedPush !== null) {
-      return preparedPush;
+    if (preparedPush.value !== null) {
+      return preparedPush.value;
     }
 
     const key = await readPushKey(requestContext.accessToken);
@@ -137,7 +144,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return null;
     }
 
-    preparedPush = prepared;
+    preparedPush.value = prepared;
 
     return prepared;
   }
@@ -196,17 +203,18 @@ export const useNotificationsStore = defineStore("notifications", () => {
   async function refresh(interactive = true) {
     const requestContext = activeContext;
 
-    if (
-      requestContext === null ||
-      (interactive && !open.value) ||
-      busy.value ||
-      !nativePushSupported()
-    ) {
+    if (requestContext === null || (interactive && !open.value) || busy.value) {
+      return;
+    }
+
+    readPermission();
+    refreshFailed.value = false;
+
+    if (permission.value === null || permission.value === "denied") {
       return;
     }
 
     busy.value = true;
-    permissionGranted.value = globalThis.Notification.permission === "granted";
 
     try {
       const prepared = await prepare(requestContext);
@@ -220,13 +228,9 @@ export const useNotificationsStore = defineStore("notifications", () => {
         }
       }
 
-      if (interactive) {
-        reportInspectionFailure(requestContext);
-      }
+      reportInspectionFailure(requestContext, interactive);
     } catch {
-      if (interactive) {
-        reportInspectionFailure(requestContext);
-      }
+      reportInspectionFailure(requestContext, interactive);
     } finally {
       if (activeContext === requestContext) {
         busy.value = false;
@@ -234,8 +238,23 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  function reportInspectionFailure(requestContext: PushContext) {
-    if (activeContext === requestContext && open.value) {
+  function readPermission() {
+    permission.value = nativePushSupported()
+      ? globalThis.Notification.permission
+      : null;
+  }
+
+  function reportInspectionFailure(
+    requestContext: PushContext,
+    interactive: boolean,
+  ) {
+    if (activeContext !== requestContext) {
+      return;
+    }
+
+    refreshFailed.value = true;
+
+    if (interactive && open.value) {
       notice.show("error", PUSH_MESSAGES.inspectionFailed, "notifications");
     }
   }
@@ -247,61 +266,34 @@ export const useNotificationsStore = defineStore("notifications", () => {
       return;
     }
 
-    notice.clear("notifications");
+    const prepared = preparedPush.value;
 
-    if (!nativePushSupported()) {
-      notice.show("info", PUSH_MESSAGES.unsupported, "notifications");
+    readPermission();
 
+    if (prepared === null || (value && !canEnable.value)) {
       return;
     }
+
+    notice.clear("notifications");
 
     const action = value ? "enable" : "disable";
 
     busy.value = true;
 
     try {
-      if (value) {
-        // Нативный запрос разрешения запускается прямо из жеста сотрудника.
-        const permission = await globalThis.Notification.requestPermission();
-
-        if (activeContext !== requestContext) {
-          return;
-        }
-
-        permissionGranted.value = permission === "granted";
-
-        if (!permissionGranted.value) {
-          notice.show("warning", PUSH_MESSAGES.denied, "notifications");
-
-          return;
-        }
-      }
-
-      const prepared = await prepare(requestContext);
+      // Safari требует вызова subscribe непосредственно из жеста.
+      const subscription = value
+        ? await prepared.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: prepared.key,
+          })
+        : await prepared.registration.pushManager.getSubscription();
 
       if (activeContext !== requestContext) {
         return;
       }
 
-      if (prepared === null) {
-        notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
-
-        return;
-      }
-
-      let subscription =
-        await prepared.registration.pushManager.getSubscription();
-
-      if (activeContext !== requestContext) {
-        return;
-      }
-
-      if (value && subscription === null) {
-        subscription = await prepared.registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: prepared.key,
-        });
-      }
+      readPermission();
 
       const association = await inspectSubscription(
         requestContext,
@@ -317,6 +309,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
 
         return;
       }
+
+      refreshFailed.value = false;
 
       if (association.association === "other") {
         if (value) {
@@ -342,9 +336,20 @@ export const useNotificationsStore = defineStore("notifications", () => {
         requestContext,
         subscription,
       );
-    } catch {
+    } catch (error) {
       if (activeContext === requestContext) {
-        notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
+        readPermission();
+
+        if (permission.value === "denied") {
+          notice.show("warning", PUSH_MESSAGES.denied, "notifications");
+        } else if (!(
+          value &&
+          permission.value === "default" &&
+          error instanceof DOMException &&
+          error.name === "NotAllowedError"
+        )) {
+          notice.show("error", PUSH_MESSAGES.failed[action], "notifications");
+        }
       }
     } finally {
       if (activeContext === requestContext) {
@@ -402,7 +407,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
   function logoutProofSupplier(
     requestContext: PushContext,
   ): LogoutProofSupplier {
-    const registration = preparedPush?.registration;
+    const registration = preparedPush.value?.registration;
     const confirmedProof = confirmedOwnProof(requestContext);
 
     return async (signal) => {
@@ -457,7 +462,10 @@ export const useNotificationsStore = defineStore("notifications", () => {
     dismissFirstEntryPrompt,
     enableFromFirstEntry,
     busy: readonly(busy),
+    permission: readonly(permission),
+    refreshFailed: readonly(refreshFailed),
     enabled,
+    canEnable,
     sessionExpired: readonly(sessionExpired),
     activate,
     reset,

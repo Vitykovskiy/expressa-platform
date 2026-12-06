@@ -36,47 +36,58 @@
             </div>
           </div>
           <section
-            class="account-settings__row account-settings__notifications"
+            class="account-settings__notifications"
             aria-labelledby="account-notifications-title"
           >
-            <div class="account-settings__row-content">
-              <h3 id="account-notifications-title">Уведомления о заказах</h3>
-              <p
-                id="account-notifications-state"
-                class="account-settings__status"
-              >
-                {{ notificationStatus }}
-              </p>
+            <div
+              class="account-settings__row account-settings__notification-head"
+            >
+              <div class="account-settings__row-content">
+                <h3 id="account-notifications-title">Уведомления о заказах</h3>
+                <p
+                  id="account-notifications-state"
+                  ref="notificationStatusElement"
+                  class="account-settings__status"
+                  aria-live="polite"
+                  tabindex="-1"
+                >
+                  {{ notificationStatus }}
+                </p>
+              </div>
+              <UiToggle
+                v-if="showToggle"
+                id="account-notifications-toggle"
+                label="Уведомления о заказах"
+                aria-describedby="account-notifications-state"
+                :model-value="isEnabled"
+                :disabled="
+                  isBusy || (!isEnabled && notifications.enrollment === null)
+                "
+                :loading="notifications.operation !== null"
+                @update:model-value="toggleNotifications"
+              />
             </div>
-            <UiToggle
-              v-if="showToggle"
-              label="Уведомления о заказах"
-              aria-describedby="account-notifications-state"
-              :model-value="isEnabled"
-              :disabled="
-                isBusy || (!isEnabled && notifications.enrollment === null)
-              "
-              :loading="notifications.operation !== null"
-              @update:model-value="toggleNotifications"
-            />
+            <div
+              v-if="notificationGuidance?.steps"
+              class="account-settings__instructions"
+            >
+              <AccountGuidanceSteps :steps="notificationGuidance.steps" />
+            </div>
+            <p
+              v-if="notificationGuidance?.note"
+              class="account-settings__status"
+            >
+              {{ notificationGuidance.note }}
+            </p>
           </section>
           <section
-            v-if="guidance.androidInstall"
+            v-if="androidInstallation"
             class="account-settings__install"
             aria-labelledby="account-install-title"
           >
-            <h3 id="account-install-title">
-              {{ guidance.androidInstall.title }}
-            </h3>
-            <p>{{ guidance.androidInstall.steps }}</p>
-            <p>
-              После установки откройте «Экспрессу» с главного экрана. Если ярлык
-              открывает сайт в браузере, приложение не установлено.
-            </p>
-            <p>
-              Если команды установки нет, продолжайте пользоваться сайтом в
-              браузере.
-            </p>
+            <h3 id="account-install-title">Установить «Экспрессу»</h3>
+            <AccountGuidanceSteps :steps="androidInstallation.steps" />
+            <p>{{ androidInstallation.note }}</p>
           </section>
           <footer class="account-settings__footer">
             <ui-btn
@@ -104,7 +115,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { LogOut, Smartphone, X } from "lucide-vue-next";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
@@ -113,7 +124,13 @@ import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import UiToggle from "@/shared/ui/customer/toggle/UiToggle.vue";
 import { rememberNotificationInvitationChoice } from "@/entities/customer/model/notification-invitation";
-import { getAccountGuidance } from "./account-install-guidance";
+import {
+  getAndroidInstallation,
+  getNotificationGuidance,
+  observeAccountPermission,
+  readAccountBrowser,
+} from "./account-install-guidance";
+import AccountGuidanceSteps from "./AccountGuidanceSteps.vue";
 import { accountSettingsDialogLabel } from "./AccountSettingsDialog.constants";
 import AccountVersions from "./AccountVersions.vue";
 import type {
@@ -127,36 +144,44 @@ const notifications = useOrderNotificationsStore();
 const isBusy = computed(
   () => notifications.operation !== null || props.logoutPending,
 );
-const isEnabled = computed(() => notifications.association === "current");
-const guidance = getAccountGuidance();
+const isEnabled = computed(
+  () =>
+    notifications.association === "current" &&
+    notifications.state !== "failed_check" &&
+    notifications.state !== "worker_unavailable" &&
+    "Notification" in window &&
+    Notification.permission === "granted",
+);
+const notificationStatusElement = useTemplateRef<HTMLParagraphElement>(
+  "notificationStatusElement",
+);
+const environment = readAccountBrowser();
+const androidInstallation = getAndroidInstallation(environment);
+const notificationGuidance = computed(() => {
+  const state = notifications.state;
+  const availability =
+    state === "denied" || state === "unsupported" ? state : null;
+
+  return getNotificationGuidance(environment, availability);
+});
 const showToggle = computed(
   () =>
-    !guidance.iosInstall &&
-    notifications.state !== "denied" &&
-    notifications.state !== "unsupported" &&
+    notificationGuidance.value === null &&
     (isEnabled.value ||
       notifications.enrollment !== null ||
       notifications.operation === "inspect"),
 );
 const notificationStatus = computed(() => {
-  if (guidance.iosInstall) {
-    return "В Safari нажмите «Поделиться» → «На экран “Домой”». Включите «Открывать как веб-приложение», если есть такой пункт, и нажмите «Добавить». Откройте «Экспрессу» с экрана «Домой» и включите уведомления в «Аккаунте». Нужна iOS или iPadOS 16.4 и новее.";
+  if (notificationGuidance.value) {
+    return notificationGuidance.value.status;
   }
 
-  if (notifications.state === "denied") {
-    return guidance.blocked;
-  }
-
-  if (notifications.state === "unsupported") {
-    return orderNotificationsMessages.unsupported;
-  }
-
-  if (notifications.operation === "inspect" && !isEnabled.value) {
+  if (notifications.operation === "inspect") {
     return "Проверяем доступность…";
   }
 
   if (!showToggle.value) {
-    return "Уведомления пока недоступны. Откройте «Аккаунт» снова, чтобы проверить.";
+    return "Не удалось проверить уведомления. Откройте «Аккаунт» снова.";
   }
 
   return isEnabled.value ? "Включены" : "Выключены";
@@ -171,11 +196,13 @@ const formattedPhone = computed(() =>
 watch(
   [() => props.modelValue, () => props.authenticated, () => props.accountId],
   ([open, authenticated, accountId], _previous, onCleanup) => {
-    if (!open || !authenticated || accountId === null || guidance.iosInstall) {
+    if (!open || !authenticated || accountId === null) {
       return;
     }
 
     const inspect = () => void notifications.inspect();
+
+    onCleanup(observeAccountPermission(inspect));
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("controllerchange", inspect);
@@ -192,19 +219,18 @@ watch(
   { immediate: true },
 );
 
-watch(
-  () => notifications.state,
-  (state) => {
-    if (
-      state === "failed_check" &&
-      props.modelValue &&
-      props.authenticated &&
-      notifications.accountId === props.accountId
-    ) {
-      emit("feedback", orderNotificationsMessages.failedInspection);
+watch(showToggle, async (visible) => {
+  if (
+    !visible &&
+    document.activeElement?.id === "account-notifications-toggle"
+  ) {
+    await nextTick();
+
+    if (props.modelValue && !showToggle.value) {
+      notificationStatusElement.value?.focus();
     }
-  },
-);
+  }
+});
 
 watch(
   () => props.logoutError,
@@ -237,17 +263,10 @@ async function toggleNotifications(): Promise<void> {
     return;
   }
 
-  if (notifications.state === "denied") {
-    emit("feedback", guidance.blocked);
-  } else if (notifications.state === "unsupported") {
-    emit("feedback", orderNotificationsMessages.unsupported);
-  } else if (isEnabled.value === wasEnabled) {
-    emit(
-      "feedback",
-      wasEnabled
-        ? orderNotificationsMessages.failedDisable
-        : orderNotificationsMessages.failedEnable,
-    );
+  if (notifications.state === "failed_enable") {
+    emit("feedback", orderNotificationsMessages.failedEnable);
+  } else if (notifications.state === "failed_disable") {
+    emit("feedback", orderNotificationsMessages.failedDisable);
   }
 }
 </script>
@@ -337,11 +356,21 @@ async function toggleNotifications(): Promise<void> {
   font-size: var(--customer-font-size-body);
 }
 .account-settings__notifications {
+  display: grid;
   gap: var(--customer-space-6);
   padding: var(--customer-space-7);
   background: var(--customer-surface-account-preference);
   border-radius: var(--customer-radius-md);
 }
+.account-settings__notification-head {
+  min-height: 44px;
+}
+
+.account-settings__instructions {
+  padding-top: var(--customer-space-6);
+  border-top: 1px solid var(--customer-border-account);
+}
+
 .account-settings__notifications h3 {
   font-size: var(--customer-font-size-md);
   font-weight: var(--customer-font-weight-extrabold);

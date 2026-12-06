@@ -225,13 +225,29 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           this.version = response.version;
           this.association = "current";
           this.state = "on_current";
-        } catch {
+        } catch (error) {
           if (!this.owns(snapshot)) {
             return;
           }
 
           if (subscription === null) {
-            this.state = getPushUnavailableState() ?? "failed_enable";
+            const unavailable = getPushUnavailableState();
+            const dismissed =
+              error instanceof DOMException &&
+              error.name === "NotAllowedError" &&
+              "Notification" in window &&
+              Notification.permission === "default";
+
+            if (unavailable !== null) {
+              this.state = unavailable;
+            } else if (dismissed) {
+              this.state =
+                snapshot.association === "other"
+                  ? "other_account"
+                  : "off_current";
+            } else {
+              this.state = "failed_enable";
+            }
 
             return;
           }
