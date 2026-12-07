@@ -33,6 +33,8 @@ if (isServiceWorker()) {
     event.waitUntil(
       self.registration.showNotification(notification.title, {
         body: notification.body,
+        icon: "/icon-kiosk-192.png",
+        badge: "/notification-badge-kiosk-96.png",
         data: { orderId: notification.orderId },
       }),
     );

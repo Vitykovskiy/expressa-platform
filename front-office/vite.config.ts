@@ -30,7 +30,12 @@ export default defineConfig({
           "assets/startup-kiosk-*.{gif,png}",
         ],
       },
-      includeAssets: ["icon.svg", "icon-kiosk-192.png", "icon-kiosk-512.png"],
+      includeAssets: [
+        "icon.svg",
+        "icon-kiosk-192.png",
+        "icon-kiosk-512.png",
+        "notification-badge-kiosk-96.png",
+      ],
       manifest: {
         name: "Экспресса",
         short_name: "Экспресса",
