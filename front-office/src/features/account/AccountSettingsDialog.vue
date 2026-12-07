@@ -309,6 +309,7 @@ async function toggleNotifications(): Promise<void> {
   gap: var(--customer-space-9);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 .account-settings__install {
   display: grid;
