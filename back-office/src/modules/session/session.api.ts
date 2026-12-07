@@ -1,10 +1,14 @@
 import { parseApiHttpError } from "../../shared/api/http-error";
 import { requestApi } from "../../shared/api/request";
-import type { ApiResult } from "../../shared/api/request.types";
+import type {
+  ApiRequestOptions,
+  ApiResult,
+} from "../../shared/api/request.types";
 import {
   INVALID_BEARER_HEADER_CHARACTERS,
   SESSION_ACCOUNT_ID_PATTERN,
   SESSION_ENDPOINTS,
+  STAFF_REFRESH_COOKIE_LOCK,
 } from "./session.constants";
 import type {
   AccessTokenDto,
@@ -21,7 +25,7 @@ export async function verifySession(
   code: string,
   signal: AbortSignal,
 ): Promise<VerifySessionOutcome> {
-  const response = await requestApi(SESSION_ENDPOINTS.verify, {
+  const response = await requestWithRefreshCookie(SESSION_ENDPOINTS.verify, {
     method: "POST",
     body: { phone, code, context: "staff" },
     signal,
@@ -49,7 +53,7 @@ export async function verifySession(
 export async function refreshSession(
   signal: AbortSignal,
 ): Promise<RefreshSessionOutcome> {
-  const response = await requestApi(SESSION_ENDPOINTS.refresh, {
+  const response = await requestWithRefreshCookie(SESSION_ENDPOINTS.refresh, {
     method: "POST",
     signal,
   });
@@ -106,13 +110,35 @@ export async function endSession(
   signal: AbortSignal,
   pushSubscription: LogoutPushProof | null,
 ): Promise<boolean> {
-  const response = await requestApi(SESSION_ENDPOINTS.logout, {
+  const response = await requestWithRefreshCookie(SESSION_ENDPOINTS.logout, {
     method: "POST",
     body: { pushSubscription },
     signal,
   });
 
   return response.kind === "no-content" && response.status === 204;
+}
+
+async function requestWithRefreshCookie(
+  endpoint: string,
+  options: ApiRequestOptions & { readonly signal: AbortSignal },
+): Promise<ApiResult> {
+  const locks = globalThis.navigator.locks;
+
+  if (locks === undefined) {
+    return requestApi(endpoint, options);
+  }
+
+  try {
+    // При параллельном refresh старая cookie считается повторно использованной.
+    return await locks.request(
+      STAFF_REFRESH_COOKIE_LOCK,
+      { signal: options.signal },
+      () => requestApi(endpoint, options),
+    );
+  } catch {
+    return { kind: options.signal.aborted ? "aborted" : "network-error" };
+  }
 }
 
 function readTokenResponse(response: ApiResult): TokenResponse {

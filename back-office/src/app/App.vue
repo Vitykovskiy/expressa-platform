@@ -5,7 +5,7 @@
       :key="sessionKey"
       :session="staffSession"
       @logout="logout"
-      @session-expired="expireStaffSession"
+      @session-expired="recoverStaffSession"
     />
     <SessionRouteState
       v-if="showRouteState"
@@ -92,12 +92,13 @@ const loggingOut = shallowRef(false);
 const isLogin = computed(() => route.name === "login");
 const notificationIntent = shallowRef<NativeOrderIntent | null>(null);
 const notificationMessage = shallowRef("");
-const domains = useApplicationDomains(expireStaffSession, online);
+const domains = useApplicationDomains(recoverStaffSession, online);
 let intentBinding: NativeIntentBinding | null = null;
 let selectedIntentConsumption: Promise<boolean> | null = null;
 let bindingEpoch = 0;
 let receptionEpoch = 0;
 let disposed = false;
+let recoveringStaffSession = false;
 
 const staffSession = computed(() =>
   session.state.kind === "staff" ? session.state.session : null,
@@ -455,8 +456,29 @@ async function openNotification(noticeId: string | number) {
   }
 }
 
-function expireStaffSession() {
-  session.invalidate();
+function recoverStaffSession() {
+  if (session.state.kind !== "staff") {
+    return;
+  }
+
+  recoveringStaffSession = true;
+
+  // Не обновляем cookie в фоне из-за истёкшего токена в запросе раздела.
+  if (globalThis.document.visibilityState === "visible") {
+    void restoreSession();
+  }
+}
+
+function resumeStaffSession() {
+  const current = staffSession.value;
+
+  if (current === null) {
+    return;
+  }
+
+  if (recoveringStaffSession || current.accessTokenExpiresAt <= Date.now()) {
+    recoverStaffSession();
+  }
 }
 
 async function logout() {
@@ -512,7 +534,11 @@ async function restoreSession() {
 
   if (outcome.kind === "denied") {
     notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
+  } else if (outcome.kind === "anonymous" && recoveringStaffSession) {
+    notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
   }
+
+  recoveringStaffSession = false;
 }
 
 watch(
@@ -525,10 +551,6 @@ watch(
     if (kind !== "staff") {
       notificationIntent.value = null;
       globalThis.document.title = ADMIN_APP_NAME;
-    }
-
-    if (!disposed && previous === "staff" && kind === "anonymous") {
-      notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
     }
   },
   { flush: "sync" },
@@ -581,13 +603,22 @@ if ("serviceWorker" in globalThis.navigator) {
   );
 }
 
-onMounted(restoreSession);
+onMounted(() => {
+  globalThis.document.addEventListener("visibilitychange", resumeStaffSession);
+  globalThis.addEventListener("pageshow", resumeStaffSession);
+  void restoreSession();
+});
 
 onScopeDispose(() => {
   disposed = true;
   void bindNativeIntent();
   removeNavigationError();
   removeNavigationComplete();
+  globalThis.document.removeEventListener(
+    "visibilitychange",
+    resumeStaffSession,
+  );
+  globalThis.removeEventListener("pageshow", resumeStaffSession);
   notice.clear();
 
   if ("serviceWorker" in globalThis.navigator) {

@@ -23,14 +23,12 @@ export const useSessionStore = defineStore("session", () => {
   const state = shallowRef<SessionState>({ kind: "anonymous" });
   // Контроллер обозначает текущую операцию: после invalidate её ответы не меняют сеанс.
   let activeRequest: AbortController | null = null;
-  let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
   function invalidate() {
     const request = activeRequest;
 
     activeRequest = null;
     request?.abort();
-    clearExpiryTimer();
     state.value = { kind: "anonymous" };
   }
 
@@ -97,11 +95,6 @@ export const useSessionStore = defineStore("session", () => {
     return ended;
   }
 
-  function clearExpiryTimer() {
-    clearTimeout(expiryTimer);
-    expiryTimer = undefined;
-  }
-
   function beginSessionRequest(): AbortController | null {
     if (activeRequest !== null) {
       return null;
@@ -110,7 +103,6 @@ export const useSessionStore = defineStore("session", () => {
     const controller = new AbortController();
 
     activeRequest = controller;
-    clearExpiryTimer();
     state.value = { kind: "pending" };
 
     return requestIsActive(controller) ? controller : null;
@@ -179,20 +171,18 @@ export const useSessionStore = defineStore("session", () => {
       return { kind: "denied" };
     }
 
-    const remainingMs = expiresAt - Date.now();
-
-    if (remainingMs <= 0) {
+    if (expiresAt <= Date.now()) {
       state.value = { kind: "anonymous" };
 
       return { kind: "anonymous" };
     }
 
-    expiryTimer = setTimeout(invalidate, remainingMs);
     state.value = {
       kind: "staff",
       session: {
         identity: { id, employee: { role: employee.role } },
         accessToken,
+        accessTokenExpiresAt: expiresAt,
       },
     };
 
