@@ -2,13 +2,13 @@
 title: "Работа с Git и поставка"
 type: convention
 owner: root
-last_verified: 2026-10-21
+last_verified: 2026-12-07
 sources:
   - ../../AGENTS.md
   - ../70-deployment/Release-and-version-compatibility.md
 knowledge_role: requirements
 scope: system
-updated: 2026-10-21
+updated: 2026-12-07
 ---
 
 # Работа с Git и поставка
@@ -19,7 +19,7 @@ updated: 2026-10-21
 
 ## Фактическая линия поставки
 
-Поддерживаемая development-поставка идёт из текущего `main` по правилам выпуска. Стратегия Barsim `main/develop/task`, отдельная `develop` и tracker-префикс не переносятся в Expressa. Эта нота не вводит новую обязательную веточную схему. Перед работой учитывайте текущие branch/status и существующие пользовательские изменения; чужая работа не откатывается.
+Push в `development` запускает сборку и поставку development. Push в `main` запускает сборку staging. Обновление staging выполняется вручную по правилам выпуска. Стратегия Barsim `main/develop/task`, отдельная `develop` и tracker-префикс не переносятся в Expressa. Перед работой учитывайте текущие branch/status и существующие пользовательские изменения; чужая работа не откатывается.
 
 ## Интеграция результата
 

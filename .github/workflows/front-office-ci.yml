@@ -2,6 +2,11 @@ name: Front-office CI
 
 on:
   workflow_call:
+    inputs:
+      vite_app_env:
+        type: string
+      vite_api_base_url:
+        type: string
   pull_request:
     branches: [main]
     paths:
@@ -13,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: front-office-ci-${{ github.event.pull_request.number || github.ref }}
+  group: front-office-ci-${{ github.event.pull_request.number || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -24,8 +29,8 @@ jobs:
       run:
         working-directory: front-office
     env:
-      VITE_APP_ENV: local
-      VITE_API_BASE_URL: http://127.0.0.1:3000
+      VITE_APP_ENV: ${{ inputs.vite_app_env || 'local' }}
+      VITE_API_BASE_URL: ${{ inputs.vite_api_base_url || 'http://127.0.0.1:3000' }}
     steps:
       - name: Checkout
         # Версия actions/checkout: v5.1.0.

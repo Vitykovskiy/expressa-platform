@@ -1,0 +1,21 @@
+name: Staging build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    uses: ./.github/workflows/backend-ci.yml
+  front:
+    uses: ./.github/workflows/front-office-ci.yml
+    with:
+      vite_app_env: staging
+      vite_api_base_url: /
+  back:
+    uses: ./.github/workflows/back-office-ci.yml
+    with:
+      vite_api_base_url: /

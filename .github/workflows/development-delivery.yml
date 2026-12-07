@@ -2,7 +2,7 @@ name: Persistent delivery
 
 on:
   push:
-    branches: [main]
+    branches: [development]
   workflow_dispatch:
     inputs:
       target:
