@@ -9,7 +9,7 @@
     <CustomerShell
       v-if="ready && (rendersHome || startupPhase !== 'visible')"
       ref="customerShell"
-      :inert="startupPhase === 'visible'"
+      :inert="startupPhase !== 'done'"
       :active-destination="activeDestination"
       :active-orders-count="activeOrdersCount"
       :cart-count="cartStore.itemCount"
