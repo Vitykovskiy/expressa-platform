@@ -25,7 +25,7 @@ import animation from "./assets/startup-kiosk.gif";
 import poster from "./assets/startup-kiosk.png";
 import {
   startupArtworkTimeoutMs,
-  startupCycleDurationMs,
+  startupSnowPassEndMs,
 } from "./StartupSplash.constants";
 
 const emit = defineEmits<{ cycleComplete: [] }>();
@@ -49,7 +49,7 @@ function startCycle() {
 
   cycleState = "running";
   window.clearTimeout(completionTimer);
-  completionTimer = window.setTimeout(completeCycle, startupCycleDurationMs);
+  completionTimer = window.setTimeout(completeCycle, startupSnowPassEndMs);
 }
 
 onMounted(() => {
