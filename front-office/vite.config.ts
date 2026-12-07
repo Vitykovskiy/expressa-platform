@@ -24,6 +24,12 @@ export default defineConfig({
       srcDir: "src/app",
       filename: "push-notifications.ts",
       registerType: "prompt",
+      injectManifest: {
+        globPatterns: [
+          "**/*.{js,wasm,css,html}",
+          "assets/startup-kiosk-*.{gif,png}",
+        ],
+      },
       includeAssets: ["icon.svg", "icon-kiosk-192.png", "icon-kiosk-512.png"],
       manifest: {
         name: "Экспресса",

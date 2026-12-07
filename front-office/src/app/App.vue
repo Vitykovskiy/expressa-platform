@@ -1,23 +1,15 @@
 <template>
   <VApp>
-    <main v-if="!ready" class="session-boundary" aria-busy="true">
-      <v-progress-circular
-        class="ui-progress"
-        :size="160"
-        :width="2"
-        aria-label="Загрузка"
-        aria-busy="true"
-        color="surface"
-        indeterminate
-      >
-        <div class="session-boundary__mark">
-          <img src="/icon.svg" width="108" height="108" alt="" />
-        </div>
-      </v-progress-circular>
-    </main>
+    <Transition name="startup" @after-leave="startupPhase = 'done'">
+      <StartupSplash
+        v-if="startupPhase === 'visible'"
+        @cycle-complete="startupCycleComplete = true"
+      />
+    </Transition>
     <CustomerShell
-      v-else
+      v-if="ready && (rendersHome || startupPhase !== 'visible')"
       ref="customerShell"
+      :inert="startupPhase === 'visible'"
       :active-destination="activeDestination"
       :active-orders-count="activeOrdersCount"
       :cart-count="cartStore.itemCount"
@@ -59,7 +51,7 @@
       </template>
     </AccountSettingsDialog>
     <AuthDialog
-      :open="authDialogOpen"
+      :open="startupPhase === 'done' && authDialogOpen"
       :compact="compactAuthDialog"
       :style="notificationStyle"
       @close="closeAuthDialog"
@@ -71,7 +63,7 @@
       </template>
     </AuthDialog>
     <UiNotification
-      v-if="currentNotice"
+      v-if="startupPhase === 'done' && currentNotice"
       :key="currentNotice.id"
       :message="currentNotice.message"
       :variant="currentNotice.variant"
@@ -98,6 +90,7 @@ import { VApp } from "vuetify/components";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import StartupSplash from "./StartupSplash.vue";
 import { useCustomerViewport } from "./useCustomerViewport";
 import { useActiveOrderCount } from "./useActiveOrderCount";
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
@@ -189,6 +182,8 @@ if (apiClient !== undefined) {
 
 const activeOrdersCount = useActiveOrderCount();
 const ready = ref(false);
+const startupCycleComplete = ref(false);
+const startupPhase = ref<"visible" | "leaving" | "done">("visible");
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
 const observedMenuScreen = ref<MenuFlowScreen>({ id: "root" });
 const logoutPending = ref(false);
@@ -214,6 +209,25 @@ const backgroundRoute = computed(() => {
 
   return { ...resolved, name: resolved.name ?? undefined };
 });
+const rendersHome = computed(
+  () => (backgroundRoute.value ?? route).path === routePaths.home,
+);
+const menuSettled = computed(
+  () => menuStore.status === "ready" || menuStore.status === "error",
+);
+const startupCanLeave = computed(
+  () =>
+    ready.value &&
+    startupCycleComplete.value &&
+    (!rendersHome.value || menuSettled.value),
+);
+
+watch(startupCanLeave, (canLeave) => {
+  if (canLeave && startupPhase.value === "visible") {
+    startupPhase.value = "leaving";
+  }
+});
+
 const authDialogOpen = computed(() => backgroundRoute.value !== null);
 const viewportHeight = useCustomerViewport();
 const compactAuthDialog = computed(
@@ -539,27 +553,17 @@ async function resumeRegistration(): Promise<void> {
 </script>
 
 <style scoped>
-.session-boundary {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
-  padding: var(--customer-space-8);
-  color: var(--customer-text);
-  background: var(--customer-background);
+.startup-leave-active {
+  transition: opacity 360ms ease-out;
 }
 
-.session-boundary__mark {
-  position: relative;
-  display: flex;
+.startup-leave-to {
+  opacity: 0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .session-boundary__mark::after {
-    position: absolute;
-    inset: 0;
-    background: center / contain no-repeat url("./assets/kiosk-snow.png");
-    pointer-events: none;
-    content: "";
+@media (prefers-reduced-motion: reduce) {
+  .startup-leave-active {
+    transition: none;
   }
 }
 </style>
