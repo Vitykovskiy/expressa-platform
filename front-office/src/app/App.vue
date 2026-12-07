@@ -554,7 +554,7 @@ async function resumeRegistration(): Promise<void> {
 
 <style scoped>
 .startup-leave-active {
-  transition: opacity 360ms ease-out;
+  transition: opacity 240ms ease-out;
 }
 
 .startup-leave-to {

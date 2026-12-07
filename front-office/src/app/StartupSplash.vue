@@ -12,7 +12,7 @@
         height="844"
         alt=""
         @load="startCycle"
-        @error="startCycle"
+        @error="completeCycle"
       />
     </picture>
   </div>
@@ -29,26 +29,37 @@ import {
 } from "./StartupSplash.constants";
 
 const emit = defineEmits<{ cycleComplete: [] }>();
-let cycleStarted = false;
+let cycleState: "pending" | "running" | "complete" = "pending";
 let completionTimer: number | undefined;
 
 function completeCycle() {
-  cycleStarted = true;
+  if (cycleState === "complete") {
+    return;
+  }
+
+  cycleState = "complete";
+  window.clearTimeout(completionTimer);
   emit("cycleComplete");
 }
 
 function startCycle() {
-  if (cycleStarted) {
+  if (cycleState !== "pending") {
     return;
   }
 
-  cycleStarted = true;
+  cycleState = "running";
   window.clearTimeout(completionTimer);
   completionTimer = window.setTimeout(completeCycle, startupCycleDurationMs);
 }
 
 onMounted(() => {
-  if (!cycleStarted) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    completeCycle();
+
+    return;
+  }
+
+  if (cycleState === "pending") {
     // Если арт не загрузился, готовое приложение всё равно должно открыться.
     completionTimer = window.setTimeout(completeCycle, startupArtworkTimeoutMs);
   }
