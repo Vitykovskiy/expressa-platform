@@ -2,7 +2,7 @@
   <div class="staff-navigation" :class="{ administrator }">
     <nav class="desktop-navigation" aria-label="Разделы сотрудника">
       <div class="navigation-brand">
-        <p class="brand-name">Expressa</p>
+        <p class="brand-name">{{ ADMIN_APP_NAME }}</p>
         <p class="brand-role">
           {{ administrator ? "Администратор" : "Бариста" }}
         </p>
@@ -55,6 +55,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import { ADMIN_APP_NAME } from "../shared/app-name.constants";
 import type {
   AppNavigationProps,
   AppNavigationSlots,

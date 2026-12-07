@@ -3,11 +3,17 @@
     <main v-if="!ready" class="session-boundary" aria-busy="true">
       <v-progress-circular
         class="ui-progress"
+        :size="160"
+        :width="2"
         aria-label="Загрузка"
         aria-busy="true"
         color="surface"
         indeterminate
-      />
+      >
+        <div class="session-boundary__mark">
+          <img src="/icon.svg" width="108" height="108" alt="" />
+        </div>
+      </v-progress-circular>
     </main>
     <CustomerShell
       v-else
@@ -540,5 +546,20 @@ async function resumeRegistration(): Promise<void> {
   padding: var(--customer-space-8);
   color: var(--customer-text);
   background: var(--customer-background);
+}
+
+.session-boundary__mark {
+  position: relative;
+  display: flex;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-boundary__mark::after {
+    position: absolute;
+    inset: 0;
+    background: center / contain no-repeat url("./assets/kiosk-snow.png");
+    pointer-events: none;
+    content: "";
+  }
 }
 </style>

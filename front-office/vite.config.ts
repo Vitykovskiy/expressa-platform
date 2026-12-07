@@ -24,7 +24,7 @@ export default defineConfig({
       srcDir: "src/app",
       filename: "push-notifications.ts",
       registerType: "prompt",
-      includeAssets: ["icon.svg", "icon-192.png", "icon-512.png"],
+      includeAssets: ["icon.svg", "icon-kiosk-192.png", "icon-kiosk-512.png"],
       manifest: {
         name: "Экспресса",
         short_name: "Экспресса",
@@ -33,12 +33,12 @@ export default defineConfig({
         display: "standalone",
         icons: [
           {
-            src: "icon-192.png",
+            src: "icon-kiosk-192.png",
             sizes: "192x192",
             type: "image/png",
           },
           {
-            src: "icon-512.png",
+            src: "icon-kiosk-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "any maskable",

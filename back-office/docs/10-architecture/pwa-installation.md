@@ -10,6 +10,7 @@ sources:
   - ../../public/manifest.webmanifest
   - ../../public/pwa/icon-192.png
   - ../../public/pwa/icon-512.png
+  - ../../public/pwa/icon.svg
   - ../../src/app/App.vue
   - ../../src/app/router.ts
   - ../../src/app/bootstrap.ts
@@ -26,7 +27,7 @@ sources:
 
 [HTML-вход](../../index.html) подключает локальный
 [manifest](../../public/manifest.webmanifest). Браузер устанавливает
-`Expressa Admin` своими средствами; отдельного экрана или кнопки установки
+`Экспресса.Админ` своими средствами; отдельного экрана или кнопки установки
 в приложении нет. Исходная предварительная загрузка иконки ошибки сохранена.
 
 `start_url` и `scope` равны `/` на текущем origin; `display` — `standalone`.
@@ -35,10 +36,9 @@ readiness до mount persistent App. Manifest сохраняет start_url `/`,
 который redirect на /orders; установка не предоставляет роль. Сеанс
 восстанавливает существующий владелец через сервер, а не manifest.
 
-Иконки PNG 192×192 и 512×512 используют исходный wordmark `Expressa`
-из [Figma, узел 36:163](https://www.figma.com/design/ZAOqxmGZksdKhQwEjaOrHG/Expressa-Admin-Design-System?node-id=36-163).
-Нативный экспорт помещён на квадратный белый фон без перерисовки надписи.
-`purpose: any` не обещает безопасную обрезку как у maskable-иконки.
+Иконки PNG 192×192 и 512×512 показывают [киоск](../../public/pwa/icon.svg)
+тёмным цветом на белом фоне. В manifest вариант 512×512 рассчитан на
+системную маску. HTML-вход указывает PNG 192×192 как `apple-touch-icon`.
 
 ## Наблюдаемые границы
 

@@ -126,6 +126,7 @@ import {
   watch,
 } from "vue";
 import AppLayout from "../layouts/AppLayout.vue";
+import { ADMIN_APP_NAME } from "../shared/app-name.constants";
 import OperationsScreenState from "../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsButton from "../shared/ui/operations/OperationsButton.vue";
@@ -165,7 +166,7 @@ const context = computed(() => ({
   identityId: props.session.identity.id,
   accessToken: props.session.accessToken,
 }));
-const title = computed(() => route.meta.title ?? "Expressa");
+const title = computed(() => route.meta.title ?? ADMIN_APP_NAME);
 const routeRefusal = computed(() =>
   route.meta.administratorOnly && !administrator.value
     ? "Раздел доступен только администратору."
@@ -188,7 +189,7 @@ const navigation = computed(() =>
     return [
       {
         ...item,
-        label: meta.title ?? "Expressa",
+        label: meta.title ?? ADMIN_APP_NAME,
         to: {
           name: item.section,
           query: route.query,
@@ -255,7 +256,9 @@ async function activateSection() {
   const selected = section.value;
 
   activateSectionOwners();
-  globalThis.document.title = `${title.value} — Expressa`;
+  globalThis.document.title = route.meta.title
+    ? `${title.value} — ${ADMIN_APP_NAME}`
+    : ADMIN_APP_NAME;
   await focusSectionAfterRender(selected);
 }
 

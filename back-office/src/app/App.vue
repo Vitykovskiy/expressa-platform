@@ -77,6 +77,7 @@ import AppContent from "./AppContent.vue";
 import SessionRouteState from "./SessionRouteState.vue";
 import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
+import { ADMIN_APP_NAME } from "../shared/app-name.constants";
 import { useApplicationDomains } from "./useApplicationDomains";
 
 const session = useSessionStore();
@@ -523,7 +524,7 @@ watch(
 
     if (kind !== "staff") {
       notificationIntent.value = null;
-      globalThis.document.title = "Expressa Admin";
+      globalThis.document.title = ADMIN_APP_NAME;
     }
 
     if (!disposed && previous === "staff" && kind === "anonymous") {

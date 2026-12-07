@@ -1,6 +1,6 @@
 <template>
   <section class="auth-card" aria-labelledby="auth-title">
-    <p class="brand">Expressa Admin</p>
+    <p class="brand">{{ ADMIN_APP_NAME }}</p>
     <h1 id="auth-title" class="title">
       {{ isPhone ? "Вход для сотрудников" : "Подтверждение входа" }}
     </h1>
@@ -134,6 +134,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, useTemplateRef } from "vue";
+import { ADMIN_APP_NAME } from "../../../shared/app-name.constants";
 import { usePhoneField } from "../../../shared/ui/phone/usePhoneField";
 import { AUTH_MESSAGES } from "../useAuthEntry.constants";
 import arrowIcon from "./assets/arrow-left.svg";
@@ -320,7 +321,6 @@ onMounted(async () => {
   font-weight: 500;
   line-height: 18px;
   letter-spacing: 0.6px;
-  text-transform: uppercase;
 }
 .title {
   margin: 4px 0 0;
