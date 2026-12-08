@@ -9,14 +9,11 @@ import type {
   OtpChallengeDraft,
   OtpChallengeReservation,
   OtpAuthentication,
-  OtpRecipient,
   OtpRequest,
   OtpReservationRateLimit,
-  PreparedOtpDelivery,
   SessionLogout,
   SessionRotation,
   SessionWithUser,
-  StaffOtpDispatchResult,
   StoredOtpChallenge,
 } from "../application/auth-repository.types";
 import type { LogoutPushSubscription } from "../application/logout.use-case.types";
@@ -40,7 +37,6 @@ import {
 import type {
   AuthClientLease,
   DatabaseRow,
-  StaffOtpReservation,
 } from "./postgres-auth.repository.types";
 import {
   databaseNetworkErrorCodes,
@@ -200,63 +196,6 @@ async function withOtpRateLimit<Result>(
 
 export class PostgresAuthRepository implements AuthRepository {
   constructor(private readonly pool: Pool) {}
-
-  async reserveStaffOtpAndStart(
-    recipient: OtpRecipient,
-    prepareDelivery: (sentAt: Date) => PreparedOtpDelivery,
-  ): Promise<StaffOtpDispatchResult> {
-    const lease = await checkoutPostgresClient(this.pool);
-    const { client } = lease;
-    let membershipUnlockConfirmed = false;
-
-    try {
-      lease.throwIfConnectionFailed();
-      // Та же блокировка, что у команд изменения доступа, удерживается и после COMMIT.
-      await client.query(
-        "SELECT pg_advisory_lock_shared(hashtextextended($1, 0))",
-        [staffUsersMembershipLock],
-      );
-      const reservation = await this.reserveStaffOtp(
-        lease,
-        recipient,
-        prepareDelivery,
-      );
-
-      if (lease.connectionFailure !== undefined) {
-        // Подтверждённый COMMIT сохраняется. Без удерживаемого допуска отправку не начинаем.
-        return reservation.status === "created"
-          ? { status: "admission_lost", membershipUnlockFailed: true }
-          : { ...reservation, membershipUnlockFailed: true };
-      }
-
-      const result =
-        reservation.status === "created"
-          ? await this.startReservedStaffOtp(lease, reservation.delivery)
-          : reservation;
-
-      if (result.status === "admission_lost") {
-        return result;
-      }
-
-      try {
-        const unlock = await client.query<{ unlocked: boolean }>(
-          "SELECT pg_advisory_unlock_shared(hashtextextended($1, 0)) AS unlocked",
-          [staffUsersMembershipLock],
-        );
-
-        membershipUnlockConfirmed = unlock.rows[0]?.unlocked === true;
-      } catch {
-        // Неясное освобождение закрывает соединение. Результат отправки всё равно обрабатывается.
-        return { ...result, membershipUnlockFailed: true };
-      }
-
-      return membershipUnlockConfirmed
-        ? result
-        : { ...result, membershipUnlockFailed: true };
-    } finally {
-      lease.release(!membershipUnlockConfirmed);
-    }
-  }
 
   async recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void> {
     await this.withTransaction((client) =>
@@ -645,77 +584,6 @@ export class PostgresAuthRepository implements AuthRepository {
     } finally {
       lease.release(discardClient);
     }
-  }
-
-  private async reserveStaffOtp(
-    lease: AuthClientLease,
-    recipient: OtpRecipient,
-    prepareDelivery: (sentAt: Date) => PreparedOtpDelivery,
-  ): Promise<StaffOtpReservation> {
-    return withOtpRateLimit(() =>
-      this.runTransaction(
-        lease,
-        async (client): Promise<StaffOtpReservation> => {
-          const access = await client.query<{ allowed: boolean }>(
-            `SELECT EXISTS (
-             SELECT 1 FROM users
-             JOIN employees ON employees.user_id = users.id
-             WHERE users.phone_e164 = $1 AND users.account_context = 'staff'
-               AND users.blocked_at IS NULL AND employees.access_disabled_at IS NULL
-           ) AS allowed`,
-            [recipient.phoneE164],
-          );
-
-          if (access.rows[0]?.allowed !== true) {
-            await reserveRejectedOtpSource(
-              client,
-              recipient.sourceId,
-              await readDatabaseTime(client),
-            );
-
-            return { status: "recipient_refused" };
-          }
-
-          await lockOtpPhone(client, recipient.phoneE164);
-          const sentAt = await readDatabaseTime(client);
-          const delivery = prepareDelivery(sentAt);
-          const reservation = await reserveLockedChallenge(
-            client,
-            { ...recipient, sentAt },
-            delivery,
-          );
-
-          return reservation.status === "created"
-            ? { status: "created", delivery }
-            : reservation;
-        },
-      ),
-    );
-  }
-
-  private async startReservedStaffOtp(
-    lease: AuthClientLease,
-    delivery: PreparedOtpDelivery,
-  ): Promise<StaffOtpDispatchResult> {
-    let checkedAt: Date;
-
-    try {
-      checkedAt = await readDatabaseTime(lease.client);
-      lease.throwIfConnectionFailed();
-    } catch {
-      return { status: "admission_lost", membershipUnlockFailed: true };
-    }
-
-    // После долгого COMMIT просроченный код не отправляем и не отменяем принятую запись.
-    if (delivery.expiresAt <= checkedAt) {
-      return { status: "reservation_expired" };
-    }
-
-    return {
-      status: "started",
-      challengeId: delivery.challengeId,
-      delivery: delivery.start(),
-    };
   }
 
   private async runTransaction<Result>(

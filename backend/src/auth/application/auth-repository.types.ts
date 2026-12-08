@@ -5,7 +5,6 @@ import type {
 } from "../domain/auth.types";
 import type { LogoutPushSubscription } from "./logout.use-case.types";
 import type { RussianPhone } from "../domain/phone.types";
-import type { SmsDeliveryFailureKind } from "./sms-sender.types";
 
 export type AuthUser = AuthIdentity & {
   id: string;
@@ -26,12 +25,9 @@ export type OtpChallengeReservation =
   | { status: "created"; challenge: StoredOtpChallenge }
   | OtpReservationRateLimit;
 
-export type OtpRecipient = {
+export type OtpRequest = {
   phoneE164: RussianPhone;
   sourceId: string;
-};
-
-export type OtpRequest = OtpRecipient & {
   sentAt: Date;
 };
 
@@ -40,26 +36,6 @@ export type OtpChallengeDraft = {
   codeHash: string;
   expiresAt: Date;
 };
-
-export type OtpDeliveryCompletion = {
-  outcome: Promise<SmsDeliveryFailureKind | null>;
-};
-
-export type PreparedOtpDelivery = OtpChallengeDraft & {
-  start: () => OtpDeliveryCompletion;
-};
-
-export type StaffOtpDispatchResult = (
-  | { status: "recipient_refused" }
-  | { status: "admission_lost" }
-  | { status: "reservation_expired" }
-  | OtpReservationRateLimit
-  | {
-      status: "started";
-      challengeId: string;
-      delivery: OtpDeliveryCompletion;
-    }
-) & { membershipUnlockFailed?: true };
 
 export type AuthSession = {
   id: string;
@@ -94,11 +70,6 @@ export type SessionLogout =
   { status: "revoked"; session: AuthSession } | { status: "unavailable" };
 
 export interface AuthRepository {
-  /** Prepare using the serialized issue instant. Start an unexpired reservation after COMMIT while admission is still held. */
-  reserveStaffOtpAndStart(
-    recipient: OtpRecipient,
-    prepareDelivery: (sentAt: Date) => PreparedOtpDelivery,
-  ): Promise<StaffOtpDispatchResult>;
   recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void>;
   findOpenOtpChallenge(phoneE164: string): Promise<StoredOtpChallenge | null>;
   reserveOtpChallenge(

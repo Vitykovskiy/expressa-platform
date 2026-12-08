@@ -1,9 +1,7 @@
 import {
   SmsDeliveryError,
-  type SmsRecipientAccess,
   type SmsRecipientPolicy,
   type SmsSender,
-  type StartSmsDelivery,
 } from "../application/sms-sender.types";
 import { otpLifetimeMs } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
@@ -22,19 +20,7 @@ export class SmsPilotSender implements SmsSender {
   ) {}
 
   canSendTo(phone: RussianPhone): boolean {
-    return this.getRecipientAccess(phone) === "direct";
-  }
-
-  staffDeliveryFor(phone: RussianPhone): StartSmsDelivery | undefined {
-    if (this.getRecipientAccess(phone) !== "staff") {
-      return undefined;
-    }
-
-    return (code) => this.submit(phone, code);
-  }
-
-  concealsOutcomeFor(phone: RussianPhone): boolean {
-    return this.getRecipientAccess(phone) === "staff";
+    return this.recipientPolicy?.(phone) ?? true;
   }
 
   async send(phone: RussianPhone, code: string): Promise<void> {
@@ -42,19 +28,10 @@ export class SmsPilotSender implements SmsSender {
       throw new SmsDeliveryError("rejected");
     }
 
-    await this.submit(phone, code);
-  }
-
-  private getRecipientAccess(phone: RussianPhone): SmsRecipientAccess {
-    return this.recipientPolicy?.(phone) ?? "direct";
-  }
-
-  private async submit(phone: RussianPhone, code: string): Promise<void> {
     const recipient = phone.slice(1);
     const signal = AbortSignal.timeout(smsPilotTimeoutMs);
 
     try {
-      // Запускаем запрос до первого await, пока действует допуск сотрудника.
       const response = await this.fetchImplementation(smsPilotEndpoint, {
         method: "POST",
         body: new URLSearchParams({

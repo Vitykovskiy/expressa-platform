@@ -35,9 +35,13 @@ readiness проверяет PostgreSQL. [Middleware](../../src/platform/observa
 [logger](../../src/platform/observability/observability-logger.service.ts),
 [health](../../src/platform/health/health.controller.ts).
 
-Backend доверяет forwarded адресу OTP только от private edge reverse-proxy peer;
-прямой public peer использует собственный socket address, даже если прислал
-`X-Forwarded-For`. Для proxy применяется ровно один hop.
+В development и staging Caddy задаёт `X-Forwarded-For` по адресу входящего
+соединения. Nginx обоих офисов добавляет адрес Caddy, а на отдельном API-host
+Caddy обращается к backend напрямую. Express учитывает до двух прокси из
+частных сетей на этих стендах и до одного в остальных средах. Публичное
+прямое соединение использует адрес сокета. Лимит OTP по источнику использует
+проверенный таким образом IP-адрес клиента.
+[Настройка HTTP](../../src/platform/http/http-configuration.ts).
 
 Образ собирает TypeScript, запускается непривилегированным пользователем и
 проверяет `/health/live`; SIGTERM закрывает приложение и прекращает новые

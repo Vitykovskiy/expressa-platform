@@ -147,11 +147,6 @@ import { SessionGuard } from "./transport/session.guard";
                 "OTP delivery unavailable before send",
                 RequestOtpUseCase.name,
               ),
-            membershipUnlockFailed: () =>
-              Logger.warn(
-                "OTP staff membership lock release was not confirmed",
-                RequestOtpUseCase.name,
-              ),
             deliveryFailed: (kind) =>
               Logger.warn(
                 `OTP delivery failed: ${kind}`,
@@ -255,7 +250,7 @@ function createOtpAdapters(
           : new SecureOtpCodeGenerator(),
       smsSender: new SmsPilotSender(
         key,
-        getSmsPilotRecipientPolicy(configuration),
+        getLocalSmsPilotRecipientPolicy(configuration),
       ),
     };
   }
@@ -298,10 +293,10 @@ function createOtpAdapters(
   };
 }
 
-function getSmsPilotRecipientPolicy(
+function getLocalSmsPilotRecipientPolicy(
   configuration: AuthModuleConfiguration,
 ): SmsRecipientPolicy | undefined {
-  if (configuration.environment === "production") {
+  if (configuration.environment !== "local") {
     return undefined;
   }
 
@@ -310,14 +305,7 @@ function getSmsPilotRecipientPolicy(
     "SMS_PILOT_TEST_PHONE",
   );
 
-  if (
-    configuration.environment === "development" ||
-    configuration.environment === "staging"
-  ) {
-    return (phone) => (phone === testPhone ? "direct" : "staff");
-  }
-
-  return (phone) => (phone === testPhone ? "direct" : "refused");
+  return (phone) => phone === testPhone;
 }
 
 function getAuthConfiguration(

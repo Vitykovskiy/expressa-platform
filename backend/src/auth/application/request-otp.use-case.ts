@@ -1,18 +1,11 @@
 import type { AuthCrypto } from "./auth-crypto.types";
-import type {
-  AuthRepository,
-  OtpDeliveryCompletion,
-  OtpRecipient,
-  OtpRequest,
-  PreparedOtpDelivery,
-} from "./auth-repository.types";
+import type { AuthRepository } from "./auth-repository.types";
 import type { Clock } from "./clock.types";
 import type { OtpCodeGenerator } from "./otp-code-generator.types";
 import {
   SmsDeliveryError,
   type SmsDeliveryFailureKind,
   type SmsSender,
-  type StartSmsDelivery,
 } from "./sms-sender.types";
 import { OtpRateLimitedError } from "../domain/auth.errors";
 import {
@@ -44,56 +37,25 @@ export class RequestOtpUseCase {
 
   async execute(phone: string, sourceId: string): Promise<RequestOtpResult> {
     const phoneE164 = normalizeRussianPhone(phone);
-
-    try {
-      await this.requestDelivery(phoneE164, sourceId);
-    } catch (error) {
-      if (
-        !this.smsSender.concealsOutcomeFor?.(phoneE164) ||
-        !(
-          error instanceof OtpDeliveryUnavailableError ||
-          error instanceof OtpRateLimitedError
-        )
-      ) {
-        throw error;
-      }
-    }
-
-    return {
-      retryAfterSeconds: otpResendIntervalMs / 1_000,
-      expiresInSeconds: otpLifetimeMs / 1_000,
-    };
-  }
-
-  private async requestDelivery(
-    phoneE164: RussianPhone,
-    sourceId: string,
-  ): Promise<void> {
-    const recipient = { phoneE164, sourceId };
-    const startStaffDelivery = this.smsSender.staffDeliveryFor?.(phoneE164);
-
-    if (startStaffDelivery !== undefined) {
-      await this.requestStaffDelivery(recipient, startStaffDelivery);
-
-      return;
-    }
-
-    const request = { ...recipient, sentAt: this.clock.now() };
+    const sentAt = this.clock.now();
 
     if ((await this.smsSender.canSendTo?.(phoneE164)) === false) {
-      await this.repository.recordRejectedOtpRequest(sourceId, request.sentAt);
-      this.rejectRecipient();
+      await this.repository.recordRejectedOtpRequest(sourceId, sentAt);
+      this.diagnostics.recipientRefused();
+
+      throw new OtpDeliveryUnavailableError();
     }
 
-    const delivery = this.prepareDelivery(request, (code) =>
-      this.smsSender.send(phoneE164, code),
-    );
+    const challengeId = this.crypto.generateOtpChallengeId();
+    const code = this.codeGenerator.generate();
+    const codeHash = this.crypto.createOtpHash(challengeId, phoneE164, code);
+    const expiresAt = new Date(sentAt.getTime() + otpLifetimeMs);
     const reservation = await this.repository.reserveOtpChallenge(
       phoneE164,
-      delivery.codeHash,
-      delivery.expiresAt,
-      request.sentAt,
-      delivery.challengeId,
+      codeHash,
+      expiresAt,
+      sentAt,
+      challengeId,
       sourceId,
     );
 
@@ -101,73 +63,27 @@ export class RequestOtpUseCase {
       throw new OtpRateLimitedError(reservation.retryAfterSeconds);
     }
 
-    await this.completeDelivery(delivery.challengeId, delivery.start());
-  }
-
-  private async requestStaffDelivery(
-    recipient: OtpRecipient,
-    startDelivery: StartSmsDelivery,
-  ): Promise<void> {
-    const dispatch = await this.repository.reserveStaffOtpAndStart(
-      recipient,
-      (sentAt) => this.prepareDelivery({ ...recipient, sentAt }, startDelivery),
-    );
-
-    if (dispatch.membershipUnlockFailed) {
-      this.diagnostics.membershipUnlockFailed();
-    }
-
-    if (dispatch.status === "recipient_refused") {
-      this.rejectRecipient();
-    }
-
-    if (
-      dispatch.status === "admission_lost" ||
-      dispatch.status === "reservation_expired"
-    ) {
+    // После долгого COMMIT просроченный код не отправляем и не отменяем принятую запись.
+    if (expiresAt <= this.clock.now()) {
       throw new OtpDeliveryUnavailableError();
     }
 
-    if (dispatch.status === "rate_limited") {
-      throw new OtpRateLimitedError(dispatch.retryAfterSeconds);
-    }
+    const failure = await this.send(phoneE164, code);
 
-    await this.completeDelivery(dispatch.challengeId, dispatch.delivery);
-  }
-
-  private rejectRecipient(): never {
-    this.diagnostics.recipientRefused();
-
-    throw new OtpDeliveryUnavailableError();
-  }
-
-  private prepareDelivery(
-    request: OtpRequest,
-    startDelivery: StartSmsDelivery,
-  ): PreparedOtpDelivery {
-    const challengeId = this.crypto.generateOtpChallengeId();
-    const code = this.codeGenerator.generate();
-    const expiresAt = new Date(request.sentAt.getTime() + otpLifetimeMs);
-    const codeHash = this.crypto.createOtpHash(
-      challengeId,
-      request.phoneE164,
-      code,
-    );
+    await this.completeDelivery(challengeId, failure);
 
     return {
-      challengeId,
-      codeHash,
-      expiresAt,
-      start: () => ({ outcome: this.send(startDelivery, code) }),
+      retryAfterSeconds: otpResendIntervalMs / 1_000,
+      expiresInSeconds: otpLifetimeMs / 1_000,
     };
   }
 
   private async send(
-    startDelivery: StartSmsDelivery,
+    phoneE164: RussianPhone,
     code: string,
   ): Promise<SmsDeliveryFailureKind | null> {
     try {
-      await startDelivery(code);
+      await this.smsSender.send(phoneE164, code);
     } catch (error) {
       return error instanceof SmsDeliveryError ? error.kind : "transport";
     }
@@ -177,10 +93,8 @@ export class RequestOtpUseCase {
 
   private async completeDelivery(
     challengeId: string,
-    delivery: OtpDeliveryCompletion,
+    failure: SmsDeliveryFailureKind | null,
   ): Promise<void> {
-    const failure = await delivery.outcome;
-
     if (failure === null) {
       return;
     }

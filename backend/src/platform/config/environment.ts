@@ -88,7 +88,6 @@ function validateEnvironmentVariables(
   const stagingOtpAllowlist = validateEnvironmentSpecificVariables(
     environment,
     nodeEnvironment,
-    administrators,
   );
 
   return { nodeEnvironment, administrators, stagingOtpAllowlist };
@@ -206,12 +205,11 @@ export function shouldUseSecureCookies(
 function validateEnvironmentSpecificVariables(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
-  administrators: readonly BootstrapAdministrator[],
 ): ReadonlySet<string> | undefined {
   const smsProvider = environment.AUTH_SMS_PROVIDER;
 
   if (smsProvider === smsPilotProvider) {
-    validateSmsPilotConfiguration(environment, nodeEnvironment, administrators);
+    validateSmsPilotConfiguration(environment, nodeEnvironment);
 
     return undefined;
   }
@@ -221,10 +219,7 @@ function validateEnvironmentSpecificVariables(
   }
 
   if (developmentEnvironments.some((value) => value === nodeEnvironment)) {
-    if (
-      nodeEnvironment === "development" &&
-      (environment.SMS_PILOT_API_KEY || environment.SMS_PILOT_TEST_PHONE)
-    ) {
+    if (nodeEnvironment === "development" && environment.SMS_PILOT_API_KEY) {
       throw new Error("Invalid environment variable: AUTH_SMS_PROVIDER");
     }
 
@@ -254,7 +249,6 @@ function validateEnvironmentSpecificVariables(
 function validateSmsPilotConfiguration(
   environment: NodeJS.ProcessEnv,
   nodeEnvironment: DeliveryEnvironment,
-  administrators: readonly BootstrapAdministrator[],
 ): void {
   const key = requireEnvironmentVariable(environment, "SMS_PILOT_API_KEY");
 
@@ -266,25 +260,11 @@ function validateSmsPilotConfiguration(
     throw new Error("Invalid environment variable: SMS_PILOT_API_KEY");
   }
 
-  if (nodeEnvironment === "production") {
+  if (nodeEnvironment !== localEnvironment) {
     return;
   }
 
-  const testPhone = requireEnvironmentVariable(
-    environment,
-    "SMS_PILOT_TEST_PHONE",
-    phonePattern,
-  );
-
-  if (nodeEnvironment === "development" || nodeEnvironment === "staging") {
-    if (administrators.length === 0) {
-      throw new Error("Invalid environment variable: BOOTSTRAP_ADMIN_PHONE");
-    }
-
-    if (administrators.some(({ phone }) => phone === testPhone)) {
-      throw new Error("Invalid environment variable: SMS_PILOT_TEST_PHONE");
-    }
-  }
+  requireEnvironmentVariable(environment, "SMS_PILOT_TEST_PHONE", phonePattern);
 
   if (key === smsPilotEmulatorApiKey) {
     validateOtpCode(environment, "AUTH_DEVELOPMENT_OTP");
