@@ -17,7 +17,7 @@ export function isApiDocumentationEnabled(
 export function createOpenApiDocument(app: INestApplication) {
   const configuration = new DocumentBuilder()
     .setTitle("Expressa API")
-    .setVersion("2.3.0")
+    .setVersion("2.4.0")
     .addBearerAuth(undefined, bearerSecuritySchemeName)
     .addCookieAuth(
       refreshCookieSecuritySchemeName,

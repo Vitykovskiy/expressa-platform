@@ -13,6 +13,7 @@ export function toOrderRecord(dto: OrderDto): OrderRecord {
     items: dto.snapshot,
     events: dto.events,
     pickupSlot: dto.pickupSlot,
+    pickupMode: dto.pickupMode,
     rejection: dto.rejection,
   };
 }

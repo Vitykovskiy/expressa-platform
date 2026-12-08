@@ -6,12 +6,11 @@
       :order="order"
       :disabled="props.disabled"
       :pending="order.id === props.pendingOrderId"
-      :expanded="order.id === props.expandedOrderId"
+      :linked="order.id === props.linkedOrderId"
       @confirm="emit('confirm', $event)"
       @reject="emit('reject', $event)"
       @ready="emit('ready', $event)"
       @issue="emit('issue', $event)"
-      @toggle-details="emit('toggleDetails', $event)"
     />
   </div>
 </template>

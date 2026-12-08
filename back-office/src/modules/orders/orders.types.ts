@@ -2,6 +2,7 @@ export type OrderStage =
   "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
 export type OrdersView = "all" | "new" | "confirmed" | "ready";
 export type OrderAction = "accept" | "ready" | "reject" | "issue";
+export type OrderPickupMode = "scheduled" | "asap";
 
 export interface OrdersContext {
   readonly identityId: string;
@@ -54,6 +55,7 @@ export interface OrderDto extends OrderCoreDto {
     readonly startsAt: string;
     readonly endsAt: string;
   } | null;
+  readonly pickupMode: OrderPickupMode | null;
   readonly rejection: {
     readonly reason: string;
     readonly at: string;
@@ -72,6 +74,7 @@ export interface OrderRecord {
   readonly items: readonly OrderSnapshotItem[];
   readonly events: readonly OrderHistoryEvent[];
   readonly pickupSlot: OrderDto["pickupSlot"];
+  readonly pickupMode: OrderDto["pickupMode"];
   readonly rejection: OrderDto["rejection"];
 }
 

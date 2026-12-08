@@ -4831,7 +4831,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "contact": {}
   },
   "tags": [],
@@ -6993,6 +6993,16 @@
                 "$ref": "#/components/schemas/PickupSlotResponseDto"
               }
             ]
+          },
+          "pickupMode": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "scheduled",
+              "asap",
+              null
+            ],
+            "description": "Original pickup choice. Null if the choice is unknown."
           },
           "rejection": {
             "nullable": true,

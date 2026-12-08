@@ -25,7 +25,10 @@ export type OrderEvent = {
   to: OrderStage;
 };
 
+export type OrderPickupMode = "scheduled" | "asap";
+
 export type OrderDetails = OrderQueueItem & {
+  pickupMode: OrderPickupMode | null;
   customer: { id: string; phoneE164: string; name?: string | null };
   snapshot: readonly OrderSnapshotItem[];
   events: readonly OrderEvent[];

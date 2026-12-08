@@ -432,17 +432,6 @@ export const useOrdersStore = defineStore("orders", () => {
     return navigationRequest();
   }
 
-  async function selectOrder(id: string | null) {
-    if (intent.value.kind !== "valid") {
-      return null;
-    }
-
-    setIntent({ ...intent.value, orderId: id });
-    await loadSelectedOrder();
-
-    return navigationRequest();
-  }
-
   async function loadSelectedOrder(background = false) {
     const owner = context;
     const id = selectedOrderId.value;
@@ -714,7 +703,6 @@ export const useOrdersStore = defineStore("orders", () => {
     invalidateDetail,
     refreshManually,
     selectView,
-    selectOrder,
     loadSelectedOrder,
     openDialog,
     updateReason,

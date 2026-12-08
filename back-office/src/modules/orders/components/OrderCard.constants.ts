@@ -9,3 +9,4 @@ export const ORDER_STAGE_LABELS = {
 } as const satisfies Readonly<Record<OrderPresentationStage, string>>;
 
 export const ORDER_CLOCK_ICON = "/orders/clock.svg";
+export const ORDER_PREVIEW_LINE_COUNT = 3;

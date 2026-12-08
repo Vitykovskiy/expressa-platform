@@ -3,6 +3,7 @@ import { checkoutPostgresClient } from "../../platform/database/postgres-client-
 import { sourceOrderTransitions } from "../domain/source-order-policy";
 import type { SourceOrderCommand } from "../application/source-order-actions.types";
 import { readOrderMetadata } from "./order-metadata";
+import { readOrderPickupMode } from "../domain/order-fingerprint";
 import type {
   CustomerOrder,
   CustomerOrdersCursor,
@@ -534,8 +535,14 @@ function toStaffOrderEvent(row: OrderRow): OrderEvent {
 function toStaffOrderHeader(
   row: OrderRow,
 ): Omit<OrderDetails, "snapshot" | "events"> {
+  const order = toQueueItem(row);
+
   return {
-    ...toQueueItem(row),
+    ...order,
+    pickupMode: readOrderPickupMode(
+      row.request_fingerprint,
+      order.pickupSlot?.startsAt ?? null,
+    ),
     customer: {
       id: readString(row, "customer_id"),
       phoneE164: readString(row, "customer_phone_e164"),

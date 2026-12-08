@@ -6,12 +6,16 @@
   --customer-color-orange-500: #ff5500;
   --customer-color-white: #ffffff;
   --customer-color-success: #00a854;
+  --customer-color-success-text: #176b42;
   --customer-color-danger: #d4183d;
+  --customer-color-danger-surface: #ffedf1;
   --customer-color-error: var(--customer-color-danger);
   --customer-color-warning: #cc8800;
   --customer-color-warning-text: #995c00;
   --customer-color-warning-surface: #fff7e0;
   --customer-color-info-surface: #e0eaff;
+  --customer-color-preparing-text: #65399a;
+  --customer-color-preparing-surface: #f2e9ff;
   --customer-color-success-surface: #e0fff0;
 
   --customer-color-white-70: rgb(255 255 255 / 70%);

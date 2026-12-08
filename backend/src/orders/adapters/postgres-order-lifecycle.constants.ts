@@ -1,5 +1,6 @@
 export const staffOrderHeaderColumns = `orders.id, orders.number, orders.created_at, orders.total, orders.stage,
-  orders.pickup_slot_start, orders.pickup_slot_end, orders.rejected_at, orders.rejection_reason, orders.rejected_by,
+  orders.pickup_slot_start, orders.pickup_slot_end, orders.request_fingerprint,
+  orders.rejected_at, orders.rejection_reason, orders.rejected_by,
   users.id AS customer_id, users.phone_e164 AS customer_phone_e164, users.name AS customer_name`;
 
 export const staffOrderEventColumns =

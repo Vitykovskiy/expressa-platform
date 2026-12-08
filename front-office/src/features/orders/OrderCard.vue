@@ -11,9 +11,7 @@
       <span class="order-card__topline">
         <span class="order-card__title-row">
           <span class="order-card__title">Заказ №{{ displayedNumber }}</span>
-          <span v-if="!rejected" class="order-card__stage">{{
-            displayedStageLabel
-          }}</span>
+          <span class="order-card__stage">{{ displayedStageLabel }}</span>
         </span>
         <span class="order-card__summary">
           <strong>{{ formatRubles(props.order.total) }}</strong>
@@ -25,9 +23,6 @@
         {{ formattedCreatedAt }}
       </span>
     </button>
-    <p v-if="rejected" class="order-card__rejected-status">
-      {{ displayedStageLabel }}
-    </p>
     <p v-if="rejectionReason !== null" class="order-card__rejection">
       {{ rejectionReason }}
     </p>
@@ -35,11 +30,9 @@
       <ul class="order-card__items" aria-label="Состав заказа">
         <li v-for="item in props.order.items" :key="orderItemKey(item)">
           <span class="order-card__item-main">
-            <span
-              >{{ item.productName
-              }}<template v-if="item.portionLabel">
-                ({{ item.portionLabel }})</template
-              ></span
+            {{ item.productName
+            }}<template v-if="item.portionLabel">
+              ({{ item.portionLabel }})</template
             >
             <span class="order-card__item-quantity">×{{ item.quantity }}</span>
           </span>
@@ -149,8 +142,7 @@ const disclosureAccessibleName = computed(
 }
 .order-card__topline,
 .order-card__title-row,
-.order-card__summary,
-.order-card__item-main {
+.order-card__summary {
   display: flex;
   align-items: center;
 }
@@ -169,29 +161,37 @@ const disclosureAccessibleName = computed(
   overflow-wrap: anywhere;
 }
 .order-card__stage {
+  max-inline-size: 100%;
   padding: var(--customer-space-2) var(--customer-space-6);
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-2xs);
   font-weight: var(--customer-font-weight-extrabold);
   line-height: var(--customer-line-height-label);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .order-card--created .order-card__stage {
   color: var(--customer-color-warning-text);
   background: var(--customer-color-warning-surface);
 }
-.order-card--accepted .order-card__stage,
-.order-card--preparing .order-card__stage {
+.order-card--accepted .order-card__stage {
   color: var(--customer-color-blue-500);
   background: var(--customer-color-info-surface);
 }
+.order-card--preparing .order-card__stage {
+  color: var(--customer-color-preparing-text);
+  background: var(--customer-color-preparing-surface);
+}
 .order-card--ready .order-card__stage {
-  color: var(--customer-color-success);
+  color: var(--customer-color-success-text);
   background: var(--customer-color-success-surface);
 }
 .order-card--issued .order-card__stage {
-  color: var(--customer-text-secondary-on-brand);
-  background: var(--customer-color-white-12);
+  color: var(--customer-text-on-surface);
+  background: var(--customer-color-white-82);
+}
+.order-card--rejected .order-card__stage {
+  color: var(--customer-danger);
+  background: var(--customer-color-danger-surface);
 }
 .order-card__summary {
   flex: 0 0 auto;
@@ -274,13 +274,14 @@ const disclosureAccessibleName = computed(
 }
 .order-card__item-main {
   min-width: 0;
-  gap: var(--customer-space-5);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-bold);
   overflow-wrap: anywhere;
 }
-.order-card__item-main > span:first-child {
-  min-width: 0;
+.order-card__item-quantity {
+  display: inline-block;
+  margin-inline-start: var(--customer-space-5);
+  white-space: nowrap;
 }
 .order-card__item-main + strong {
   color: var(--customer-color-blue-500);
@@ -312,17 +313,6 @@ const disclosureAccessibleName = computed(
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
 }
-.order-card--rejected .order-card__header {
-  padding: var(--customer-space-13);
-  padding-bottom: var(--customer-space-9);
-}
-.order-card__rejected-status {
-  margin: 0;
-  padding-inline: var(--customer-space-13);
-  color: var(--customer-danger);
-  font-size: var(--customer-font-size-body);
-  font-weight: var(--customer-font-weight-bold);
-}
 .order-card--rejected .order-card__summary strong {
   color: var(--customer-text-on-surface);
 }
@@ -332,12 +322,6 @@ const disclosureAccessibleName = computed(
   background: transparent;
 }
 @media (max-width: 479px) {
-  .order-card--rejected .order-card__header {
-    padding-inline: var(--customer-space-9);
-  }
-  .order-card__rejected-status {
-    padding-inline: var(--customer-space-9);
-  }
   .order-card__rejection {
     margin-inline: var(--customer-space-9);
   }

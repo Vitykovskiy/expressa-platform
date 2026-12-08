@@ -19,7 +19,6 @@
     @ready="ready"
     @reject="openReject"
     @issue="openIssue"
-    @toggle-details="toggleDetails"
   >
     <template #details>
       <OperationsSkeleton
@@ -149,7 +148,6 @@ async function syncRoute() {
   const addressedOrder =
     nextIntent.kind === "valid" ? nextIntent.orderId : null;
 
-  // Раскрытие из самой очереди уже меняет выбор до обновления адреса.
   if (addressedOrder !== orders.selectedOrderId) {
     pendingLinkedOrder.value = addressedOrder;
   }
@@ -183,18 +181,6 @@ async function selectFilter(selected: OrderFilter) {
   const request = await orders.selectView(ORDER_FILTER_TO_VIEW[selected]);
 
   // Завершение выбора прежнего сеанса не меняет адрес нового контекста.
-  if (props.context === selectionContext) {
-    navigate(request);
-  }
-}
-
-async function toggleDetails(id: string) {
-  const selectionContext = props.context;
-  const nextOrderId = orders.selectedOrderId === id ? null : id;
-
-  pendingLinkedOrder.value = null;
-  const request = await orders.selectOrder(nextOrderId);
-
   if (props.context === selectionContext) {
     navigate(request);
   }

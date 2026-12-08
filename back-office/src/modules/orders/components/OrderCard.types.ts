@@ -13,30 +13,25 @@ export interface OrderCardEvent {
   readonly label: string;
 }
 
-export interface OrderCardDetails {
-  readonly phone: string;
-  readonly pickup: string;
-  readonly lines: readonly OrderCardLine[];
-  readonly statuses: readonly OrderCardEvent[];
-  readonly rejectionReason: string | null;
-}
-
 export interface OrderCardModel {
   readonly id: string;
   readonly number: string;
   readonly stage: OrderPresentationStage;
-  readonly pickupTime: string;
+  readonly createdLabel: string;
+  readonly pickupLabel: string;
   readonly customerName: string;
-  readonly itemsSummary: string;
+  readonly customerPhone: string;
   readonly totalLabel: string;
-  readonly details: OrderCardDetails;
+  readonly lines: readonly OrderCardLine[];
+  readonly statuses: readonly OrderCardEvent[];
+  readonly rejectionReason: string | null;
 }
 
 export interface OrderCardProps {
   readonly order: OrderCardModel;
   readonly disabled: boolean;
   readonly pending: boolean;
-  readonly expanded: boolean;
+  readonly linked: boolean;
 }
 
 export interface OrderCardEmits {
@@ -44,5 +39,4 @@ export interface OrderCardEmits {
   reject: [id: string];
   ready: [id: string];
   issue: [id: string];
-  toggleDetails: [id: string];
 }

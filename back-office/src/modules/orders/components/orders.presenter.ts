@@ -6,7 +6,6 @@ import type {
   OrderSnapshotItem,
 } from "../orders.types";
 import type {
-  OrderCardDetails,
   OrderCardEvent,
   OrderCardLine,
   OrderCardModel,
@@ -19,36 +18,20 @@ import {
 
 /** Получает проверенную модель заказа и его сохранённый состав. */
 export function toOrderCard(order: OrderRecord): OrderCardModel {
-  const pickup = order.pickupSlot;
   const rejection = order.rejection;
 
   return {
     id: order.id,
     number: `#${order.number}`,
     stage: rejection === null ? SOURCE_ORDER_STAGES[order.stage] : "rejected",
-    pickupTime:
-      pickup === null
-        ? ORDER_MESSAGES.missingPickup
-        : ORDER_TIME_FORMAT.format(new Date(pickup.startsAt)),
+    createdLabel: statusAt("Создан", order.createdAt),
+    pickupLabel: formatPickupLabel(order),
     customerName:
       order.customerName === null
         ? ORDER_MESSAGES.missingName
         : order.customerName,
-    itemsSummary: order.items.map(formatItemLabel).join(", "),
+    customerPhone: order.customerPhone,
     totalLabel: `${order.total} ₽`,
-    details: toOrderDetails(order),
-  };
-}
-
-function toOrderDetails(order: OrderRecord): OrderCardDetails {
-  const pickup = order.pickupSlot;
-
-  return {
-    phone: order.customerPhone,
-    pickup:
-      pickup === null
-        ? ORDER_MESSAGES.missingPickup
-        : `${ORDER_TIME_FORMAT.format(new Date(pickup.startsAt))}–${ORDER_TIME_FORMAT.format(new Date(pickup.endsAt))}`,
     // Позиции и события снимка неизменяемы: индекс сохраняет исходную идентичность.
     lines: order.items.map((item, index) =>
       toCardLine(item, `${order.id}:${index}`),
@@ -56,6 +39,23 @@ function toOrderDetails(order: OrderRecord): OrderCardDetails {
     statuses: toCardStatuses(order),
     rejectionReason: order.rejection?.reason ?? null,
   };
+}
+
+function formatPickupLabel(order: OrderRecord): string {
+  const pickup = order.pickupSlot;
+
+  if (pickup === null) {
+    return ORDER_MESSAGES.missingPickup;
+  }
+
+  if (order.pickupMode === "asap") {
+    return "В порядке очереди";
+  }
+
+  const startsAt = ORDER_TIME_FORMAT.format(new Date(pickup.startsAt));
+  const endsAt = ORDER_TIME_FORMAT.format(new Date(pickup.endsAt));
+
+  return `Выдача ${startsAt}–${endsAt}`;
 }
 
 function toCardLine(item: OrderSnapshotItem, key: string): OrderCardLine {

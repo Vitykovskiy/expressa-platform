@@ -4,6 +4,7 @@ import {
   OrderRejectionResponseDto,
 } from "./order-metadata.dto";
 import type { OrderQueueView } from "../domain/order-metadata.types";
+import type { OrderPickupMode } from "../domain/order-lifecycle.types";
 import { ApiProperty } from "@nestjs/swagger";
 import {
   BackofficeOrderCustomerResponseDto,
@@ -44,6 +45,13 @@ export class BackofficeOrderV3ResponseDto implements BackofficeOrderV3Dto {
   stage!: string;
   @ApiProperty({ nullable: true, type: () => PickupSlotResponseDto })
   pickupSlot!: PickupSlotResponseDto | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: ["scheduled", "asap", null],
+    description: "Original pickup choice. Null if the choice is unknown.",
+  })
+  pickupMode!: OrderPickupMode | null;
   @ApiProperty({
     nullable: true,
     description: "Terminal cancellation metadata. Only present before ISSUED.",

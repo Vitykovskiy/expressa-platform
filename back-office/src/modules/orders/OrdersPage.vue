@@ -61,12 +61,11 @@
             :order="props.selectedOrder"
             :disabled="props.commandsDisabled"
             :pending="props.selectedOrder.id === props.pendingOrderId"
-            expanded
+            linked
             @confirm="emit('confirm', $event)"
             @reject="emit('reject', $event)"
             @ready="emit('ready', $event)"
             @issue="emit('issue', $event)"
-            @toggle-details="emit('toggleDetails', $event)"
           />
           <OperationsScreenState
             v-if="showEmptyQueue"
@@ -78,12 +77,11 @@
             :orders="props.orders"
             :disabled="props.commandsDisabled"
             :pending-order-id="props.pendingOrderId"
-            :expanded-order-id="props.selectedOrderId"
+            :linked-order-id="props.selectedOrderId"
             @confirm="emit('confirm', $event)"
             @reject="emit('reject', $event)"
             @ready="emit('ready', $event)"
             @issue="emit('issue', $event)"
-            @toggle-details="emit('toggleDetails', $event)"
           />
         </template>
       </div>

@@ -261,6 +261,7 @@ function toStaffDto(order: OrderDetails): BackofficeOrderV3Dto {
     createdAt: order.createdAt.toISOString(),
     total: order.total,
     stage: order.stage,
+    pickupMode: order.pickupMode,
     customer: { ...order.customer, name: order.customer.name ?? null },
     ...toOrderMetadataDto(order),
     snapshot: order.snapshot.map(toOrderV3ItemDto),

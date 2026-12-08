@@ -52,6 +52,10 @@ export function parseOrder(value: unknown): OrderDto | null {
       ...core,
       customer: { ...core.customer, name },
       pickupSlot,
+      pickupMode:
+        source.pickupMode === "asap" || source.pickupMode === "scheduled"
+          ? source.pickupMode
+          : null,
       rejection:
         rejection === null
           ? null

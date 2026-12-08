@@ -194,6 +194,7 @@ function parseCommandOrder(
     ...core,
     customer: { ...core.customer, name: original.customerName },
     pickupSlot: original.pickupSlot,
+    pickupMode: original.pickupMode,
     rejection: original.rejection,
   };
 }
