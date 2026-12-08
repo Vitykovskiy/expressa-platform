@@ -1,28 +1,26 @@
 /// <reference lib="webworker" />
 
-import { precacheAndRoute } from "workbox-precaching";
+import { matchPrecache, precacheAndRoute } from "workbox-precaching";
 
+import {
+  APP_SHELL_PATH,
+  CACHED_LAUNCH_NETWORK_TIMEOUT_MS,
+  PRECACHE_URL_OPTIONS,
+} from "./push-notifications.constants";
 import type { OrderNotification } from "./push-notifications.types";
 
 declare let self: ServiceWorkerGlobalScope;
 
 if (isServiceWorker()) {
-  self.addEventListener("message", (event) => {
-    const data: unknown = event.data;
-
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "type" in data &&
-      data.type === "SKIP_WAITING"
-    ) {
-      void self.skipWaiting();
-    }
-  });
   self.addEventListener("activate", (event) => {
     event.waitUntil(self.clients.claim());
   });
-  precacheAndRoute(self.__WB_MANIFEST);
+  self.addEventListener("fetch", (event) => {
+    if (isCachedLaunchNavigation(event.request)) {
+      event.respondWith(fetchLaunchDocument(event.request));
+    }
+  });
+  precacheAndRoute(self.__WB_MANIFEST, PRECACHE_URL_OPTIONS);
   self.addEventListener("push", (event) => {
     const notification = readOrderNotification(event.data);
 
@@ -49,6 +47,63 @@ if (isServiceWorker()) {
 
     event.waitUntil(self.clients.openWindow(orderUrl));
   });
+}
+
+function isCachedLaunchNavigation(request: Request): boolean {
+  if (request.mode !== "navigate" || request.method !== "GET") {
+    return false;
+  }
+
+  const { origin, pathname, searchParams } = new URL(request.url);
+  const matchesShell =
+    pathname === APP_SHELL_PATH ||
+    (pathname.endsWith("/") &&
+      pathname + PRECACHE_URL_OPTIONS.directoryIndex === APP_SHELL_PATH) ||
+    (PRECACHE_URL_OPTIONS.cleanURLs && pathname + ".html" === APP_SHELL_PATH);
+
+  return (
+    origin === self.location.origin &&
+    matchesShell &&
+    [...searchParams.keys()].every((key) =>
+      PRECACHE_URL_OPTIONS.ignoreURLParametersMatching.some((pattern) =>
+        pattern.test(key),
+      ),
+    )
+  );
+}
+
+async function fetchLaunchDocument(request: Request): Promise<Response> {
+  const cachedShell = await matchPrecache(APP_SHELL_PATH).catch(
+    () => undefined,
+  );
+  const abort = new AbortController();
+  const deadline = cachedShell
+    ? setTimeout(() => abort.abort(), CACHED_LAUNCH_NETWORK_TIMEOUT_MS)
+    : undefined;
+
+  try {
+    const response = await fetch(request, {
+      cache: "no-store",
+      signal: abort.signal,
+    });
+
+    if (!cachedShell) {
+      return response;
+    }
+
+    if (response.status >= 500) {
+      return cachedShell;
+    }
+
+    // Keep the fallback available even when the response stalls after headers.
+    await response.clone().arrayBuffer();
+
+    return response;
+  } catch {
+    return cachedShell ?? Response.error();
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 export function toOrderUrl(value: unknown): string | null {

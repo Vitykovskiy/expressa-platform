@@ -1,4 +1,8 @@
-import { PUSH_UUID, PUSH_WORKER_PATH } from "./notifications.constants";
+import {
+  LEGACY_PUSH_WORKER_PATH,
+  PUSH_UUID,
+  PUSH_WORKER_PATH,
+} from "./notifications.constants";
 import {
   NATIVE_INTENT_PROTOCOL,
   NATIVE_INTENT_REPLY_TIMEOUT,
@@ -92,10 +96,7 @@ export async function currentIntentWorker(): Promise<globalThis.ServiceWorker | 
     const registration =
       await globalThis.navigator.serviceWorker.getRegistration("/");
     const controller = globalThis.navigator.serviceWorker.controller;
-    const expected = new globalThis.URL(
-      PUSH_WORKER_PATH,
-      globalThis.location.origin,
-    );
+    const origin = globalThis.location.origin;
 
     if (
       registration?.active !== controller ||
@@ -105,8 +106,11 @@ export async function currentIntentWorker(): Promise<globalThis.ServiceWorker | 
     }
 
     if (
-      controller.scriptURL !== expected.href ||
-      registration.scope !== `${globalThis.location.origin}/`
+      registration.scope !== `${origin}/` ||
+      ![PUSH_WORKER_PATH, LEGACY_PUSH_WORKER_PATH].some(
+        (path) =>
+          controller.scriptURL === new globalThis.URL(path, origin).href,
+      )
     ) {
       return null;
     }

@@ -5,19 +5,6 @@ export function registerPwa(): void {
     return;
   }
 
-  const shouldActivateOnRefresh = isReloadNavigation();
-  const updateServiceWorker: ReturnType<typeof registerSW> = registerSW({
-    immediate: true,
-    onNeedRefresh: () => {
-      if (shouldActivateOnRefresh) {
-        void updateServiceWorker();
-      }
-    },
-  });
-}
-
-function isReloadNavigation(): boolean {
-  return performance
-    .getEntriesByType("navigation")
-    .some((entry) => "type" in entry && entry.type === "reload");
+  // Open documents keep their release; the next launch reads a fresh shell.
+  registerSW({ immediate: true, onNeedReload: () => undefined });
 }

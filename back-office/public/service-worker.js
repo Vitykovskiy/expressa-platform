@@ -6,7 +6,10 @@ let latestIntent = null;
 let clickSequence = 0;
 
 self.addEventListener("install", () => {
-  void self.skipWaiting();
+  // The old /sw.js client reloads when its controller changes.
+  if (self.location.pathname !== "/sw.js") {
+    void self.skipWaiting();
+  }
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
