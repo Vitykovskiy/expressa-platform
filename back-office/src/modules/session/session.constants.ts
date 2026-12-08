@@ -5,6 +5,8 @@ export const SESSION_ENDPOINTS = {
   identity: "/api/v2/me",
 } as const;
 
+export const STAFF_REFRESH_COOKIE_LOCK = "expressa-staff-refresh-cookie";
+
 export const MILLISECONDS_PER_SECOND = 1000;
 
 export const SESSION_ACCOUNT_ID_PATTERN =

@@ -15,6 +15,7 @@ export interface StaffSession {
     readonly employee: Pick<EmployeeMembership, "role">;
   };
   readonly accessToken: string;
+  readonly accessTokenExpiresAt: number;
 }
 
 export type SessionState =

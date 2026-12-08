@@ -28,10 +28,20 @@ if (isServiceWorker()) {
       return;
     }
 
+    const supportsAndroidNotificationBadge =
+      /Android.*Chrome\//i.test(self.navigator.userAgent) &&
+      typeof Notification !== "undefined" &&
+      "badge" in Notification.prototype;
+
+    // Chrome on Android generates a large icon if the notification omits it.
+    const notificationIcon = supportsAndroidNotificationBadge
+      ? "/notification-card-transparent-1.png"
+      : "/icon-kiosk-192.png";
+
     event.waitUntil(
       self.registration.showNotification(notification.title, {
         body: notification.body,
-        icon: "/icon-kiosk-192.png",
+        icon: notificationIcon,
         badge: "/notification-badge-kiosk-96.png",
         data: { orderId: notification.orderId },
       }),

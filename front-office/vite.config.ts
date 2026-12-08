@@ -35,6 +35,7 @@ export default defineConfig({
         "icon-kiosk-192.png",
         "icon-kiosk-512.png",
         "notification-badge-kiosk-96.png",
+        "notification-card-transparent-1.png",
       ],
       manifest: {
         name: "Экспресса",
