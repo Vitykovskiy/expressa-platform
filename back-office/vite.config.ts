@@ -16,6 +16,11 @@ export default defineConfig({
     host: DEVELOPMENT_HOST,
     port: DEVELOPMENT_PORT,
     strictPort: true,
-    proxy: { "/api": { target: API_PROXY_TARGET, changeOrigin: false } },
+    proxy: {
+      "/api": process.env.VITE_API_PROXY_TARGET ?? {
+        target: API_PROXY_TARGET,
+        changeOrigin: false,
+      },
+    },
   },
 });

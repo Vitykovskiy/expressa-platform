@@ -76,6 +76,19 @@ npm run dev
 отправку. Локальный OTP задаётся окружением backend; клиент не содержит
 фиксированного кода или имитации ответа.
 
+### Запуск с dev-бэкендом
+
+После установки зависимостей командой `npm ci --ignore-scripts` в `back-office`
+запустите из корня репозитория:
+
+```bash
+npm --prefix back-office run dev:dev-backend
+```
+
+Откройте <http://[::1]:5176/>. Vite передаёт `/api` в
+[бэкенд development](../docs/70-deployment/Environments.md#среды-поставки).
+Для запуска не требуется `.env`. Чтобы остановить Vite, нажмите `Ctrl+C`.
+
 ## Нетестовые проверки
 
 Команды из `package.json`, рабочий каталог — `back-office`:

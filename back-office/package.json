@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host localhost --port 5174 --strictPort",
+    "dev:dev-backend": "VITE_API_BASE_URL=/ VITE_API_PROXY_TARGET=https://api.dev.expressa.vitykovskiy.ru vite --host ::1 --port 5176 --strictPort",
     "format:check": "prettier --config ../.prettierrc.json --check package.json index.html *.ts *.json *.mjs src",
     "lint": "eslint src vite.config.ts vite.config.constants.ts eslint.config.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",

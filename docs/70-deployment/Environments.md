@@ -5,6 +5,10 @@ owner: root
 last_verified: 2026-12-03
 sources:
   - ../../.github/workflows/development-delivery.yml
+  - ../../front-office/package.json
+  - ../../front-office/vite.config.ts
+  - ../../back-office/package.json
+  - ../../back-office/vite.config.ts
   - ../../deploy/deploy.sh
   - ../../deploy/run-remote.sh
   - ../../deploy/compose.yml
@@ -20,9 +24,14 @@ admin — <https://admin.dev.expressa.vitykovskiy.ru/>, API —
 <https://api.dev.expressa.vitykovskiy.ru>. Health проверяется по `/health/live`
 и `/health/ready`; OpenAPI доступен в development.
 
+Локальный front-office можно запустить командой `npm --prefix front-office run dev:dev-backend` из корня репозитория. Vite передаёт запросы `/api/v2` и `/api/v3` в API development. [Подготовка и адрес](../../front-office/README.md#запуск-с-dev-бэкендом).
+
+Локальный back-office можно запустить командой `npm --prefix back-office run dev:dev-backend` из корня репозитория. Vite передаёт запросы `/api` в API development. [Подготовка и адрес](../../back-office/README.md#запуск-с-dev-бэкендом).
+
 Поставка development добавляет в `CORS_ORIGINS` адреса локальных офисов
 `http://127.0.0.1:5175` и `http://[::1]:5176`. С этих адресов можно восстановить
-сессию и выйти из аккаунта через API development. [Настройка поставки](../../deploy/deploy.sh).
+сессию и выйти из аккаунта через API development. Запросы восстановления сеанса
+и выхода с адресов вне списка получают `403`. [Настройка поставки](../../deploy/deploy.sh).
 
 Staging использует <https://staging.expressa.vitykovskiy.ru>, <https://admin.staging.expressa.vitykovskiy.ru> и <https://api.staging.expressa.vitykovskiy.ru>. У обоих стендов отдельные постоянные базы. Порядок обновления и подготовки пустой базы задаёт [операционный регламент](Operations-runbook.md).
 

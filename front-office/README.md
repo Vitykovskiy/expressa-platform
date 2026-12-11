@@ -33,6 +33,19 @@ npm run dev
 `http://localhost:3000`; для другого backend origin задайте
 `VITE_API_PROXY_TARGET` при запуске Vite.
 
+### Запуск с dev-бэкендом
+
+После установки зависимостей командой `npm ci` в `front-office` запустите из
+корня репозитория:
+
+```bash
+npm --prefix front-office run dev:dev-backend
+```
+
+Откройте <http://127.0.0.1:5175/>. Команда задаёт настройки Vite для
+[бэкенда development](../docs/70-deployment/Environments.md#среды-поставки).
+Для этого запуска `.env.local` не требуется. Чтобы остановить Vite, нажмите `Ctrl+C`.
+
 ## Устройство и проверка
 
 Runtime находится в `src` и разделён по ролям:
