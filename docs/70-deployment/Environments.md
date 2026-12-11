@@ -20,6 +20,10 @@ admin — <https://admin.dev.expressa.vitykovskiy.ru/>, API —
 <https://api.dev.expressa.vitykovskiy.ru>. Health проверяется по `/health/live`
 и `/health/ready`; OpenAPI доступен в development.
 
+Поставка development добавляет в `CORS_ORIGINS` адреса локальных офисов
+`http://127.0.0.1:5175` и `http://[::1]:5176`. С этих адресов можно восстановить
+сессию и выйти из аккаунта через API development. [Настройка поставки](../../deploy/deploy.sh).
+
 Staging использует <https://staging.expressa.vitykovskiy.ru>, <https://admin.staging.expressa.vitykovskiy.ru> и <https://api.staging.expressa.vitykovskiy.ru>. У обоих стендов отдельные постоянные базы. Порядок обновления и подготовки пустой базы задаёт [операционный регламент](Operations-runbook.md).
 
 ## Доступ к development
