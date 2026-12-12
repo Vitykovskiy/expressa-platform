@@ -117,6 +117,10 @@ Account block остаётся отдельной опубликованной u
 все сессии и удаляет все push-привязки выбранного аккаунта. Разблокировка
 возвращает право нового входа. Рабочая кнопка «Блокировать» использует команду
 изменения рабочего доступа. `accountBlocked` отражает блокировку аккаунта.
+Blocking a customer account requires a nonblank reason checked under the target
+lock. The same transaction records the trimmed reason in the `USER_BLOCKED`
+audit event and revokes access. The reason stays in the audit data. Existing
+orders and any separate employee account on the same phone are preserved.
 Повтор команды с уже сохранённым значением роли сотрудника, рабочего доступа
 или блокировки аккаунта не создаёт запись аудита и не повторяет отзыв.
 

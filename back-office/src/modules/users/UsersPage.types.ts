@@ -24,6 +24,8 @@ export interface UsersPageEmits extends Pick<
   openCreate: [];
   openRole: [userId: string];
   openAccess: [userId: string];
+  openCustomerBlock: [customerId: string];
+  updateReason: [reason: string];
   closeDialog: [];
   updateDraft: [input: CreateUserInput];
   selectRole: [role: EmployeeRole];

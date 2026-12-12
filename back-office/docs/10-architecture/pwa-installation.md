@@ -7,6 +7,7 @@ scope: back-office
 last_verified: 2026-12-02
 sources:
   - ../../index.html
+  - ../../vite.config.ts
   - ../../public/manifest.webmanifest
   - ../../public/pwa/icon-192.png
   - ../../public/pwa/icon-512.png
@@ -25,10 +26,14 @@ sources:
 
 ## Реализация
 
-[HTML-вход](../../index.html) подключает локальный
-[manifest](../../public/manifest.webmanifest). Браузер устанавливает
-`Экспресса.Админ` своими средствами; отдельного экрана или кнопки установки
-в приложении нет. Исходная предварительная загрузка иконки ошибки сохранена.
+[HTML-вход](../../index.html) подключает `/manifest.webmanifest`.
+[Конфигурация Vite](../../vite.config.ts) формирует его из
+[исходного manifest](../../public/manifest.webmanifest) и названия приложения.
+Локальная сборка сохраняет `Экспресса.Админ`. Для development и staging
+название получает префикс по
+[правилам выпуска](../../../docs/70-deployment/Release-and-version-compatibility.md).
+Браузер устанавливает приложение своими средствами. Исходная предварительная
+загрузка иконки ошибки сохранена.
 
 `start_url` и `scope` равны `/` на текущем origin; `display` — `standalone`.
 Новый запуск использует обычный вход приложения. Vue Router ожидает initial

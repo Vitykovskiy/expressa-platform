@@ -81,6 +81,7 @@
           v-for="customer in props.customers"
           :key="customer.id"
           :customer="customer"
+          @block="(id, trigger) => emit('customerBlock', id, trigger)"
         />
       </ul>
       <OperationsScreenState

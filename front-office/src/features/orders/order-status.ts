@@ -16,6 +16,10 @@ export function isOrderRejected(order: CustomerOrder): boolean {
   return order.rejection != null;
 }
 
+export function canCustomerCancelOrder(order: CustomerOrder): boolean {
+  return order.stage === "CREATED" && !isOrderRejected(order);
+}
+
 export function isOrderIssued(order: CustomerOrder): boolean {
   return !isOrderRejected(order) && order.stage === "ISSUED";
 }

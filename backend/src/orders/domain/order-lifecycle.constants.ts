@@ -14,3 +14,4 @@ export const orderTransitions = {
   markReady: { from: "PREPARING", to: "READY" },
   issue: { from: "READY", to: "ISSUED" },
 } as const satisfies Record<string, { from: OrderStage; to: OrderStage }>;
+export const customerOrderCancellationReason = "Заказ отменён клиентом";

@@ -4,21 +4,50 @@
     <div class="customer-row__identity">
       <span class="customer-row__name">{{ props.customer.name }}</span>
       <p class="customer-row__phone">{{ props.customer.phone }}</p>
+      <span
+        class="customer-row__status"
+        :class="{ 'customer-row__status--blocked': props.customer.blocked }"
+      >
+        {{ props.customer.blocked ? "Заблокирован" : "Активен" }}
+      </span>
     </div>
+    <OperationsButton
+      class="customer-row__action"
+      :label="actionLabel"
+      v-bind="{ 'aria-label': `${actionLabel}: ${props.customer.name}` }"
+      kind="secondary"
+      compact
+      @click="requestBlock"
+    />
   </li>
 </template>
 
 <script setup lang="ts">
-import type { CustomerRowProps } from "./CustomerRow.types";
+import { computed } from "vue";
+import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
+import type { CustomerRowEmits, CustomerRowProps } from "./CustomerRow.types";
 
 const props = defineProps<CustomerRowProps>();
+const emit = defineEmits<CustomerRowEmits>();
+const actionLabel = computed(() =>
+  props.customer.blocked ? "Разблокировать" : "Блокировать",
+);
+
+function requestBlock(event: globalThis.MouseEvent) {
+  const trigger = event.currentTarget;
+
+  if (trigger instanceof globalThis.HTMLButtonElement) {
+    emit("block", props.customer.id, trigger);
+  }
+}
 </script>
 
 <style scoped>
 /* Геометрия и нейтральный аватар взяты из Customers 40:1301/40:2419;
    шкал этих размеров и цвета разделителя в теме нет. */
 .customer-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   min-height: 68px;
@@ -30,7 +59,6 @@ const props = defineProps<CustomerRowProps>();
 }
 .customer-row__avatar {
   display: flex;
-  flex: 0 0 36px;
   height: 36px;
   align-items: center;
   justify-content: center;
@@ -42,7 +70,6 @@ const props = defineProps<CustomerRowProps>();
     sans-serif;
 }
 .customer-row__identity {
-  flex: 1;
   min-width: 0;
 }
 .customer-row__name {
@@ -59,5 +86,25 @@ const props = defineProps<CustomerRowProps>();
     400 12px/16px Inter,
     sans-serif;
   overflow-wrap: anywhere;
+}
+.customer-row__status {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--color-foreground-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.customer-row__status--blocked {
+  color: var(--color-danger);
+}
+@media (max-width: 767px) {
+  .customer-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .customer-row__action {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 </style>

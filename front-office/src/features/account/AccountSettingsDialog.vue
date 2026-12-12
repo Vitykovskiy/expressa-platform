@@ -25,7 +25,13 @@
             <X aria-hidden="true" :size="18" :stroke-width="2.5" />
           </ui-icon-btn>
         </header>
-        <div v-if="props.authenticated" class="account-settings__body">
+        <div
+          v-if="props.authenticated"
+          class="account-settings__body"
+          role="region"
+          aria-label="Телефон и уведомления"
+          tabindex="0"
+        >
           <div class="account-settings__row account-settings__phone">
             <span class="account-settings__row-icon" aria-hidden="true">
               <Smartphone :size="22" :stroke-width="2" />
@@ -67,47 +73,55 @@
                 @update:model-value="toggleNotifications"
               />
             </div>
-            <div
-              v-if="notificationGuidance?.steps"
-              class="account-settings__instructions"
-            >
-              <AccountGuidanceSteps :steps="notificationGuidance.steps" />
-            </div>
             <p
               v-if="notificationGuidance?.note"
               class="account-settings__status"
             >
               {{ notificationGuidance.note }}
             </p>
-          </section>
-          <section
-            v-if="androidInstallation"
-            class="account-settings__install"
-            aria-labelledby="account-install-title"
-          >
-            <h3 id="account-install-title">Установить «Экспрессу»</h3>
-            <AccountGuidanceSteps :steps="androidInstallation.steps" />
-            <p>{{ androidInstallation.note }}</p>
-          </section>
-          <footer class="account-settings__footer">
-            <ui-btn
-              class="account-settings__logout"
-              :disabled="notifications.operation !== null"
-              type="button"
-              :loading="props.logoutPending"
-              @click="emit('signOut')"
+            <div
+              v-if="notificationGuidance?.steps"
+              class="account-settings__instructions"
             >
-              <span class="account-settings__row-icon" aria-hidden="true">
-                <LogOut :size="22" :stroke-width="2.5" />
-              </span>
-              <span>Выйти из аккаунта</span>
+              <AccountGuidanceSteps :steps="notificationGuidance.steps" />
+            </div>
+            <ui-btn
+              v-if="showPermissionRefresh"
+              id="account-notifications-refresh"
+              class="account-settings__permission-refresh"
+              :disabled="isBusy"
+              type="button"
+              @click="refreshNotificationPermission"
+            >
+              Проверить разрешение
             </ui-btn>
-            <AccountVersions
-              :active="props.modelValue"
-              :account-id="props.accountId"
-            />
-          </footer>
+          </section>
+          <details v-if="androidInstallation" class="account-settings__install">
+            <summary>Установить «Экспрессу»</summary>
+            <div class="account-settings__install-steps">
+              <AccountGuidanceSteps :steps="androidInstallation.steps" />
+              <p>{{ androidInstallation.note }}</p>
+            </div>
+          </details>
         </div>
+        <footer v-if="props.authenticated" class="account-settings__footer">
+          <ui-btn
+            class="account-settings__logout"
+            :disabled="notifications.operation !== null"
+            type="button"
+            :loading="props.logoutPending"
+            @click="emit('signOut')"
+          >
+            <span class="account-settings__row-icon" aria-hidden="true">
+              <LogOut :size="22" :stroke-width="2.5" />
+            </span>
+            <span>Выйти из аккаунта</span>
+          </ui-btn>
+          <AccountVersions
+            :active="props.modelValue"
+            :account-id="props.accountId"
+          />
+        </footer>
       </section>
       <slot name="notification" />
     </div>
@@ -127,7 +141,7 @@ import { rememberNotificationInvitationChoice } from "@/entities/customer/model/
 import {
   getAndroidInstallation,
   getNotificationGuidance,
-  observeAccountPermission,
+  observeAccountNotificationAvailability,
   readAccountBrowser,
 } from "./account-install-guidance";
 import AccountGuidanceSteps from "./AccountGuidanceSteps.vue";
@@ -171,6 +185,12 @@ const showToggle = computed(
       notifications.enrollment !== null ||
       notifications.operation === "inspect"),
 );
+const showPermissionRefresh = computed(
+  () =>
+    notifications.state === "denied" ||
+    notifications.state === "failed_check" ||
+    notifications.state === "worker_unavailable",
+);
 const notificationStatus = computed(() => {
   if (notificationGuidance.value) {
     return notificationGuidance.value.status;
@@ -181,7 +201,7 @@ const notificationStatus = computed(() => {
   }
 
   if (!showToggle.value) {
-    return "Не удалось проверить уведомления. Откройте «Аккаунт» снова.";
+    return "Не удалось проверить уведомления.";
   }
 
   return isEnabled.value ? "Включены" : "Выключены";
@@ -200,33 +220,24 @@ watch(
       return;
     }
 
-    const inspect = () => void notifications.inspect();
-
-    onCleanup(observeAccountPermission(inspect));
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.addEventListener("controllerchange", inspect);
-      onCleanup(() =>
-        navigator.serviceWorker.removeEventListener(
-          "controllerchange",
-          inspect,
-        ),
-      );
-    }
-
-    inspect();
+    onCleanup(
+      observeAccountNotificationAvailability(refreshNotificationPermission),
+    );
+    refreshNotificationPermission();
   },
   { immediate: true },
 );
 
-watch(showToggle, async (visible) => {
+watch([showToggle, showPermissionRefresh], async ([toggle, refresh]) => {
+  const activeId = document.activeElement?.id;
+
   if (
-    !visible &&
-    document.activeElement?.id === "account-notifications-toggle"
+    (!toggle && activeId === "account-notifications-toggle") ||
+    (!refresh && activeId === "account-notifications-refresh")
   ) {
     await nextTick();
 
-    if (props.modelValue && !showToggle.value) {
+    if (props.modelValue) {
       notificationStatusElement.value?.focus();
     }
   }
@@ -240,6 +251,10 @@ watch(
     }
   },
 );
+
+function refreshNotificationPermission(): void {
+  void notifications.inspect();
+}
 
 async function toggleNotifications(): Promise<void> {
   if (isBusy.value) {
@@ -276,11 +291,17 @@ async function toggleNotifications(): Promise<void> {
   --v-overlay-opacity: 0.12;
 }
 
+.account-settings-frame {
+  --account-viewport-height: calc(
+    100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+}
+
 .account-settings {
   display: flex;
   flex-direction: column;
   gap: var(--customer-space-9);
-  max-height: calc(100dvh - var(--customer-space-18));
+  max-height: calc(var(--account-viewport-height) - var(--customer-space-18));
   padding: var(--customer-space-11);
   color: var(--customer-text-account);
   background: var(--customer-surface-account);
@@ -309,20 +330,26 @@ async function toggleNotifications(): Promise<void> {
   gap: var(--customer-space-9);
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: none;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
 .account-settings__install {
-  display: grid;
-  gap: var(--customer-space-3);
-  padding: var(--customer-space-7);
   border: 1px solid var(--customer-border-account);
   border-radius: var(--customer-radius-md);
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-label);
 }
-.account-settings__install h3 {
+.account-settings__install summary {
+  min-height: 44px;
+  padding: var(--customer-space-7);
   font-size: var(--customer-font-size-md);
   font-weight: var(--customer-font-weight-extrabold);
+  cursor: pointer;
+}
+.account-settings__install-steps {
+  display: grid;
+  gap: var(--customer-space-3);
+  padding: 0 var(--customer-space-7) var(--customer-space-7);
 }
 .account-settings__close {
   flex: 0 0 44px;
@@ -390,6 +417,13 @@ async function toggleNotifications(): Promise<void> {
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-label);
 }
+.account-settings__permission-refresh {
+  padding: var(--customer-space-3) var(--customer-space-5);
+  border: 1px solid var(--customer-border-account);
+  border-radius: var(--customer-radius-md);
+  font-size: var(--customer-font-size-body);
+  font-weight: var(--customer-font-weight-bold);
+}
 .account-settings__logout {
   min-height: 48px;
   padding: var(--customer-space-6);
@@ -406,7 +440,7 @@ async function toggleNotifications(): Promise<void> {
 }
 .account-settings__footer {
   flex: none;
-  padding-top: var(--customer-space-9);
+  padding-top: var(--customer-space-6);
   border-top: 1px solid var(--customer-border-account);
 }
 
@@ -414,7 +448,7 @@ async function toggleNotifications(): Promise<void> {
   .account-settings-frame {
     display: flex;
     flex-direction: column;
-    max-height: calc(100dvh - var(--customer-space-18));
+    max-height: calc(var(--account-viewport-height) - var(--customer-space-18));
   }
 
   .account-settings {
@@ -423,6 +457,15 @@ async function toggleNotifications(): Promise<void> {
 }
 
 @media (max-width: 1023px) and (max-height: 32rem) {
+  .account-settings,
+  .account-settings__body {
+    gap: var(--customer-space-6);
+  }
+
+  .account-settings {
+    padding-block: var(--customer-space-7);
+  }
+
   :global(.account-settings-overlay:has(.ui-notification)) {
     --account-notification-room: calc(
       var(--customer-notice-height, 68px) + var(--customer-space-7) +
@@ -433,13 +476,9 @@ async function toggleNotifications(): Promise<void> {
 
   .account-settings-frame:has(.ui-notification) {
     max-height: calc(
-      100dvh - var(--account-notification-room) - var(--customer-space-13) * 2
+      var(--account-viewport-height) - var(--account-notification-room) -
+        var(--customer-space-13) * 2
     );
-  }
-
-  .account-settings-frame:has(.ui-notification) .account-settings {
-    gap: var(--customer-space-6);
-    padding-block: var(--customer-space-7);
   }
 
   .account-settings-frame:has(.ui-notification) .account-settings__footer {

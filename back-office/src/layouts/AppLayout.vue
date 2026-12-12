@@ -5,15 +5,12 @@
       :section="section"
       :navigation="navigation"
     >
-      <template #actions
-        ><button
-          class="quiet-action account-trigger"
-          type="button"
-          @click="emit('showAccount', $event)"
-        >
-          Аккаунт
-        </button></template
-      >
+      <template #actions>
+        <OperationsAccountControl
+          :name="staffName"
+          @open="emit('showAccount', $event)"
+        />
+      </template>
     </AppNavigation>
     <slot />
   </div>
@@ -21,16 +18,17 @@
 
 <script setup lang="ts">
 import { provide, useTemplateRef } from "vue";
+import OperationsAccountControl from "../shared/ui/operations/OperationsAccountControl.vue";
 import { OPERATIONS_PAGE_ACCOUNT_ACTIONS } from "../shared/ui/operations/OperationsPageHeader.constants";
 import AppNavigation from "./AppNavigation.vue";
-import type { AppNavigationProps } from "./AppNavigation.types";
 import type {
   AppLayoutHandle,
   AppLayoutEmits,
+  AppLayoutProps,
   AppLayoutSlots,
 } from "./AppLayout.types";
 
-defineProps<AppNavigationProps>();
+const props = defineProps<AppLayoutProps>();
 const emit = defineEmits<AppLayoutEmits>();
 
 defineSlots<AppLayoutSlots>();
@@ -38,6 +36,9 @@ defineSlots<AppLayoutSlots>();
 const workspace = useTemplateRef<globalThis.HTMLDivElement>("workspace");
 
 provide(OPERATIONS_PAGE_ACCOUNT_ACTIONS, {
+  get name() {
+    return props.staffName;
+  },
   showAccount: (event) => emit("showAccount", event),
 });
 
@@ -69,20 +70,5 @@ defineExpose<AppLayoutHandle>({ focusAccountTrigger });
   width: 100%;
   height: 100dvh;
   min-width: 0;
-}
-.quiet-action {
-  border: 0;
-  padding: 12px;
-  background: transparent;
-  color: var(--color-foreground-muted);
-  font-size: 13px;
-  line-height: 19.5px;
-  cursor: pointer;
-}
-@media (max-width: 767px) {
-  .quiet-action {
-    padding: 8px;
-    font-size: 11px;
-  }
 }
 </style>

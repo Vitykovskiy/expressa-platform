@@ -1,8 +1,15 @@
+import { serviceTimeZone } from "../../shared/service-time.constants";
 import type { OrderStage, OrdersView, OrderAction } from "./orders.types";
 
 export const ORDERS_ENDPOINT = "/api/v3/backoffice/orders";
 export const ORDERS_POLL_INTERVAL = 5000;
 export const ORDER_SLOT_DURATION = 600000;
+export const ORDER_SERVICE_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: serviceTimeZone,
+});
 export const ORDER_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const ORDER_PHONE = /^\+[1-9]\d{6,14}$/;

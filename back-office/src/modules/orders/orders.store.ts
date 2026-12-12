@@ -8,6 +8,7 @@ import {
   ORDER_STAGE_VIEWS,
   ORDER_ACTION_ALLOWED_STAGES,
   ORDER_WRITE_ERRORS,
+  ORDER_SERVICE_DATE_FORMAT,
 } from "./orders.constants";
 import { toOrderRecord } from "./orders.mapper";
 import type {
@@ -34,6 +35,8 @@ export const useOrdersStore = defineStore("orders", () => {
   const sessionExpired = shallowRef(false);
   const intent = shallowRef<OrdersIntent>({ kind: "invalid" });
   const view = shallowRef<OrdersView>("all");
+  const today = shallowRef(formatServiceDate(new Date()));
+  const historicalDate = shallowRef<string | null>(null);
   const pendingOrderId = shallowRef<string | null>(null);
   const dialog = shallowRef<OrderDialog | null>(null);
   const dialogSelectionChanged = shallowRef(false);
@@ -76,6 +79,19 @@ export const useOrdersStore = defineStore("orders", () => {
         }
       : null,
   );
+
+  const numberSearch = computed(() => query.value?.number ?? null);
+  const selectedDate = computed(() => historicalDate.value ?? today.value);
+  const visibleOrders = computed(() => {
+    if (numberSearch.value !== null) {
+      return orders.value;
+    }
+
+    return orders.value.filter(
+      (order) =>
+        formatServiceDate(new Date(order.createdAt)) === selectedDate.value,
+    );
+  });
 
   const commandsDisabled = computed(
     () =>
@@ -147,6 +163,8 @@ export const useOrdersStore = defineStore("orders", () => {
     sessionExpired.value = false;
     intent.value = { kind: "invalid" };
     view.value = "all";
+    today.value = formatServiceDate(new Date());
+    historicalDate.value = null;
     pendingOrderId.value = null;
     clearDialog();
     detail.value = null;
@@ -332,11 +350,12 @@ export const useOrdersStore = defineStore("orders", () => {
         currentRecovery.kind === "loaded" ||
         currentRecovery.kind === "not-found")
     ) {
+      today.value = formatServiceDate(new Date());
       orders.value = result.orders
         .map(toOrderRecord)
         .sort(
           (left, right) =>
-            Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
+            Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
             left.id.localeCompare(right.id),
         );
 
@@ -400,7 +419,14 @@ export const useOrdersStore = defineStore("orders", () => {
     }
 
     stopReads();
-    await refresh(recoverDialog ? "recover-dialog" : "foreground");
+
+    if (recoverDialog) {
+      await refresh("recover-dialog");
+    } else {
+      // После загрузки очереди фоновое обновление сохраняет показанные карточки.
+      await refresh(phase.value === "ready" ? "background" : "foreground");
+    }
+
     await loadSelectedOrder();
   }
 
@@ -430,6 +456,12 @@ export const useOrdersStore = defineStore("orders", () => {
     await loadSelectedOrder();
 
     return navigationRequest();
+  }
+
+  function selectDate(date: string | null) {
+    if (!readsPaused.value) {
+      historicalDate.value = date === today.value ? null : date;
+    }
   }
 
   async function loadSelectedOrder(background = false) {
@@ -679,7 +711,10 @@ export const useOrdersStore = defineStore("orders", () => {
   onScopeDispose(reset);
 
   return {
-    orders: readonly(orders),
+    visibleOrders,
+    numberSearch,
+    today: readonly(today),
+    selectedDate,
     phase: readonly(phase),
     readFailed: readonly(readFailed),
     readRevision: readonly(readRevision),
@@ -703,6 +738,7 @@ export const useOrdersStore = defineStore("orders", () => {
     invalidateDetail,
     refreshManually,
     selectView,
+    selectDate,
     loadSelectedOrder,
     openDialog,
     updateReason,
@@ -712,6 +748,17 @@ export const useOrdersStore = defineStore("orders", () => {
     rememberScroll,
   };
 });
+
+function formatServiceDate(date: Date) {
+  const parts = Object.fromEntries(
+    ORDER_SERVICE_DATE_FORMAT.formatToParts(date).map(({ type, value }) => [
+      type,
+      value,
+    ]),
+  );
+
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
 
 function canApplyOrderAction(
   order: OrderRecord | null,

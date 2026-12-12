@@ -2,10 +2,10 @@
   <section class="auth-card" aria-labelledby="auth-title">
     <p class="brand">{{ ADMIN_APP_NAME }}</p>
     <h1 id="auth-title" class="title">
-      {{ isPhone ? "Вход для сотрудников" : "Подтверждение входа" }}
+      {{ isPhoneEntry ? "Вход для сотрудников" : "Подтверждение входа" }}
     </h1>
     <form class="entry-form" novalidate @submit.prevent="submitEntry">
-      <template v-if="isPhone">
+      <template v-if="isPhoneEntry">
         <label class="field-label" for="auth-phone">Телефон</label>
         <div class="phone-field">
           <input
@@ -28,11 +28,10 @@
       </template>
       <template v-else>
         <p class="sent-copy">{{ phone }}</p>
-        <div v-if="!needsNewCode && !isVerificationUncertain" class="otp-field">
+        <div class="otp-field">
           <label class="field-label" for="auth-code">Код из сообщения</label>
           <input
             id="auth-code"
-            ref="codeInput"
             class="auth-input otp-input"
             type="text"
             inputmode="numeric"
@@ -40,74 +39,56 @@
             maxlength="6"
             placeholder="• • • • • •"
             :value="code"
-            :readonly="sending"
-            :aria-invalid="isInvalidCode"
-            :aria-describedby="isInvalidCode ? 'code-error' : undefined"
+            :readonly="sending || verificationUncertain"
+            :aria-invalid="codeInvalid"
+            :aria-describedby="entryError ? 'entry-error' : undefined"
             @input="emitCodeChange"
           />
         </div>
-        <p
-          v-if="codeErrorMessage"
-          id="code-error"
-          class="inline-error code-error"
-          role="alert"
-        >
-          <img :src="errorIcon" alt="" /><span>{{ codeErrorMessage }}</span>
-        </p>
       </template>
       <p
-        v-if="requestNotice"
-        id="request-notice"
-        class="request-feedback"
-        :class="{ 'inline-error': isRequestError }"
-        :role="isRequestError ? 'alert' : 'status'"
+        v-if="entryError"
+        id="entry-error"
+        class="request-feedback inline-error"
+        role="alert"
       >
-        <img v-if="isRequestError" :src="errorIcon" alt="" />
-        <span>{{ requestNotice.message }}</span>
+        <img :src="errorIcon" alt="" />
+        <span>{{ entryError }}</span>
       </p>
       <p v-if="showCooldown" id="resend-wait" class="request-feedback">
         Повторная отправка через {{ resendWait }}
       </p>
-      <button
-        v-if="offersExistingCode"
-        class="auth-button primary"
-        type="submit"
-        :disabled="sending"
-      >
-        Ввести код из СМС
-      </button>
-      <template v-if="isPhone">
+      <template v-if="isPhoneEntry">
         <button
-          class="auth-button"
-          :class="{
-            sending,
-            resend: offersExistingCode,
-            primary: !offersExistingCode,
-          }"
-          :type="offersExistingCode ? 'button' : 'submit'"
+          class="auth-button primary"
+          :class="{ sending }"
+          type="submit"
           :disabled="!canSend"
           :aria-describedby="showCooldown ? 'resend-wait' : undefined"
-          @click="requestFromPhoneButton"
         >
-          {{ sendLabel }}
+          {{ sending ? "Отправляем…" : "Отправить код" }}
         </button>
         <p v-if="showPhoneHelp" id="phone-help" class="phone-help">
           Используйте номер, зарегистрированный<br />администратором
         </p>
       </template>
+      <button
+        v-else-if="verificationUncertain"
+        class="auth-button primary"
+        type="button"
+        @click="emit('changeNumberRequested')"
+      >
+        Начать заново
+      </button>
       <template v-else>
         <button
-          v-if="!isVerificationUncertain && !offersExistingCode"
           class="auth-button primary"
           type="submit"
-          :class="{ sending: needsNewCode && sending }"
-          :disabled="codeActionDisabled"
-          :aria-describedby="describeCodeAction"
+          :disabled="!canConfirm"
         >
-          {{ codeActionLabel }}
+          Подтвердить
         </button>
         <button
-          v-if="showResendButton"
           class="auth-button resend"
           :class="{ sending }"
           type="button"
@@ -115,17 +96,16 @@
           :aria-describedby="showCooldown ? 'resend-wait' : undefined"
           @click="emit('sendRequested')"
         >
-          {{ resendLabel }}
+          {{ sending ? "Отправляем…" : "Отправить код ещё раз" }}
         </button>
         <button
-          class="auth-button"
-          :class="isVerificationUncertain ? 'primary' : 'ghost change-number'"
+          class="auth-button ghost change-number"
           type="button"
           :disabled="sending"
           @click="emit('changeNumberRequested')"
         >
-          <img v-if="!isVerificationUncertain" :src="arrowIcon" alt="" />
-          {{ isVerificationUncertain ? "Начать заново" : "Изменить номер" }}
+          <img :src="arrowIcon" alt="" />
+          Изменить номер
         </button>
       </template>
     </form>
@@ -133,10 +113,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { ADMIN_APP_NAME } from "../../../shared/app-name.constants";
 import { usePhoneField } from "../../../shared/ui/phone/usePhoneField";
-import { AUTH_MESSAGES } from "../useAuthEntry.constants";
 import arrowIcon from "./assets/arrow-left.svg";
 import errorIcon from "./assets/error.svg";
 import phoneIcon from "./assets/phone.svg";
@@ -147,67 +126,21 @@ const emit = defineEmits<AuthCardEmits>();
 const { emitPhoneChange, handlePhoneDeletion } = usePhoneField((phone) =>
   emit("phoneChanged", phone),
 );
-const codeInput = useTemplateRef<globalThis.HTMLInputElement>("codeInput");
-
-const isPhone = computed(() => props.step === "phone");
-const needsNewCode = computed(
-  () => props.step === "expired" || props.step === "exhausted",
-);
-const isInvalidCode = computed(() => props.step === "invalid-code");
-const isVerificationUncertain = computed(() => props.step === "uncertain");
-const showResendButton = computed(
-  () =>
-    !isVerificationUncertain.value &&
-    (!needsNewCode.value || props.offersExistingCode),
-);
 
 const showCooldown = computed(
-  () => props.resendSeconds > 0 && !isVerificationUncertain.value,
+  () => props.resendSeconds > 0 && !props.verificationUncertain,
 );
-const requestNotice = computed(() => {
-  if (isPhone.value && props.phoneInvalid) {
-    return { type: "error", message: "Введите корректный номер телефона" };
-  }
-
-  if (isPhone.value && props.phoneError) {
-    return { type: "error", message: props.phoneError };
-  }
-
-  return props.sendNotice;
-});
-const isRequestError = computed(() => requestNotice.value?.type === "error");
-const showPhoneHelp = computed(
-  () => !requestNotice.value && !showCooldown.value,
-);
+const showPhoneHelp = computed(() => !props.entryError && !showCooldown.value);
 const phoneDescription = computed(() => {
   if (showPhoneHelp.value) {
     return "phone-help";
   }
 
-  if (requestNotice.value && showCooldown.value) {
-    return "request-notice resend-wait";
+  if (props.entryError && showCooldown.value) {
+    return "entry-error resend-wait";
   }
 
-  return requestNotice.value ? "request-notice" : "resend-wait";
-});
-const codeErrorMessage = computed(() => {
-  if (props.offersExistingCode) {
-    return "";
-  }
-
-  switch (props.step) {
-    case "expired":
-      return "Срок действия кода истёк.";
-    case "exhausted":
-      return "Попытки ввода закончились. Запросите новый код.";
-    case "invalid-code":
-      return "Неверный код. Проверьте цифры в сообщении.";
-    case "uncertain":
-      return AUTH_MESSAGES.verifyUncertain;
-    case "phone":
-    case "otp":
-      return "";
-  }
+  return props.entryError ? "entry-error" : "resend-wait";
 });
 
 const resendWait = computed(() => {
@@ -231,26 +164,6 @@ const resendWait = computed(() => {
   return units.join(" ");
 });
 
-function sendActionLabel(idleLabel: string) {
-  return props.sending ? "Отправляем…" : idleLabel;
-}
-
-const sendLabel = computed(() =>
-  sendActionLabel(
-    props.offersExistingCode ? "Отправить код ещё раз" : "Отправить код",
-  ),
-);
-const resendLabel = computed(() => sendActionLabel("Отправить код ещё раз"));
-const codeActionLabel = computed(() =>
-  needsNewCode.value ? sendActionLabel("Получить новый код") : "Подтвердить",
-);
-const codeActionDisabled = computed(() =>
-  needsNewCode.value ? !props.canSend : !props.canConfirm,
-);
-const describeCodeAction = computed(() =>
-  needsNewCode.value && showCooldown.value ? "resend-wait" : undefined,
-);
-
 function emitCodeChange(event: globalThis.Event) {
   if (!(event.target instanceof globalThis.HTMLInputElement)) {
     return;
@@ -260,23 +173,7 @@ function emitCodeChange(event: globalThis.Event) {
 }
 
 function submitEntry() {
-  if (props.offersExistingCode) {
-    emit("existingCodeRequested");
-
-    return;
-  }
-
-  if (isPhone.value) {
-    if (props.canSend) {
-      emit("sendRequested");
-    } else {
-      emit("invalidPhoneSubmitted");
-    }
-
-    return;
-  }
-
-  if (needsNewCode.value) {
+  if (props.isPhoneEntry) {
     emit("sendRequested");
 
     return;
@@ -284,17 +181,6 @@ function submitEntry() {
 
   emit("confirmRequested");
 }
-
-function requestFromPhoneButton() {
-  if (props.offersExistingCode) {
-    emit("sendRequested");
-  }
-}
-
-onMounted(async () => {
-  await nextTick();
-  codeInput.value?.focus();
-});
 </script>
 
 <style scoped>
@@ -489,12 +375,6 @@ onMounted(async () => {
 }
 .request-feedback:not(.inline-error) {
   color: var(--color-foreground-muted);
-}
-.code-error {
-  min-height: 38px;
-}
-.otp-field + .code-error {
-  padding-top: 8px;
 }
 @media (max-width: 359px) {
   .auth-button {

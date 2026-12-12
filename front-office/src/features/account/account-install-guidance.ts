@@ -48,7 +48,10 @@ export function readAccountBrowser(): AccountBrowser {
   };
 }
 
-export function observeAccountPermission(refresh: () => void): () => void {
+export function observeAccountNotificationAvailability(
+  refresh: () => void,
+): () => void {
+  const { serviceWorker } = globalThis.navigator;
   let permissionStatus: PermissionStatus | undefined;
   let listening = true;
 
@@ -75,6 +78,8 @@ export function observeAccountPermission(refresh: () => void): () => void {
       );
   }
 
+  serviceWorker?.addEventListener("controllerchange", refresh);
+
   return () => {
     listening = false;
     permissionStatus?.removeEventListener("change", refresh);
@@ -83,6 +88,7 @@ export function observeAccountPermission(refresh: () => void): () => void {
       "visibilitychange",
       refreshWhenVisible,
     );
+    serviceWorker?.removeEventListener("controllerchange", refresh);
   };
 }
 
@@ -151,7 +157,14 @@ export function getNotificationGuidance(
   availability: "unsupported" | "denied" | null,
 ): { status: string; steps?: readonly GuidanceStep[]; note?: string } | null {
   if (availability === "denied") {
-    return { status: "Заблокированы", steps: blockedSteps(environment) };
+    return {
+      status: "Заблокированы",
+      steps: blockedSteps(environment),
+      note:
+        !environment.standalone && environment.platform !== "ios"
+          ? "Установка приложения не нужна."
+          : undefined,
+    };
   }
 
   if (availability !== "unsupported") {
@@ -332,8 +345,10 @@ function blockedSteps(environment: AccountBrowser): readonly GuidanceStep[] {
     return [
       [
         "Откройте ",
-        { command: "настройки сайта" },
-        " рядом с адресом в Chrome и разрешите уведомления.",
+        { command: "«Настройки сайта»" },
+        " рядом с адресом или в меню Chrome. В разрешениях уведомлений выберите ",
+        { command: "«Разрешить»" },
+        " или сбросьте запрет.",
       ],
       [
         "Если уведомления отключены и в Android, разрешите их для Chrome в настройках телефона.",
@@ -342,9 +357,23 @@ function blockedSteps(environment: AccountBrowser): readonly GuidanceStep[] {
     ];
   }
 
+  if (platform === "android") {
+    return [
+      [
+        "Откройте разрешения сайта в настройках браузера. Разрешите уведомления или сбросьте запрет.",
+      ],
+      [
+        "Если уведомления отключены и в Android, разрешите их для браузера в настройках телефона.",
+      ],
+      returnStep,
+    ];
+  }
+
   return [
     [
-      "Разрешите уведомления для сайта или приложения в настройках браузера или устройства.",
+      "Откройте настройки сайта рядом с адресом. В разрешениях уведомлений выберите ",
+      { command: "«Разрешить»" },
+      " или сбросьте запрет.",
     ],
     returnStep,
   ];

@@ -2,13 +2,13 @@ import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
 import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
-import { readEmployees, readCustomers, sendEmployeeCommand } from "./users.api";
+import { readEmployees, readCustomers, sendUsersCommand } from "./users.api";
 import { DEFAULT_EMPLOYEE_ROLE } from "./users.constants";
 import { validateEmployeeDraft } from "./users.validation";
 import type {
   Employee,
-  EmployeeCommand,
   EmployeeRole,
+  UsersCommand,
   UsersContext,
   UsersTab,
 } from "./users.types";
@@ -273,6 +273,18 @@ export const useUsersStore = defineStore("staff-users", () => {
       };
       readRevision.value += 1;
 
+      const current = dialog.value;
+
+      if (current?.kind === "customer-block") {
+        const customer = outcome.customers.find(
+          (record) => record.id === current.customer.id,
+        );
+
+        if (customer?.blocked !== current.customer.blocked) {
+          dialog.value = null;
+        }
+      }
+
       return;
     }
 
@@ -290,7 +302,7 @@ export const useUsersStore = defineStore("staff-users", () => {
       return;
     }
 
-    // Открытый диалог принадлежит вкладке сотрудников.
+    // Диалог и его черновик принадлежат текущей вкладке.
     if (busy.value) {
       return;
     }
@@ -385,6 +397,34 @@ export const useUsersStore = defineStore("staff-users", () => {
     dialog.value = null;
   }
 
+  function openCustomerBlock(customerId: string) {
+    if (
+      sessionContext?.role !== "administrator" ||
+      tab.value !== "customers" ||
+      busy.value
+    ) {
+      return;
+    }
+
+    const customer = customerDirectory.value.records.find(
+      (record) => record.id === customerId,
+    );
+
+    if (customer !== undefined) {
+      dialog.value = {
+        kind: "customer-block",
+        customer: presentCustomer(customer),
+        reason: "",
+      };
+    }
+  }
+
+  function updateReason(reason: string) {
+    if (dialog.value?.kind === "customer-block" && !submitting.value) {
+      dialog.value = { ...dialog.value, reason };
+    }
+  }
+
   function updateDraft(draft: CreateUserInput) {
     if (dialog.value?.kind === "create" && !submitting.value) {
       dialog.value = { kind: "create", draft: { ...draft } };
@@ -410,7 +450,7 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     commandController.value = controller;
     notice.clear("users");
-    const outcome = await sendEmployeeCommand(
+    const outcome = await sendUsersCommand(
       requestContext.accessToken,
       command,
       controller.signal,
@@ -440,6 +480,10 @@ export const useUsersStore = defineStore("staff-users", () => {
         "users",
       );
 
+      if (command.kind === "customer-block" && pageActive) {
+        void load();
+      }
+
       return;
     }
 
@@ -451,13 +495,32 @@ export const useUsersStore = defineStore("staff-users", () => {
     }
   }
 
-  function createCommand(current: UsersDialog): EmployeeCommand | null {
+  function createCommand(current: UsersDialog): UsersCommand | null {
     if (current.kind === "create") {
       return createForm.value?.command ?? null;
     }
 
     if (current.kind === "role") {
       return { kind: "role", id: current.user.id, role: current.selectedRole };
+    }
+
+    if (current.kind === "customer-block") {
+      const { id, blocked } = current.customer;
+      const { phase: customerPhase, readFailed } = customerDirectory.value;
+
+      if (customerPhase !== "ready" || readFailed) {
+        return null;
+      }
+
+      if (blocked) {
+        return { kind: "customer-block", id, blocked: false };
+      }
+
+      const reason = current.reason.trim();
+
+      return reason === ""
+        ? null
+        : { kind: "customer-block", id, blocked: true, reason };
     }
 
     return {
@@ -495,8 +558,10 @@ export const useUsersStore = defineStore("staff-users", () => {
     selectFilter,
     openCreate,
     openUser,
+    openCustomerBlock,
     closeDialog,
     updateDraft,
+    updateReason,
     selectRole,
     submit,
   };
@@ -516,7 +581,7 @@ function hasDraftChanges(current: UsersDialog | null): boolean {
   return current.kind !== "role" || current.selectedRole !== current.user.role;
 }
 
-function commandFailureMessage(command: EmployeeCommand): string {
+function commandFailureMessage(command: UsersCommand): string {
   switch (command.kind) {
     case "create":
       return USERS_MESSAGES.createFailed;
@@ -524,10 +589,12 @@ function commandFailureMessage(command: EmployeeCommand): string {
       return USERS_MESSAGES.roleFailed;
     case "access":
       return USERS_MESSAGES.accessFailed;
+    case "customer-block":
+      return USERS_MESSAGES.customerBlockUnconfirmed;
   }
 }
 
-function commandSuccessMessage(command: EmployeeCommand): string {
+function commandSuccessMessage(command: UsersCommand): string {
   switch (command.kind) {
     case "create":
       return USERS_MESSAGES.created;
@@ -537,5 +604,9 @@ function commandSuccessMessage(command: EmployeeCommand): string {
       return command.enabled
         ? USERS_MESSAGES.accessRestored
         : USERS_MESSAGES.accessRevoked;
+    case "customer-block":
+      return command.blocked
+        ? USERS_MESSAGES.customerBlocked
+        : USERS_MESSAGES.customerUnblocked;
   }
 }

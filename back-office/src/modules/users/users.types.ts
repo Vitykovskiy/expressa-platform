@@ -42,7 +42,7 @@ export type EmployeeCommand =
   | { readonly kind: "role"; readonly id: string; readonly role: EmployeeRole }
   | { readonly kind: "access"; readonly id: string; readonly enabled: boolean };
 
-export interface EmployeeCommandRequest {
+export interface UsersCommandRequest {
   readonly path: string;
   readonly method: "POST" | "PATCH";
   readonly body:
@@ -52,7 +52,9 @@ export interface EmployeeCommandRequest {
         readonly role: EmployeeRole;
       }
     | { readonly role: EmployeeRole }
-    | { readonly enabled: boolean };
+    | { readonly enabled: boolean }
+    | { readonly blocked: true; readonly reason: string }
+    | { readonly blocked: false };
   readonly expectedStatus: 200 | 201;
 }
 
@@ -67,7 +69,7 @@ export type EmployeesReadOutcome =
   | { readonly kind: "loaded"; readonly employees: readonly Employee[] }
   | DirectoryReadFailure;
 
-export type EmployeeCommandOutcome =
+export type UsersCommandOutcome =
   | { readonly kind: "confirmed" }
   | { readonly kind: "rejected"; readonly message: string }
   | { readonly kind: "failed" | "session-expired" };
@@ -77,13 +79,25 @@ export interface CustomerDto {
   readonly name: string;
   readonly phoneE164: string;
   readonly registeredAt: string;
+  readonly blocked: boolean;
 }
 
 export interface Customer {
   readonly id: string;
   readonly name: string;
   readonly phone: string;
+  readonly blocked: boolean;
 }
+
+export type CustomerBlockCommand = {
+  readonly kind: "customer-block";
+  readonly id: string;
+} & (
+  | { readonly blocked: true; readonly reason: string }
+  | { readonly blocked: false }
+);
+
+export type UsersCommand = EmployeeCommand | CustomerBlockCommand;
 
 export type CustomersReadOutcome =
   | { readonly kind: "loaded"; readonly customers: readonly Customer[] }

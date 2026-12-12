@@ -4,6 +4,7 @@
     :administrator="administrator"
     :section="section"
     :navigation="navigation"
+    :staff-name="props.session.identity.name"
     @show-account="showAccount"
   >
     <OperationsModal
@@ -127,6 +128,7 @@ import {
 } from "vue";
 import AppLayout from "../layouts/AppLayout.vue";
 import { ADMIN_APP_NAME } from "../shared/app-name.constants";
+import { formatAppDocumentTitle } from "../shared/app-document-title";
 import OperationsScreenState from "../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsButton from "../shared/ui/operations/OperationsButton.vue";
@@ -256,9 +258,7 @@ async function activateSection() {
   const selected = section.value;
 
   activateSectionOwners();
-  globalThis.document.title = route.meta.title
-    ? `${title.value} — ${ADMIN_APP_NAME}`
-    : ADMIN_APP_NAME;
+  globalThis.document.title = formatAppDocumentTitle(route.meta.title);
   await focusSectionAfterRender(selected);
 }
 

@@ -1,11 +1,5 @@
 <template>
   <VApp>
-    <Transition name="startup" @after-leave="startupPhase = 'done'">
-      <StartupSplash
-        v-if="startupPhase === 'visible'"
-        @cycle-complete="startupCycleComplete = true"
-      />
-    </Transition>
     <CustomerShell
       v-if="ready && (rendersHome || startupPhase !== 'visible')"
       ref="customerShell"
@@ -90,9 +84,14 @@ import { VApp } from "vuetify/components";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
-import StartupSplash from "./StartupSplash.vue";
+import {
+  dismissStartupSplash,
+  showStartupFailure,
+  waitForStartupCycle,
+} from "./startup-splash";
 import { useCustomerViewport } from "./useCustomerViewport";
 import { useActiveOrderCount } from "./useActiveOrderCount";
+import { activeOrderCountRefreshKey } from "@/features/orders/active-order-count.context";
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import AuthDialog from "@/features/auth/AuthDialog.vue";
 import AccountSettingsDialog from "@/features/account/AccountSettingsDialog.vue";
@@ -180,9 +179,11 @@ if (apiClient !== undefined) {
   });
 }
 
-const activeOrdersCount = useActiveOrderCount();
+const { count: activeOrdersCount, requestRefresh: refreshActiveOrdersCount } =
+  useActiveOrderCount();
+
+provide(activeOrderCountRefreshKey, refreshActiveOrdersCount);
 const ready = ref(false);
-const startupCycleComplete = ref(false);
 const startupPhase = ref<"visible" | "leaving" | "done">("visible");
 const pendingMenuShellCommand = ref<MenuShellCommand | null>(null);
 const observedMenuScreen = ref<MenuFlowScreen>({ id: "root" });
@@ -216,16 +217,23 @@ const menuSettled = computed(
   () => menuStore.status === "ready" || menuStore.status === "error",
 );
 const startupCanLeave = computed(
-  () =>
-    ready.value &&
-    startupCycleComplete.value &&
-    (!rendersHome.value || menuSettled.value),
+  () => ready.value && (!rendersHome.value || menuSettled.value),
 );
 
-watch(startupCanLeave, (canLeave) => {
-  if (canLeave && startupPhase.value === "visible") {
-    startupPhase.value = "leaving";
+watch(startupCanLeave, async (canLeave) => {
+  if (!canLeave || startupPhase.value !== "visible") {
+    return;
   }
+
+  await waitForStartupCycle();
+  if (!startupCanLeave.value || startupPhase.value !== "visible") {
+    return;
+  }
+
+  startupPhase.value = "leaving";
+  await nextTick();
+  await dismissStartupSplash();
+  startupPhase.value = "done";
 });
 
 const authDialogOpen = computed(() => backgroundRoute.value !== null);
@@ -367,7 +375,11 @@ watch(
   },
 );
 
-onMounted(async () => {
+onMounted(() => {
+  void initializeCustomer().catch(showStartupFailure);
+});
+
+async function initializeCustomer(): Promise<void> {
   if (apiClient !== undefined) {
     configureOrderNotificationsDependencies(apiClient, (read) =>
       sessionStore.readProtected(read),
@@ -389,7 +401,7 @@ onMounted(async () => {
   await resumeRegistration();
   notificationStore.setSession(...notificationSession.value);
   ready.value = true;
-});
+}
 
 watch(
   () => sessionStore.currentUser?.id ?? null,
@@ -551,19 +563,3 @@ async function resumeRegistration(): Promise<void> {
   });
 }
 </script>
-
-<style scoped>
-.startup-leave-active {
-  transition: opacity 240ms ease-out;
-}
-
-.startup-leave-to {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .startup-leave-active {
-    transition: none;
-  }
-}
-</style>

@@ -26,7 +26,24 @@ export type UsersDialog =
       readonly kind: "role" | "block" | "unblock";
       readonly user: EmployeePresentation;
       readonly selectedRole: EmployeeRole;
-    };
+    }
+  | CustomerBlockDraft;
+
+export interface CustomerBlockDraft {
+  readonly kind: "customer-block";
+  readonly customer: CustomerPresentation;
+  readonly reason: string;
+}
+
+export interface CustomerBlockDialogProps extends EmployeeFormProps {
+  readonly draft: CustomerBlockDraft;
+}
+
+export interface CustomerBlockDialogEmits {
+  close: [];
+  submit: [];
+  updateReason: [reason: string];
+}
 
 export interface EmployeeDraftErrors {
   readonly name: string;
@@ -66,4 +83,5 @@ export interface CustomerPresentation {
   readonly name: string;
   readonly phone: string;
   readonly initials: string;
+  readonly blocked: boolean;
 }

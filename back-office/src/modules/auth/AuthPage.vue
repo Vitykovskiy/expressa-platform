@@ -3,13 +3,13 @@
     <AuthPending v-if="showPending" />
     <AuthCard
       v-else
-      :step="step"
+      :is-phone-entry="isPhoneEntry"
       :phone="visiblePhone"
       :code="code"
       :phone-invalid="phoneInvalid"
-      :phone-error="phoneError"
-      :send-notice="sendNotice"
-      :offers-existing-code="offersExistingCode"
+      :code-invalid="codeInvalid"
+      :entry-error="entryError"
+      :verification-uncertain="verificationUncertain"
       :sending="sending"
       :resend-seconds="resendSeconds"
       :can-send="canSend"
@@ -17,10 +17,8 @@
       @phone-changed="setPhone"
       @code-changed="setCode"
       @send-requested="sendCode"
-      @existing-code-requested="enterExistingCode"
       @confirm-requested="confirmCode"
       @change-number-requested="changeNumber"
-      @invalid-phone-submitted="rejectPhone"
     />
   </main>
 </template>
@@ -44,13 +42,14 @@ const entry = useTemplateRef<globalThis.HTMLElement>("entry");
 let isPageActive = false;
 
 const {
-  step,
+  isPhoneEntry,
   visiblePhone,
   code,
   phoneInvalid,
-  phoneError,
-  sendNotice,
-  offersExistingCode,
+  codeInvalid,
+  phoneAccessError,
+  entryError,
+  verificationUncertain,
   pending,
   sending,
   resendSeconds,
@@ -58,8 +57,6 @@ const {
   canConfirm,
   setPhone,
   setCode,
-  rejectPhone,
-  enterExistingCode,
   sendCode,
   confirmCode,
   changeNumber,
@@ -75,12 +72,7 @@ async function focusActiveEntry() {
     return;
   }
 
-  const hasPhoneFeedback =
-    phoneError.value !== "" ||
-    sendNotice.value !== null ||
-    offersExistingCode.value;
-
-  if (step.value === "phone" && hasPhoneFeedback) {
+  if (entryError.value || verificationUncertain.value) {
     entry.value.focus({ preventScroll: true });
 
     return;
@@ -100,9 +92,13 @@ onDeactivated(() => {
   isPageActive = false;
 });
 
-watch([showPending, step, phoneError, sending], focusActiveEntry, {
-  flush: "post",
-});
+watch(
+  [showPending, isPhoneEntry, phoneAccessError, sending],
+  focusActiveEntry,
+  {
+    flush: "post",
+  },
+);
 </script>
 
 <style scoped>

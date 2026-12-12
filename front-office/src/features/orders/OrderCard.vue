@@ -1,6 +1,7 @@
 <template>
   <article class="order-card" :class="statusClass">
     <button
+      ref="disclosure"
       type="button"
       class="order-card__header"
       :aria-label="disclosureAccessibleName"
@@ -19,10 +20,20 @@
           <ChevronDown v-else aria-hidden="true" />
         </span>
       </span>
-      <span class="order-card__meta">
-        {{ formattedCreatedAt }}
-      </span>
     </button>
+    <div class="order-card__meta-row">
+      <span class="order-card__meta">{{ formattedCreatedAt }}</span>
+      <ui-btn
+        v-if="canCancel"
+        type="button"
+        class="order-card__cancel"
+        :aria-label="`Отменить заказ №${displayedNumber}`"
+        :disabled="props.cancelDisabled"
+        @click="requestCancellation"
+      >
+        Отменить
+      </ui-btn>
+    </div>
     <p v-if="rejectionReason !== null" class="order-card__rejection">
       {{ rejectionReason }}
     </p>
@@ -73,6 +84,7 @@ import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import type { OrderCardEmits, OrderCardProps } from "./OrderCard.types";
 import { orderItemKey } from "./order-item-key";
 import {
+  canCustomerCancelOrder,
   formatCustomerOrderNumber,
   formatOrderCreatedAt,
   isOrderIssued,
@@ -83,6 +95,7 @@ import { orderStatusMessages } from "./order-status.constants";
 const props = defineProps<OrderCardProps>();
 const emit = defineEmits<OrderCardEmits>();
 const isOpen = ref(false);
+const disclosure = ref<HTMLButtonElement | null>(null);
 const detailsId = `order-card-details-${props.order.id}`;
 
 const rejected = computed(() => isOrderRejected(props.order));
@@ -96,6 +109,7 @@ const displayedStageLabel = computed(() =>
   rejected.value ? orderStatusMessages.rejected : props.stageLabel,
 );
 const canRepeat = computed(() => isOrderIssued(props.order));
+const canCancel = computed(() => canCustomerCancelOrder(props.order));
 
 const formattedCreatedAt = computed(() =>
   formatOrderCreatedAt(props.order.createdAt),
@@ -110,6 +124,12 @@ const disclosureAccessibleName = computed(
   () =>
     `Заказ №${displayedNumber.value}, ${displayedStageLabel.value}, ${formatRubles(props.order.total)}, ${formattedCreatedAt.value}. ${disclosureLabel.value}`,
 );
+
+function requestCancellation(event: MouseEvent): void {
+  if (event.currentTarget instanceof HTMLElement) {
+    emit("cancel", props.order.id, event.currentTarget, disclosure.value);
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -126,9 +146,10 @@ const disclosureAccessibleName = computed(
 }
 .order-card__header {
   display: grid;
-  gap: var(--customer-space-5);
   width: 100%;
-  padding: var(--customer-space-9) var(--customer-space-10);
+  min-height: 44px;
+  padding: var(--customer-space-9) var(--customer-space-10)
+    var(--customer-space-2);
   color: inherit;
   background: transparent;
   border: 0;
@@ -222,6 +243,13 @@ const disclosureAccessibleName = computed(
   font-size: var(--customer-font-size-xs);
   font-weight: var(--customer-font-weight-semibold);
 }
+.order-card__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--customer-space-5);
+  padding: 0 var(--customer-space-10) var(--customer-space-9);
+}
 .order-card--issued .order-card__meta,
 .order-card--issued .order-card__item-quantity,
 .order-card--issued .order-card__modifier {
@@ -312,6 +340,21 @@ const disclosureAccessibleName = computed(
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
+}
+.order-card__cancel {
+  flex: none;
+  padding-inline: var(--customer-space-7);
+  color: var(--customer-danger);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-bold);
+}
+.order-card__cancel:focus-visible {
+  outline: 2px solid var(--customer-focus-ring);
+  outline-offset: -2px;
+}
+.order-card__cancel:disabled {
+  color: var(--customer-color-text-secondary-on-surface);
+  cursor: default;
 }
 .order-card--rejected .order-card__summary strong {
   color: var(--customer-text-on-surface);

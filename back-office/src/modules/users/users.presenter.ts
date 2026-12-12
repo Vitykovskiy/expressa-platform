@@ -76,5 +76,6 @@ export function presentCustomer(customer: Customer): CustomerPresentation {
     name: customer.name,
     phone: displayPhone(customer.phone),
     initials: userInitials(customer.name),
+    blocked: customer.blocked,
   };
 }

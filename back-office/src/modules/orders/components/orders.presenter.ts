@@ -12,19 +12,26 @@ import type {
 } from "./OrderCard.types";
 import {
   SOURCE_ORDER_STAGES,
+  ORDER_DATE_FORMAT,
   ORDER_TIME_FORMAT,
   STAFF_PHONE_LABEL,
 } from "./orders.presenter.constants";
 
 /** Получает проверенную модель заказа и его сохранённый состав. */
-export function toOrderCard(order: OrderRecord): OrderCardModel {
+export function toOrderCard(
+  order: OrderRecord,
+  showCreatedDate: boolean,
+): OrderCardModel {
   const rejection = order.rejection;
+  const creation = showCreatedDate
+    ? `Создан ${ORDER_DATE_FORMAT.format(new Date(order.createdAt))}`
+    : "Создан";
 
   return {
     id: order.id,
     number: `#${order.number}`,
     stage: rejection === null ? SOURCE_ORDER_STAGES[order.stage] : "rejected",
-    createdLabel: statusAt("Создан", order.createdAt),
+    createdLabel: statusAt(creation, order.createdAt),
     pickupLabel: formatPickupLabel(order),
     customerName:
       order.customerName === null

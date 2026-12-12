@@ -34,6 +34,7 @@ export type ChangeEmployeeAccessCommand = UserCommandContext & {
 export type ChangeStaffUserBlockCommand = UserCommandContext & {
   userId: string;
   blocked: boolean;
+  reason?: string;
 };
 export type StaffUserAudit = {
   actorId: string;
@@ -49,6 +50,7 @@ export type StaffUserAudit = {
     | "EMPLOYEE_ACCESS_ENABLED";
   before: StaffUser | null;
   after: StaffUser;
+  reason?: string;
 };
 export type OperationsUserCreation = { created: boolean; user: StaffUser };
 export interface StaffUsersReader {

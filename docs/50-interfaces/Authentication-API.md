@@ -129,8 +129,8 @@ role:'barista'|'administrator',accessEnabled:boolean,accountBlocked:boolean,
 createdAt:ISO,updatedAt:ISO}`. Timestamps принадлежат employee-участию;
 `accessEnabled` — только рабочему состоянию, эффективный доступ равен
 `accessEnabled && !accountBlocked`. `CustomerDto={id:uuid,name:string,
-phoneE164:string,registeredAt:ISO}` содержит только завершивших регистрацию
-клиентов с непустым именем; нет role/block/access и customer mutations.
+phoneE164:string,registeredAt:ISO,blocked:boolean}` contains registered customers
+with a nonblank name and the current account block status.
 При совпадении телефона клиент и сотрудник имеют разные ID.
 
 Enrollment использует staff-аккаунт с указанным телефоном или создаёт новый.
@@ -161,10 +161,15 @@ Enrollment использует staff-аккаунт с указанным те�
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /api/v3/backoffice/users`                  | `search?,role?:customer\|barista\|administrator,blocked?`, поиск по подстроке и сортировка, `200 {users:StaffUserDto[]}`. Фильтр `role` сопоставляет рабочую роль включённого сотрудника или значение `customer` для остальных аккаунтов. `blocked` фильтрует глобальную блокировку. |
 | `POST /api/v3/backoffice/users`                 | обязательные `{name,phoneE164,role:customer\|barista\|administrator}`; `201 StaffUserDto`. Повтор телефона в том же контексте даёт `409 USER_PHONE_CONFLICT`. `customer` создаёт customer-аккаунт и завершает регистрацию, staff-роль создаёт staff-аккаунт и employee.              |
-| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean}`; `200 StaffUserDto`; глобальная блокировка/разблокировка, не рабочая кнопка                                                                                                                                                                                      |
+| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean,reason?:string}` returns `200 StaffUserDto` for a global account block or unblock.                                                                                                                                                                                 |
 
 Ошибки validation/auth/forbidden/not-found/conflict/storage и self/last-admin
 защита сохраняются как выше. No-op определяется итогом участия и доступа.
+The Customers tab uses this command with the account UUID from `CustomerDto`.
+A transition to blocked for a customer requires a reason that remains nonblank
+after trimming. Missing or blank input returns `400 VALIDATION_ERROR` on
+`reason`. Staff and unblock requests may omit `reason`. The block reason stays
+in the audit event and is excluded from account and customer response bodies.
 Рабочую роль меняет `PATCH /api/v3/backoffice/employees/{userId}/role`.
 Рабочий доступ меняет `PATCH /api/v3/backoffice/employees/{userId}/access`.
 Блокировка аккаунта отзывает его сессии и push-привязки по `userId`.

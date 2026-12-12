@@ -32,6 +32,7 @@ export type Customer = {
   name: string;
   phoneE164: string;
   registeredAt: Date;
+  blocked: boolean;
 };
 export type StaffUserDetails = {
   name: string;
@@ -57,4 +58,5 @@ export type StaffUserErrorCode =
   | "USER_NAME_CONFLICT"
   | "USER_ACCESS_CONFLICT"
   | "USER_ACCESS_DENIED"
-  | "USER_SESSION_INVALID";
+  | "USER_SESSION_INVALID"
+  | "CUSTOMER_BLOCK_REASON_REQUIRED";

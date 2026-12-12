@@ -26,6 +26,7 @@ export class CustomerDto {
   @ApiProperty({ minLength: 1 }) name!: string;
   @ApiProperty({ pattern: "^\\+7[0-9]{10}$" }) phoneE164!: string;
   @ApiProperty({ format: "date-time" }) registeredAt!: string;
+  @ApiProperty() blocked!: boolean;
 }
 
 export class CustomersResponseDto {

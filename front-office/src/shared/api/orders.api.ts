@@ -43,6 +43,23 @@ export type {
 
 export function createOrdersApi(client: ApiRequestClient): CustomerOrdersApi {
   return {
+    async cancelOrder(accessToken, orderId): Promise<CustomerOrder> {
+      const response = await client.request(
+        ordersPaths.cancel(orderId),
+        (value): value is CustomerOrderResponse =>
+          isCustomerOrderResponse(value) &&
+          value.id === orderId &&
+          value.stage === "CREATED" &&
+          value.rejection !== null,
+        {
+          expectedStatus: ordersStatuses.success,
+          headers: bearerHeaders(accessToken),
+          method: "POST",
+        },
+      );
+
+      return toCustomerOrder(response);
+    },
     async getActiveOrderCount(accessToken): Promise<number> {
       const { count } = await client.request(
         ordersPaths.activeCount,

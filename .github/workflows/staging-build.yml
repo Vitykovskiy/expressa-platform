@@ -18,4 +18,5 @@ jobs:
   back:
     uses: ./.github/workflows/back-office-ci.yml
     with:
+      vite_app_env: staging
       vite_api_base_url: /

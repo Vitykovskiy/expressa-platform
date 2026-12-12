@@ -29,6 +29,7 @@ export const apiPrefixExclusions = [
   "api/v3/backoffice/settings",
   "api/v3/orders",
   "api/v3/orders/:orderId",
+  "api/v3/orders/:orderId/cancel",
   "api/v3/orders/:orderId/repeat",
 ];
 export const bearerSecuritySchemeName = "bearer";

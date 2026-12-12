@@ -18,9 +18,11 @@
       @open-create="users.openCreate"
       @open-role="openRole"
       @open-access="openAccess"
+      @open-customer-block="users.openCustomerBlock"
       @close-dialog="users.closeDialog"
       @submit="users.submit"
       @update-draft="users.updateDraft"
+      @update-reason="users.updateReason"
       @select-role="users.selectRole"
       @retry="users.load"
     />

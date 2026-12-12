@@ -91,12 +91,13 @@ export async function readIdentity(
     return { kind: "uncertain" };
   }
 
-  const { id, context, employee } = response.body;
+  const { id, name, context, employee } = response.body;
 
   return {
     kind: "identity",
     identity: {
       id,
+      name,
       context,
       employee:
         employee === null

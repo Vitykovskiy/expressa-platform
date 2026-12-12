@@ -67,18 +67,14 @@ export class PostgresStaffUsersRepository implements StaffPorts {
 
   async listCustomers(search?: string): Promise<Customer[]> {
     const result = await this.getPool().query<DatabaseRow>(
-      `SELECT users.id, users.name, users.phone_e164, customers.registered_at FROM users JOIN customers ON customers.user_id = users.id
+      `SELECT users.id, users.name, users.phone_e164, customers.registered_at, users.blocked_at IS NOT NULL AS blocked
+       FROM users JOIN customers ON customers.user_id = users.id
        WHERE ($1::text IS NULL OR strpos(lower(users.name), lower($1)) > 0 OR strpos(users.phone_e164, $1) > 0)
        ORDER BY users.name NULLS LAST, users.phone_e164, users.id`,
       [search ?? null],
     );
 
-    return result.rows.map((row) => ({
-      id: readString(row, "id"),
-      name: readString(row, "name"),
-      phoneE164: readString(row, "phone_e164"),
-      registeredAt: readDate(row, "registered_at"),
-    }));
+    return result.rows.map(parseCustomer);
   }
 
   async run<Result>(
@@ -398,7 +394,11 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
         event.after.id,
         event.action,
         JSON.stringify(event.before),
-        JSON.stringify(event.after),
+        JSON.stringify(
+          event.reason === undefined
+            ? event.after
+            : { ...event.after, reason: event.reason },
+        ),
         event.requestId,
       ],
     );
@@ -421,6 +421,20 @@ function requiredRow(row: DatabaseRow | undefined): DatabaseRow {
   }
 
   return row;
+}
+
+function parseCustomer(row: DatabaseRow): Customer {
+  if (typeof row.blocked !== "boolean") {
+    throw new Error("Invalid customer block status.");
+  }
+
+  return {
+    id: readString(row, "id"),
+    name: readString(row, "name"),
+    phoneE164: readString(row, "phone_e164"),
+    registeredAt: readDate(row, "registered_at"),
+    blocked: row.blocked,
+  };
 }
 
 function readString(row: DatabaseRow, key: string): string {

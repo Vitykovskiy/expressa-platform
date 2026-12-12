@@ -134,9 +134,10 @@ browser notification registry после настоящего заказа. По
 docker build -t expressa-back-office:local back-office
 ```
 
-Сборка принимает `VITE_API_BASE_URL` (по умолчанию `/`); значение
-используется HTTP-транспортом клиента. Отдельного переключателя окружения
-`VITE_APP_ENV` у back-office нет.
+`VITE_API_BASE_URL` задаёт адрес для HTTP-транспорта клиента и по умолчанию
+равен `/`. `VITE_APP_ENV` по умолчанию равен `local`. Для development и staging
+он задаёт название на вкладке и в manifest PWA по
+[правилам выпуска](../docs/70-deployment/Release-and-version-compatibility.md).
 
 Образ слушает непривилегированный порт `8080`, проверяет `/health`,
 обслуживает SPA и проксирует `/api` к сервису `backend:3000` без переписывания

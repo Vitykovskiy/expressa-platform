@@ -3,6 +3,7 @@ import { StaffUserError } from "../domain/staff-user.policy";
 import type { Employee, StaffUser } from "../domain/staff-user.types";
 import type { StaffUserDto } from "./staff-users.dto";
 import type { EmployeeDto } from "./membership.dto";
+import { invalidUserField } from "./staff-users.validation";
 
 export function toAccountDto(user: StaffUser): StaffUserDto {
   return {
@@ -58,6 +59,8 @@ export async function executeIdentityCommand<Result, Response>(
         status = HttpStatus.UNAUTHORIZED;
         code = "UNAUTHORIZED";
         break;
+      case "CUSTOMER_BLOCK_REASON_REQUIRED":
+        throw invalidUserField("reason");
     }
 
     throw new HttpException(

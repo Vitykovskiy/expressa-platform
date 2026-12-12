@@ -16,7 +16,14 @@ scope: system
 
 ## Покупатель
 
-Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat` и `POST /api/v3/orders/{orderId}/cancel`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+
+`POST /api/v3/orders/{orderId}/cancel` требует customer Bearer и не требует
+тела запроса. Ответ `200` содержит детали отменённого заказа. Некорректный UUID
+даёт `400 VALIDATION_ERROR`. Чужой и отсутствующий заказ дают одинаковый
+`404 ORDER_NOT_FOUND`. Если свой заказ уже отменён или принят, сервер
+возвращает `409 ORDER_STAGE_CONFLICT`. После неизвестного исхода или конфликта
+клиент перечитывает детали перед новой попыткой.
 
 `GET /api/v3/orders/active-count` возвращает `{ count }` для текущего
 покупателя. Считаются оформленные, принятые, готовящиеся и готовые к выдаче

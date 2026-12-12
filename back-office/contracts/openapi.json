@@ -3046,6 +3046,94 @@
         ]
       }
     },
+    "/api/v3/orders/{orderId}/cancel": {
+      "post": {
+        "description": "Cancels an owned CREATED order. The response preserves its stage and includes terminal rejection metadata.",
+        "operationId": "OrdersV3Controller_cancel",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrderV3ResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ORDER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ORDER_STAGE_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel the customer's own order before acceptance",
+        "tags": [
+          "orders-v3"
+        ]
+      }
+    },
     "/api/v3/orders/active-count": {
       "get": {
         "operationId": "OrdersV3Controller_activeCount",
@@ -4072,7 +4160,7 @@
     },
     "/api/v3/backoffice/users/{userId}/block": {
       "patch": {
-        "description": "Block revokes sessions and removes push associations for this account ID. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
+        "description": "Block revokes sessions and removes push associations for this account ID. A new customer account block requires a nonblank reason. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
         "operationId": "StaffUsersController_changeBlocked",
         "parameters": [
           {
@@ -4580,7 +4668,7 @@
     },
     "/api/v3/backoffice/customers": {
       "get": {
-        "description": "Administrator; literal name/phone search, strict single search query. Ordered by name NULLS LAST, phoneE164, id. No staff role/access/action fields.",
+        "description": "Administrator; literal name/phone search, strict single search query. Includes the customer account block status. Ordered by name NULLS LAST, phoneE164, id.",
         "operationId": "CustomersController_list",
         "parameters": [
           {
@@ -4831,7 +4919,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "contact": {}
   },
   "tags": [],
@@ -7284,6 +7372,10 @@
         "properties": {
           "blocked": {
             "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Required and nonblank for a new customer account block."
           }
         },
         "required": [
@@ -7422,13 +7514,17 @@
           "registeredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "blocked": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
           "phoneE164",
-          "registeredAt"
+          "registeredAt",
+          "blocked"
         ]
       },
       "CustomersResponseDto": {

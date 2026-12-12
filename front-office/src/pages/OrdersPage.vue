@@ -4,6 +4,7 @@
     @continue-shopping="continueShopping"
     @load-more="loadMore"
     @repeat="repeatOrder"
+    @cancel="openCancellation"
   />
   <OrderRepeatDialog
     :model-value="confirmationOpen"
@@ -11,17 +12,40 @@
     @confirm="confirm"
     @update:model-value="closeConfirmation"
   />
+  <OrderCancelDialog
+    :model-value="cancellationOrder !== null"
+    :pending="cancellationPending"
+    :order-number="cancellationNumber"
+    :return-focus-to="resolveCancellationFocus"
+    @confirm="cancelOrder"
+    @update:model-value="dismissCancellation"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  inject,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
+import { activeOrderCountRefreshKey } from "@/features/orders/active-order-count.context";
+import OrderCancelDialog from "@/features/orders/OrderCancelDialog.vue";
 import OrderRepeatDialog from "@/features/orders/OrderRepeatDialog.vue";
 import OrdersHistoryScreen from "@/features/orders/OrdersHistoryScreen.vue";
 import type { OrdersHistoryScreenProps } from "@/features/orders/OrdersHistoryScreen.types";
-import { isOrderTerminal } from "@/features/orders/order-status";
+import {
+  canCustomerCancelOrder,
+  formatCustomerOrderNumber,
+  isOrderRejected,
+  isOrderTerminal,
+} from "@/features/orders/order-status";
 import { orderStatusPollingIntervalMs } from "@/features/orders/order-status.constants";
 import { useOrderRepeat } from "@/features/orders/useOrderRepeat";
 import { apiClientKey } from "@/shared/api/client";
@@ -34,6 +58,7 @@ const ordersApi =
   apiClient === undefined ? undefined : createOrdersApi(apiClient);
 const router = useRouter();
 const sessionStore = useSessionStore();
+const refreshActiveOrdersCount = inject(activeOrderCountRefreshKey);
 const { notify } = useCustomerNotifications();
 const {
   confirmationOpen,
@@ -48,17 +73,25 @@ const orders = ref<CustomerOrder[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const activeRefreshPending = ref(false);
+const cancellationOrder = shallowRef<CustomerOrder | null>(null);
+const cancellationPending = ref(false);
+const unconfirmedCancellations = ref(new Set<string>());
+const cancellationNumber = ref("");
+let cancellationTrigger: HTMLElement | null = null;
+let cancellationFallback: HTMLElement | null = null;
 let pollingTimer: ReturnType<typeof setInterval> | null = null;
 let isMounted = false;
 let protectedReadOwner = 0;
 
 const screenProps = computed<OrdersHistoryScreenProps>(() => ({
   hasMore: nextCursor.value !== null,
-  loadingMoreDisabled: activeRefreshPending.value,
+  loadingMoreDisabled:
+    activeRefreshPending.value || cancellationOrder.value !== null,
   loading: loading.value,
   orders: orders.value,
   pendingRepeatId: pendingOrderId.value,
   failedRepeatId: failedOrderId.value,
+  unconfirmedCancellations: unconfirmedCancellations.value,
 }));
 
 onMounted(() => {
@@ -80,6 +113,11 @@ watch(
     protectedReadOwner += 1;
     loading.value = false;
     activeRefreshPending.value = false;
+    cancellationOrder.value = null;
+    cancellationPending.value = false;
+    cancellationTrigger = null;
+    cancellationFallback = null;
+    unconfirmedCancellations.value.clear();
     clearHistory();
     if (isMounted) {
       void loadPage();
@@ -105,10 +143,117 @@ function repeatOrder(orderId: string, trigger?: EventTarget | null): void {
   }
 }
 
+function openCancellation(
+  orderId: string,
+  trigger: HTMLElement,
+  fallback: HTMLElement | null,
+): void {
+  const order = orders.value.find((item) => item.id === orderId);
+
+  if (
+    cancellationOrder.value !== null ||
+    order === undefined ||
+    !canCustomerCancelOrder(order) ||
+    unconfirmedCancellations.value.has(orderId)
+  ) {
+    return;
+  }
+
+  // Чтение, начатое до отмены, не должно вернуть карточке прежний статус.
+  protectedReadOwner += 1;
+  loading.value = false;
+  activeRefreshPending.value = false;
+  stopPolling();
+  cancellationTrigger = trigger;
+  cancellationFallback = fallback;
+  cancellationNumber.value = formatCustomerOrderNumber(order.number);
+  cancellationOrder.value = order;
+}
+
+function dismissCancellation(open: boolean): void {
+  if (!open && !cancellationPending.value) {
+    cancellationOrder.value = null;
+    syncPolling();
+  }
+}
+
+function resolveCancellationFocus(): HTMLElement | null {
+  return cancellationTrigger?.isConnected &&
+    !cancellationTrigger.matches(":disabled")
+    ? cancellationTrigger
+    : cancellationFallback;
+}
+
+async function cancelOrder(): Promise<void> {
+  const order = cancellationOrder.value;
+  const accessToken = sessionStore.accessToken;
+
+  if (
+    order === null ||
+    cancellationPending.value ||
+    accessToken === null ||
+    ordersApi === undefined
+  ) {
+    return;
+  }
+
+  const owner = protectedReadOwner;
+  const accountId = sessionStore.currentUser?.id;
+  const ownsCancellation = () => ownsProtectedRead(owner, accountId);
+
+  cancellationPending.value = true;
+
+  try {
+    const current = await ordersApi
+      .cancelOrder(accessToken, order.id)
+      .catch(() =>
+        ownsCancellation()
+          ? sessionStore.readProtected(
+              (token) => ordersApi.getOrder(token, order.id),
+              ownsCancellation,
+            )
+          : null,
+      );
+
+    if (!ownsCancellation() || current === null) {
+      return;
+    }
+
+    applyCancellationOrder(current);
+    if (!isOrderRejected(current)) {
+      notify(
+        canCustomerCancelOrder(current)
+          ? "Отмена заказа не подтверждена."
+          : "Заказ уже приняли. Отменить его нельзя.",
+      );
+    }
+  } catch {
+    if (ownsCancellation()) {
+      unconfirmedCancellations.value.add(order.id);
+      notify("Не удалось проверить статус заказа.");
+    }
+  } finally {
+    if (ownsCancellation()) {
+      cancellationPending.value = false;
+      dismissCancellation(false);
+    }
+  }
+}
+
+function applyCancellationOrder(updated: CustomerOrder): void {
+  orders.value = orders.value.map((order) =>
+    order.id === updated.id ? updated : order,
+  );
+  if (isOrderRejected(updated)) {
+    refreshActiveOrdersCount?.();
+  }
+}
+
 async function loadPage(cursor?: string): Promise<void> {
   if (
     loading.value ||
     activeRefreshPending.value ||
+    cancellationOrder.value !== null ||
     ordersApi === undefined ||
     sessionStore.accessToken === null
   ) {
@@ -155,6 +300,7 @@ async function loadPage(cursor?: string): Promise<void> {
 function syncPolling(): void {
   if (
     document.hidden ||
+    cancellationOrder.value !== null ||
     !orders.value.some((order) => !isOrderTerminal(order))
   ) {
     stopPolling();
@@ -206,6 +352,7 @@ async function refreshActiveOrders(): Promise<void> {
   if (
     loading.value ||
     activeRefreshPending.value ||
+    cancellationOrder.value !== null ||
     ordersApi === undefined ||
     sessionStore.accessToken === null ||
     document.hidden
@@ -246,10 +393,15 @@ async function refreshActiveOrders(): Promise<void> {
     const byId = new Map(refreshed.map((order) => [order.id, order]));
 
     orders.value = previousOrders.map((order) => byId.get(order.id) ?? order);
+
+    for (const order of refreshed) {
+      unconfirmedCancellations.value.delete(order.id);
+    }
+
     nextCursor.value = previousCursor;
     syncPolling();
   } catch (error) {
-    if (ownsRead()) {
+    if (ownsRead() && unconfirmedCancellations.value.size === 0) {
       showHistoryError(error, "Не удалось обновить историю заказов.");
     }
   } finally {

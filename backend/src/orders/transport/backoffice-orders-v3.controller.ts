@@ -35,10 +35,7 @@ import { RolesGuard } from "../../auth/transport/roles.guard";
 import { SessionGuard } from "../../auth/transport/session.guard";
 import { GetOrdersUseCase } from "../application/get-orders.use-case";
 import { orderStages } from "../domain/order-lifecycle.constants";
-import {
-  OrderStageConflictError,
-  OrderNotFoundError,
-} from "../domain/order-lifecycle.errors";
+import { OrderNotFoundError } from "../domain/order-lifecycle.errors";
 import {
   BackofficeOrderV3ResponseDto,
   BackofficeOrdersV3QueryDto,
@@ -47,6 +44,7 @@ import {
 } from "./backoffice-orders-v3.dto";
 import type { BackofficeOrderV3Dto } from "./backoffice-orders-v3.dto.types";
 import {
+  throwOrderCommandHttpError,
   toBackofficeOrderEventDto,
   toOrderV3ItemDto,
 } from "./order-response.mapper";
@@ -189,19 +187,7 @@ export class BackofficeOrdersV3Controller {
     try {
       return toStaffDto(await this.sourceActions.execute(command));
     } catch (error) {
-      if (
-        error instanceof OrderNotFoundError ||
-        error instanceof OrderStageConflictError
-      ) {
-        throw new HttpException(
-          { code: error.code, message: error.message, details: null },
-          error instanceof OrderNotFoundError
-            ? HttpStatus.NOT_FOUND
-            : HttpStatus.CONFLICT,
-        );
-      }
-
-      throw error;
+      throwOrderCommandHttpError(error);
     }
   }
 }

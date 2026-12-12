@@ -6,16 +6,23 @@ import {
 import {
   EMPLOYEES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
+  ACCOUNTS_ENDPOINT,
   USER_COMMAND_ERRORS,
 } from "./users.constants";
-import { isEmployeeDto, parseEmployees, parseCustomers } from "./users.dto";
+import {
+  confirmsCustomerBlock,
+  isEmployeeDto,
+  parseEmployees,
+  parseCustomers,
+} from "./users.dto";
 import { mapEmployee, mapCustomer } from "./users.mapper";
 import type {
   EmployeeDto,
   EmployeesQuery,
   EmployeeCommand,
-  EmployeeCommandOutcome,
-  EmployeeCommandRequest,
+  UsersCommand,
+  UsersCommandOutcome,
+  UsersCommandRequest,
   EmployeesReadOutcome,
   CustomersReadOutcome,
   DirectoryReadResponse,
@@ -115,12 +122,12 @@ async function requestDirectory(
     : { kind: "failed" };
 }
 
-export async function sendEmployeeCommand(
+export async function sendUsersCommand(
   accessToken: string,
-  command: EmployeeCommand,
+  command: UsersCommand,
   signal: AbortSignal,
-): Promise<EmployeeCommandOutcome> {
-  const request = buildEmployeeCommandRequest(command);
+): Promise<UsersCommandOutcome> {
+  const request = buildUsersCommandRequest(command);
   const result = await requestApi(request.path, {
     method: request.method,
     accessToken,
@@ -137,6 +144,13 @@ export async function sendEmployeeCommand(
   }
 
   // Подтверждение требует ответа на исходную команду, одного HTTP-статуса мало.
+  if (command.kind === "customer-block") {
+    return result.status === request.expectedStatus &&
+      confirmsCustomerBlock(result.body, command)
+      ? { kind: "confirmed" }
+      : { kind: "failed" };
+  }
+
   if (
     result.status === request.expectedStatus &&
     isEmployeeDto(result.body) &&
@@ -156,9 +170,18 @@ export async function sendEmployeeCommand(
   return { kind: "failed" };
 }
 
-function buildEmployeeCommandRequest(
-  command: EmployeeCommand,
-): EmployeeCommandRequest {
+function buildUsersCommandRequest(command: UsersCommand): UsersCommandRequest {
+  if (command.kind === "customer-block") {
+    return {
+      path: `${ACCOUNTS_ENDPOINT}/${encodeURIComponent(command.id)}/block`,
+      method: "PATCH",
+      body: command.blocked
+        ? { blocked: true, reason: command.reason }
+        : { blocked: false },
+      expectedStatus: 200,
+    };
+  }
+
   if (command.kind === "create") {
     return {
       path: EMPLOYEES_ENDPOINT,

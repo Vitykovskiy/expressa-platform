@@ -1,3 +1,6 @@
+export const customerOrderHeaderColumns =
+  "id, number, created_at, total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by";
+
 export const staffOrderHeaderColumns = `orders.id, orders.number, orders.created_at, orders.total, orders.stage,
   orders.pickup_slot_start, orders.pickup_slot_end, orders.request_fingerprint,
   orders.rejected_at, orders.rejection_reason, orders.rejected_by,

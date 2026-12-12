@@ -2,7 +2,7 @@ import {
   CustomerMembershipDto,
   EmployeeMembershipDto,
 } from "../../auth/transport/auth.dto";
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import type { UserRole } from "../../auth/domain/auth.types";
 import { userRoles } from "../../auth/domain/auth.constants";
 
@@ -51,4 +51,9 @@ export class CreateStaffUserDto {
 export class ChangeStaffUserBlockDto {
   @ApiProperty()
   blocked!: boolean;
+
+  @ApiPropertyOptional({
+    description: "Required and nonblank for a new customer account block.",
+  })
+  reason?: string;
 }

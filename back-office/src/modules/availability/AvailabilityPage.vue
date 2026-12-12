@@ -46,7 +46,6 @@ import {
   onScopeDispose,
   useTemplateRef,
 } from "vue";
-import { ADMIN_APP_NAME } from "../../shared/app-name.constants";
 import OperationsScreenState from "../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
 import type { OperationsPageHeaderHandle } from "../../shared/ui/operations/OperationsPageHeader.types";
@@ -114,7 +113,6 @@ function rememberScroll() {
 }
 
 onMounted(async () => {
-  globalThis.document.title = `Доступность — ${ADMIN_APP_NAME}`;
   await nextTick();
 
   if (disposed) {

@@ -161,6 +161,14 @@ export class ManageStaffUsersUseCase {
         return before;
       }
 
+      const customerBlock =
+        command.blocked && before.accountContext === "customer";
+      const reason = customerBlock ? command.reason?.trim() : undefined;
+
+      if (customerBlock && !reason) {
+        throw new StaffUserError("CUSTOMER_BLOCK_REASON_REQUIRED");
+      }
+
       assertAccessChange(
         before,
         command.actorId,
@@ -179,10 +187,12 @@ export class ManageStaffUsersUseCase {
       }
 
       await repository.writeAudit({
-        ...command,
+        actorId: command.actorId,
+        requestId: command.requestId,
         action: command.blocked ? "USER_BLOCKED" : "USER_UNBLOCKED",
         before,
         after,
+        reason,
       });
 
       return after;

@@ -1,6 +1,10 @@
 import { isApiTimestamp } from "../../shared/api/timestamp";
 import { USER_ID_PATTERN, USER_PHONE_PATTERN } from "./users.constants";
-import type { EmployeeDto, CustomerDto } from "./users.types";
+import type {
+  EmployeeDto,
+  CustomerDto,
+  CustomerBlockCommand,
+} from "./users.types";
 
 function hasUserIdentity(
   value: unknown,
@@ -63,8 +67,29 @@ function isCustomerDto(row: unknown): row is CustomerDto {
     "name" in row &&
     typeof row.name === "string" &&
     row.name.trim() !== "" &&
+    "blocked" in row &&
+    typeof row.blocked === "boolean" &&
     "registeredAt" in row &&
     isApiTimestamp(row.registeredAt)
+  );
+}
+
+export function confirmsCustomerBlock(
+  value: unknown,
+  command: CustomerBlockCommand,
+): boolean {
+  return (
+    hasUserIdentity(value) &&
+    value.id === command.id &&
+    "blocked" in value &&
+    value.blocked === command.blocked &&
+    "employee" in value &&
+    value.employee === null &&
+    "customer" in value &&
+    typeof value.customer === "object" &&
+    value.customer !== null &&
+    "registeredAt" in value.customer &&
+    isApiTimestamp(value.customer.registeredAt)
   );
 }
 

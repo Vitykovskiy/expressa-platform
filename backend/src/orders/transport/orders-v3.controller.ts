@@ -1,8 +1,15 @@
-import { toOrderV3ItemDto } from "./order-response.mapper";
+import {
+  throwOrderCommandHttpError,
+  toOrderV3ItemDto,
+} from "./order-response.mapper";
 import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case";
 import { GetActiveOrderCountUseCase } from "../application/get-active-order-count.use-case";
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
+import type { RequestWithId } from "../../platform/observability/request-observability.middleware.types";
+import { clockPort } from "../../auth/application/clock.constants";
+import type { Clock } from "../../auth/application/clock.types";
+import { CancelCustomerOrderUseCase } from "../application/cancel-customer-order.use-case";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
 import type {
   CustomerOrder,
@@ -14,16 +21,21 @@ import {
   Get,
   Headers,
   Header,
+  HttpCode,
   HttpException,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Query,
+  Req,
   UseGuards,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiHeader,
+  ApiOperation,
+  ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -75,6 +87,8 @@ export class OrdersV3Controller {
     private readonly getOrders: GetOrdersUseCase,
     private readonly getActiveOrderCount: GetActiveOrderCountUseCase,
     private readonly getPickupSlots: GetPickupSlotsUseCase,
+    private readonly cancelCustomerOrder: CancelCustomerOrderUseCase,
+    @Inject(clockPort) private readonly clock: Clock,
   ) {}
 
   @Get()
@@ -102,6 +116,73 @@ export class OrdersV3Controller {
           ? null
           : Buffer.from(JSON.stringify(page.nextCursor)).toString("base64url"),
     };
+  }
+
+  @Post(":orderId/cancel")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Cancel the customer's own order before acceptance",
+    description:
+      "Cancels an owned CREATED order. The response preserves its stage and includes terminal rejection metadata.",
+  })
+  @ApiParam({ name: "orderId", format: "uuid" })
+  @ApiResponse({ status: 200, type: CustomerOrderV3ResponseDto })
+  @ApiResponse({
+    status: 400,
+    type: ApiHttpErrorDto,
+    description: "VALIDATION_ERROR",
+  })
+  @ApiResponse({ status: 401, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 403, type: ApiHttpErrorDto })
+  @ApiResponse({
+    status: 404,
+    type: ApiHttpErrorDto,
+    description: "ORDER_NOT_FOUND",
+  })
+  @ApiResponse({
+    status: 409,
+    type: ApiHttpErrorDto,
+    description: "ORDER_STAGE_CONFLICT",
+  })
+  async cancel(
+    @Param("orderId") orderId: string,
+    @Body() body: unknown,
+    @CurrentAuth() auth: CurrentAuthData,
+    @Req() request: RequestWithId,
+  ): Promise<CustomerOrderV3Dto> {
+    if (
+      !isOrderUuid(orderId) ||
+      (body !== undefined &&
+        (!isOrderRequestObject(body) || Object.keys(body).length !== 0))
+    ) {
+      throw new HttpException(
+        {
+          code: "VALIDATION_ERROR",
+          message: "Параметры отмены заказа недопустимы.",
+          details: null,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const requestId = request.requestId;
+
+    if (requestId === undefined) {
+      throw new Error("Missing request identity");
+    }
+
+    try {
+      const order = await this.cancelCustomerOrder.execute({
+        customerId: auth.userId,
+        orderId,
+        occurredAt: this.clock.now(),
+        requestId,
+      });
+
+      return toCustomerDto(order);
+    } catch (error) {
+      throwOrderCommandHttpError(error);
+    }
   }
 
   @Get("active-count")

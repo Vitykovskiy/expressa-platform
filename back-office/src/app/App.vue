@@ -77,7 +77,7 @@ import AppContent from "./AppContent.vue";
 import SessionRouteState from "./SessionRouteState.vue";
 import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
-import { ADMIN_APP_NAME } from "../shared/app-name.constants";
+import { formatAppDocumentTitle } from "../shared/app-document-title";
 import { useApplicationDomains } from "./useApplicationDomains";
 
 const session = useSessionStore();
@@ -550,7 +550,7 @@ watch(
 
     if (kind !== "staff") {
       notificationIntent.value = null;
-      globalThis.document.title = ADMIN_APP_NAME;
+      globalThis.document.title = formatAppDocumentTitle();
     }
   },
   { flush: "sync" },

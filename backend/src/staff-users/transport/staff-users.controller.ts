@@ -108,7 +108,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Глобальная блокировка аккаунта",
     description:
-      "Block revokes sessions and removes push associations for this account ID. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
+      "Block revokes sessions and removes push associations for this account ID. A new customer account block requires a nonblank reason. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
   })
   @ApiResponse({ status: 200, type: StaffUserDto })
   @ApiResponse({
@@ -127,10 +127,14 @@ export class StaffUsersController {
     @CurrentAuth() auth: CurrentAuthData,
     @Req() request: StaffUsersRequestContext,
   ): Promise<StaffUserDto> {
-    const { blocked } = parseUserBody(body, ["blocked"]);
+    const { blocked, reason } = parseUserBody(body, ["blocked", "reason"]);
 
     if (typeof blocked !== "boolean") {
       throw invalidUserField("blocked");
+    }
+
+    if (reason !== undefined && typeof reason !== "string") {
+      throw invalidUserField("reason");
     }
 
     return executeIdentityCommand(
@@ -138,6 +142,7 @@ export class StaffUsersController {
         this.users.changeBlocked({
           userId: parseUserId(userId),
           blocked,
+          reason,
           ...commandContext(auth, request),
         }),
       toAccountDto,

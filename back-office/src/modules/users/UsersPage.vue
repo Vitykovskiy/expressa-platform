@@ -15,11 +15,12 @@
     @create="openCreate"
     @role="openRole"
     @access="openAccess"
+    @customer-block="openCustomerBlock"
     @retry="emit('retry')"
   />
   <AddUserDialog
-    v-if="createDraft && !dialogSuspended"
-    :draft="createDraft"
+    v-if="visibleDialog?.kind === 'create'"
+    :draft="visibleDialog.draft"
     :form-state="props.formState"
     :can-submit="props.canSubmit"
     :errors="props.createErrors"
@@ -28,16 +29,25 @@
     @update-draft="emit('updateDraft', $event)"
   />
   <UserAccessDialog
-    v-else-if="accessDialog && !dialogSuspended"
-    :key="`${accessDialog.kind}:${accessDialog.user.id}`"
-    :kind="accessDialog.kind"
-    :user="accessDialog.user"
-    :selected-role="accessDialog.selectedRole"
+    v-else-if="visibleDialog && visibleDialog.kind !== 'customer-block'"
+    :key="`${visibleDialog.kind}:${visibleDialog.user.id}`"
+    :kind="visibleDialog.kind"
+    :user="visibleDialog.user"
+    :selected-role="visibleDialog.selectedRole"
     :form-state="props.formState"
     :can-submit="props.canSubmit"
     @close="closeDialog"
     @submit="emit('submit')"
     @select-role="emit('selectRole', $event)"
+  />
+  <CustomerBlockDialog
+    v-else-if="visibleDialog"
+    :draft="visibleDialog"
+    :form-state="props.formState"
+    :can-submit="props.canSubmit"
+    @close="closeDialog"
+    @submit="emit('submit')"
+    @update-reason="emit('updateReason', $event)"
   />
 </template>
 
@@ -46,6 +56,7 @@ import { computed, useTemplateRef, watch } from "vue";
 import UsersContent from "./components/UsersContent.vue";
 import AddUserDialog from "./components/AddUserDialog.vue";
 import UserAccessDialog from "./components/UserAccessDialog.vue";
+import CustomerBlockDialog from "./components/CustomerBlockDialog.vue";
 import type { UsersContentHandle } from "./components/UsersContent.types";
 import type { UsersPageProps, UsersPageEmits } from "./UsersPage.types";
 import "../../shared/ui/operations/operations.tokens.css";
@@ -62,26 +73,12 @@ const dialogSuspended = computed(
     props.formState !== "pending",
 );
 
-watch(
-  () => props.dialog !== null && !dialogSuspended.value,
-  restoreDialogFocus,
-  { flush: "post" },
+const visibleDialog = computed(() =>
+  dialogSuspended.value ? null : props.dialog,
 );
 
-const createDraft = computed(() => {
-  const dialog = props.dialog;
-
-  return dialog?.kind === "create" ? dialog.draft : null;
-});
-
-const accessDialog = computed(() => {
-  const dialog = props.dialog;
-
-  if (dialog === null || dialog.kind === "create") {
-    return null;
-  }
-
-  return dialog;
+watch(() => visibleDialog.value !== null, restoreDialogFocus, {
+  flush: "post",
 });
 
 function openCreate(trigger: globalThis.HTMLButtonElement) {
@@ -103,6 +100,14 @@ function openAccess(
 ) {
   dialogTrigger = trigger;
   emit("openAccess", userId);
+}
+
+function openCustomerBlock(
+  customerId: string,
+  trigger: globalThis.HTMLButtonElement,
+) {
+  dialogTrigger = trigger;
+  emit("openCustomerBlock", customerId);
 }
 
 function closeDialog() {

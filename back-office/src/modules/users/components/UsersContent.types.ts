@@ -23,6 +23,7 @@ export interface UsersContentEmits extends UserRowEmits {
   "update:query": [value: string];
   "update:filter": [value: UsersFilter];
   create: [trigger: globalThis.HTMLButtonElement];
+  customerBlock: [id: string, trigger: globalThis.HTMLButtonElement];
   retry: [];
 }
 

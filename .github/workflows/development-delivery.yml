@@ -58,20 +58,25 @@ jobs:
           tag="sha-${GITHUB_SHA}"
           docker build --tag "127.0.0.1:5000/expressa/backend:$tag" backend
           docker build --build-arg VITE_APP_ENV=development --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag" front-office
-          docker build --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/back-office:$tag" back-office
+          docker build --build-arg VITE_APP_ENV=development --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/back-office:$tag" back-office
           docker build --build-arg VITE_APP_ENV=staging --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag-staging" front-office
+          docker build --build-arg VITE_APP_ENV=staging --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/back-office:$tag-staging" back-office
           docker push "127.0.0.1:5000/expressa/front-office:$tag-staging"
+          docker push "127.0.0.1:5000/expressa/back-office:$tag-staging"
           docker push "127.0.0.1:5000/expressa/backend:$tag"
           docker push "127.0.0.1:5000/expressa/front-office:$tag"
           docker push "127.0.0.1:5000/expressa/back-office:$tag"
-          {
-            printf 'BACKEND_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/backend:$tag")"
-            printf 'FRONT_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$tag")"
-            printf 'BACK_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/back-office:$tag")"
-          } > "$temporary_directory/images.env"
-          cp "$temporary_directory/images.env" deploy/images.env
-          awk '!/^FRONT_IMAGE=/' deploy/images.env > deploy/staging-images.env
-          printf 'FRONT_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$tag-staging")" >> deploy/staging-images.env
+
+          printf -v backend_image '%s' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/backend:$tag")"
+          write_image_manifest() {
+            local web_tag="$1"
+            printf 'BACKEND_IMAGE=%s\nFRONT_IMAGE=%s\nBACK_IMAGE=%s\n' \
+              "$backend_image" \
+              "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$web_tag")" \
+              "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/back-office:$web_tag")"
+          }
+          write_image_manifest "$tag" > deploy/images.env
+          write_image_manifest "$tag-staging" > deploy/staging-images.env
       - name: Upload deploy image manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

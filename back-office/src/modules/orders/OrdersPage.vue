@@ -24,10 +24,47 @@
         class="orders-page__filters"
         :options="ORDER_FILTER_OPTIONS"
         :model-value="props.filter"
-        :disabled="props.pendingOrderId !== null || props.dialogSuspended"
+        :disabled="filtersDisabled"
         label="Стадии заказов"
         @update:model-value="selectFilter"
       />
+      <div v-if="!props.invalidAddress" class="orders-page__scope">
+        <template v-if="props.numberSearch !== null">
+          <p class="orders-page__number-search">
+            Поиск по номеру {{ props.numberSearch }}
+          </p>
+          <OperationsButton
+            label="К заказам"
+            kind="secondary"
+            compact
+            :disabled="filtersDisabled"
+            @click="emit('returnToQueue')"
+          />
+        </template>
+        <template v-else>
+          <label class="orders-page__date-field">
+            Дата
+            <input
+              ref="dateInput"
+              class="orders-page__date-input"
+              type="date"
+              :value="props.selectedDate"
+              :max="props.today"
+              :disabled="filtersDisabled"
+              @change="changeDate"
+            />
+          </label>
+          <OperationsButton
+            v-if="!isToday"
+            label="Сегодня"
+            kind="secondary"
+            compact
+            :disabled="filtersDisabled"
+            @click="returnToToday"
+          />
+          <span v-else class="orders-page__today">Сегодня</span>
+        </template>
+      </div>
       <div class="orders-page__content" :aria-busy="loading">
         <OperationsScreenState
           v-if="props.invalidAddress"
@@ -67,11 +104,7 @@
             @ready="emit('ready', $event)"
             @issue="emit('issue', $event)"
           />
-          <OperationsScreenState
-            v-if="showEmptyQueue"
-            title="Заказов нет"
-            description="Активные заказы появятся здесь"
-          />
+          <OperationsScreenState v-if="showEmptyQueue" title="Заказов нет" />
           <OrdersQueue
             v-else-if="props.orders.length > 0"
             :orders="props.orders"
@@ -91,6 +124,7 @@
 
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
+import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
 import OperationsTabs from "../../shared/ui/operations/OperationsTabs.vue";
 import { REFRESH_ICON } from "../../shared/ui/operations/OperationsScreenState.constants";
 import OperationsPageHeader from "../../shared/ui/operations/OperationsPageHeader.vue";
@@ -118,8 +152,13 @@ defineSlots<OrdersPageSlots>();
 const desktopScroll = useTemplateRef<globalThis.HTMLElement>("desktopScroll");
 const mobileScroll = useTemplateRef<globalThis.HTMLElement>("mobileScroll");
 const header = useTemplateRef<OperationsPageHeaderHandle>("header");
+const dateInput = useTemplateRef<globalThis.HTMLInputElement>("dateInput");
 
 const loading = computed(() => props.phase === "loading");
+const isToday = computed(() => props.selectedDate === props.today);
+const filtersDisabled = computed(
+  () => props.pendingOrderId !== null || props.dialogSuspended,
+);
 const showQueueSkeleton = computed(
   () =>
     loading.value && props.readFailure !== "offline" && props.foregroundLoading,
@@ -186,6 +225,27 @@ function selectFilter(value: string) {
   }
 }
 
+function changeDate() {
+  const input = dateInput.value;
+
+  if (input === null) {
+    return;
+  }
+
+  if (!input.validity.valid || input.value === "") {
+    input.value = props.selectedDate;
+
+    return;
+  }
+
+  emit("selectDate", input.value);
+}
+
+function returnToToday() {
+  dateInput.value?.focus();
+  emit("selectDate", null);
+}
+
 defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
 </script>
 
@@ -231,6 +291,46 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
 .orders-page__scroll {
   min-width: 0;
 }
+.orders-page__scope,
+.orders-page__date-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.orders-page__scope {
+  background: var(--color-surface);
+}
+.orders-page__date-field,
+.orders-page__today,
+.orders-page__number-search {
+  color: var(--color-foreground-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.orders-page__date-input {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font:
+    400 16px/20px Inter,
+    sans-serif;
+}
+.orders-page__date-input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.orders-page__date-input:disabled {
+  opacity: var(--opacity-disabled);
+}
+.orders-page__number-search {
+  overflow-wrap: anywhere;
+}
 .orders-page__content {
   display: grid;
   gap: 16px;
@@ -255,6 +355,9 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   }
   .orders-page__filters {
     padding-inline: 16px;
+  }
+  .orders-page__scope {
+    padding: 0 16px 12px;
   }
   .orders-page__content {
     padding: 16px;

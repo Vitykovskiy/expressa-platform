@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1847e8" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="/favicon-coffee-32.png"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="/favicon-coffee-16.png"
+    />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-kiosk-192.png" />
     <link
       rel="preload"
@@ -11,10 +23,88 @@
       as="image"
       media="(prefers-reduced-motion: no-preference)"
     />
-    <title>Экспресса</title>
+    <title>%APP_NAME%</title>
+    <style>
+      #startup-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+        display: grid;
+        place-items: center;
+        background: #1847e8;
+        color: #fff;
+      }
+
+      #startup-splash-artwork {
+        position: relative;
+        width: min(100%, 390px);
+        background: url("/icon.svg") center / 100% auto no-repeat;
+      }
+
+      #startup-splash-artwork img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: 100dvh;
+        object-fit: contain;
+      }
+
+      .startup-splash__snow {
+        position: absolute;
+        inset: 0;
+      }
+
+      .startup-splash__status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+      }
+
+      #startup-splash-error {
+        padding: 24px;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+
+      #startup-splash-error a {
+        color: inherit;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #startup-splash-artwork .startup-splash__snow {
+          display: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="startup-splash">
+      <span
+        id="startup-splash-status"
+        class="startup-splash__status"
+        role="status"
+      >
+        Загрузка
+      </span>
+      <div id="startup-splash-artwork">
+        <img
+          src="/src/app/assets/startup-kiosk.png"
+          width="390"
+          height="844"
+          alt=""
+          fetchpriority="high"
+        />
+      </div>
+      <div id="startup-splash-error" hidden>
+        <p role="alert">Не удалось открыть приложение.</p>
+        <a href="">Обновить страницу</a>
+      </div>
+    </div>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/startup.ts"></script>
   </body>
 </html>

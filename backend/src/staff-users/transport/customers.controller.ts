@@ -29,7 +29,7 @@ export class CustomersController {
   @ApiOperation({
     summary: "Список зарегистрированных клиентов",
     description:
-      "Administrator; literal name/phone search, strict single search query. Ordered by name NULLS LAST, phoneE164, id. No staff role/access/action fields.",
+      "Administrator; literal name/phone search, strict single search query. Includes the customer account block status. Ordered by name NULLS LAST, phoneE164, id.",
   })
   @ApiQuery({ name: "search", type: String, required: false })
   @ApiResponse({ status: 200, type: CustomersResponseDto })
