@@ -2,7 +2,7 @@
 title: "CI и поставка"
 type: operations
 owner: root
-last_verified: 2026-12-07
+last_verified: 2026-12-16
 sources:
   - ../../.husky/pre-push
   - ../../.github/workflows/development-delivery.yml
@@ -18,17 +18,33 @@ scope: system
 
 Reusable CI собирает образы приложений. Push в `development` запускает сборку и штатное обновление development через [Persistent delivery](../../.github/workflows/development-delivery.yml). Push в `main` запускает сборку образов backend, front-office в режиме `staging` и back-office. Клиентские приложения используют API по пути `/`. Обновление staging выполняется вручную. [Staging build](../../.github/workflows/staging-build.yml).
 
-В ручном запуске `Persistent delivery` укажите ветку, среду (`development`, `staging` или `both`) и операцию. Обычная операция — `deploy`. `adopt` предназначен для существующей базы без журнала, `provision` — для заранее подготовленной пустой базы. Каждая выбранная среда получает свой комплект образов и манифест `deploy-images-<среда>-<SHA>`. Для ручной поставки того же комплекта используйте сохранённый манифест. [Workflow](../../.github/workflows/development-delivery.yml), [регламент](Operations-runbook.md).
-
 `delivery-ci.yml` проверяет документацию и синтаксис поставки. Husky pre-push выполняет применимые lint, typecheck и build. До явной приёмки пользователем автоматизированные тесты запрещены. После приёмки их запускают только по прямому запросу.
+
+## Ручное обновление демо-стенда
+
+После разрешения на поставку выберите в ручном запуске `Persistent delivery`
+ветку `development`, `target=staging` и `mode=deploy` для обычного обновления.
+Перед запуском сверьте исходную ревизию, workflow и вызываемые им сборки,
+отсутствие автоматизированных тестов и настройки отдельного GitHub Environment
+`staging`. Версия workflow в `development` выбирает окружение через
+`matrix.target`. В опубликованной версии по умолчанию на `main` жёстко задано
+окружение `development` даже для `target=staging`. Эту версию нельзя запускать
+для демо. [Workflow в development](https://github.com/Vitykovskiy/expressa-platform/blob/development/.github/workflows/development-delivery.yml) · [Workflow в main](https://github.com/Vitykovskiy/expressa-platform/blob/main/.github/workflows/development-delivery.yml)
+
+Для поставки уже собранных образов используйте проверенный манифест
+`deploy-images-staging-<SHA>` и явную цель `staging` в
+`deploy/run-remote.sh`. Загрузите SSH и остальные параметры только из
+защищённых настроек staging. Операции `adopt` для существующей базы без
+журнала и `provision` для заранее подготовленной пустой базы применяются
+по [регламенту](Operations-runbook.md#выбор-операции).
 
 ## Настройки сервера поставки
 
-Каждая поставка читает SSH-настройки из GitHub Environment целевого стенда.
-Настройте эти секреты отдельно для `development`, `staging` и `production`.
-Выбор `both` использует оба соответствующих окружения. Храните секреты
-поставки на уровне окружений, чтобы отсутствующее поле не подменилось
-секретом репозитория или организации.
+Храните SSH-секреты каждого стенда в его GitHub Environment. В версии
+`Persistent delivery` из `development` выбор `both` использует два
+соответствующих окружения. Перед любым запуском сверьте, какое окружение
+указано в выбранной версии workflow. Отсутствующее поле в окружении не
+должно подменяться секретом репозитория или организации.
 
 | Секрет                        | Назначение                                                                                                                                             |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -45,26 +61,36 @@ SSH в реестр этого сервера на `127.0.0.1:5000`. Прило�
 
 ## Production
 
-The local [Production delivery](../../.github/workflows/production-delivery.yml)
-definition selects pushes to `refs/heads/production` and uses GitHub
-Environment `production`. It checks out the event commit, labels each image
+The [Production delivery](../../.github/workflows/production-delivery.yml)
+workflow selects pushes to `refs/heads/production` and uses GitHub Environment
+`production`. It checks out the event commit, labels each image
 with that commit and records the SHA, three image digests and both migration
 sets in the release artifact. Both offices build with `VITE_APP_ENV=production`.
 
-Configure GitHub Environment `production` to allow only the exact `production`
-branch and require a release reviewer. Use the SSH settings above. Keep
-`EXPRESSA_PRODUCTION_ENABLED` unset until the production setup is verified and
-the first release is approved.
+The release policy requires GitHub Environment `production` to allow only the
+exact `production` branch and to require an explicit reviewer approval for
+every deployment job, with administrator bypass disabled. The environment
+approval releases the job and its secrets. Merge the
+[`main` pull request](../80-conventions/Git-workflow.md#защита-main-и-production)
+under the branch rules, then verify the resulting `production` commit and
+approve only the deployment job for that commit.
+[GitHub deployment protections](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
-The workflow is prepared locally. Push and manual dispatch both select
+Keep `EXPRESSA_PRODUCTION_ENABLED` unset until the prerequisites are verified
+and the first release is approved. Push and manual dispatch both select
 ordinary `deploy`, which requires a versioned database and an incumbent
-application fleet. For a first initialization without business data, use the
-separate [schema-only procedure](Production-environment-requirements.md#schema-only-initialization)
-with the workflow disabled. Verify the [production prerequisites](Production-environment-requirements.md)
-and approve the first-fleet cutover before enabling regular updates. Use the
-recorded artifact and the [recovery procedure](Operations-runbook.md) for an
-interrupted release. [GitHub manual dispatch requires the workflow on the
-default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
+application fleet. Use the separate
+[schema-only procedure](Production-environment-requirements.md#schema-only-initialization)
+for first initialization on an empty database. Verify the
+[production prerequisites](Production-environment-requirements.md) and approve
+the first-fleet cutover before enabling regular updates. For an interrupted
+release, use the recorded artifact and the
+[recovery procedure](Operations-runbook.md#прерывание).
+[Current production status](Access-and-deployment-state.md#статус-production)
+
+For manual dispatch, GitHub requires the workflow on the default branch. The
+production job still selects the exact `production` ref.
+[GitHub manual dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
 
 ### Isolated release rehearsal
 
