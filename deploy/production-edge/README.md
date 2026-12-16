@@ -12,9 +12,11 @@ The Caddy and Nginx files match the active production configuration byte for byt
 
 ## Recreate the adapter
 
-Coordinate with production deployment before touching the edge. Use rootless Docker as `expressa-deploy`. Reuse the `expressa-production-edge` bridge if present. Create it with `docker network create --driver bridge expressa-production-edge` if absent.
+Coordinate with production deployment before touching the edge. Use rootless Docker as `expressa-deploy`. Reuse the `expressa-production-edge` bridge if it matches the existing production network. Create it with `docker network create --driver bridge expressa-production-edge` if absent. Stop if the name belongs to a conflicting network.
 
-Identify the healthy containers by Compose project `expressa-production` and service labels `backend`, `front` and `back`. Attach each only if it lacks its expected binding. Use `docker network connect --gw-priority -1` with these network aliases so the edge does not become the application containers' default route.
+Read `/srv/expressa/production/state/application-project` to identify the active Compose project. When present, its value must match `^expressa-production-app-[a-f0-9]{16}$`. When absent, use the first-fleet project `expressa-production`. Stop on an unreadable or invalid record. Require exactly one healthy running container for each Compose service label `backend`, `front` and `back` in that project.
+
+Inspect the existing alias owners on the edge network. Reuse each correct attachment. When a selected container is unattached and all its required aliases are unclaimed, attach it using `docker network connect --gw-priority -1` and one `--alias` per name. Docker prefers another eligible network with a higher gateway priority when one is present. Stop if an alias has another owner or an existing attachment lacks a required alias.
 
 | Service   | Aliases                         |
 | --------- | ------------------------------- |
@@ -22,7 +24,7 @@ Identify the healthy containers by Compose project `expressa-production` and ser
 | `front`   | `production-front`              |
 | `back`    | `production-back`               |
 
-Install the Nginx config at the target above before starting the adapter. On a fresh host, fetch the exact image reference below before running the container. Keep the adapter bound to IPv4 loopback.
+If `expressa-production-edge-adapter` exists, compare its image digest, network, published port, restart policy, limits and read-only mount with the settings below. Compare the mounted Nginx config's contents with the tracked file. Reuse a matching adapter and start it if stopped. Stop on a conflicting adapter or occupied port. If the adapter is absent, install the tracked Nginx config at the target above and fetch the exact image reference before running the container.
 
 ```sh
 docker run -d --name expressa-production-edge-adapter \
@@ -35,8 +37,9 @@ docker run -d --name expressa-production-edge-adapter \
 
 ## Restore public HTTPS
 
-1. Verify that the adapter returns both office pages over loopback using their exact `Host` headers. Preserve the old working configuration until the recovered route is verified.
-2. Before starting or reloading Caddy, validate the Caddyfile as the service account with its service storage settings. Place the restart drop-in at its installation target and run `systemctl daemon-reload`. Confirm `Restart=on-failure` and `RestartUSec=3s` with `systemctl show caddy -p Restart -p RestartUSec`.
-3. Verify trusted HTTPS with status 200 for `https://ekspressa.ru/` and `https://admin.ekspressa.ru/`. Confirm the adapter is listening only on `127.0.0.1:18080`. The orders setting belongs to the application. Leave it closed throughout recovery.
+1. Verify that the adapter returns both office pages over loopback using their exact `Host` headers. Validate the tracked Caddyfile with `caddy validate --adapter caddyfile --config <path-to-candidate>` as the Caddy service account with its service storage settings. Preserve the previous working file and install the validated candidate at `/etc/caddy/Caddyfile` only if the target is missing or differs.
+2. Install the restart drop-in at its target. On a running host, record `MainPID` before running `systemctl daemon-reload` and confirm it is unchanged afterward. Verify `Restart=on-failure` and `RestartUSec=3s` with `systemctl show caddy -p Restart -p RestartUSec -p MainPID`.
+3. On a new host, start Caddy with `systemctl start caddy`. With Caddy running, use `systemctl reload caddy` only if the Caddyfile changed.
+4. Verify trusted HTTPS with status 200 for `https://ekspressa.ru/` and `https://admin.ekspressa.ru/`. Confirm the adapter is listening only on `127.0.0.1:18080`. The orders setting belongs to the application. Leave it closed throughout recovery.
 
 The drop-in schedules a restart three seconds after a service failure. A deliberate service stop remains effective. If verification fails on a running host, restore the preceding working files and service state under the same deployment coordination.
