@@ -1,0 +1,64 @@
+name: Production availability
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  availability:
+    name: Check public HTTPS endpoints
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check customer site, admin site and public menu
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$probe_dir"' EXIT
+          body="$probe_dir/body"
+
+          fetch_endpoint() {
+            local name="$1" url="$2" expected_type="$3" response
+            if ! response="$(curl --disable --silent --proto '=https' \
+              --connect-timeout 4 --max-time 8 --max-filesize 2097152 \
+              --retry 1 --retry-max-time 10 --retry-delay 1 \
+              --output "$body" --write-out '%{http_code} %{content_type}' "$url")"; then
+              printf '%s: HTTPS request failed\n' "$name" >&2
+              return 1
+            fi
+            if [[ "$response" != "200 $expected_type" && "$response" != "200 $expected_type;"* ]]; then
+              printf '%s: expected HTTP 200 and %s\n' "$name" "$expected_type" >&2
+              return 1
+            fi
+          }
+
+          check_site() {
+            local name="$1" url="$2" marker="$3"
+            fetch_endpoint "$name" "$url" text/html || return 1
+            if ! grep -Fq -- 'id="app"' "$body" || ! grep -Fq -- "$marker" "$body"; then
+              printf '%s: expected application markers are missing\n' "$name" >&2
+              return 1
+            fi
+            printf '%s: available\n' "$name"
+          }
+
+          check_menu() {
+            fetch_endpoint 'Public menu' 'https://ekspressa.ru/api/v3/public/menu' application/json || return 1
+            if ! jq -es 'length == 1 and (.[0] |
+              type == "object" and (.acceptsNewOrders | type == "boolean") and
+              (.categories | type == "array"))' "$body" >/dev/null 2>&1; then
+              printf 'Public menu: unexpected JSON shape\n' >&2
+              return 1
+            fi
+            printf 'Public menu: available\n'
+          }
+
+          status=0
+          check_site 'Customer site' 'https://ekspressa.ru/' '/icon-kiosk-192.png' || status=1
+          check_site 'Admin site' 'https://admin.ekspressa.ru/' '/pwa/icon-192.png' || status=1
+          check_menu || status=1
+          exit "$status"
