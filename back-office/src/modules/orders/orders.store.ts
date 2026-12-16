@@ -1,9 +1,10 @@
 import { defineStore } from "pinia";
-import { computed, onScopeDispose, readonly, shallowRef } from "vue";
+import { computed, onScopeDispose, readonly, shallowRef, watch } from "vue";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readOrder, readOrders, sendOrderCommand } from "./orders.api";
 import {
   ORDERS_POLL_INTERVAL,
+  ORDERS_PAGE_SIZE,
   ORDER_ACTION_MESSAGES,
   ORDER_STAGE_VIEWS,
   ORDER_ACTION_ALLOWED_STAGES,
@@ -19,7 +20,7 @@ import type {
   OrdersContext,
   OrdersIntent,
   OrdersQuery,
-  OrdersView,
+  OrderFilter,
   QueueReadMode,
   OrderAction,
   OrderDialog,
@@ -34,7 +35,8 @@ export const useOrdersStore = defineStore("orders", () => {
   const readRevision = shallowRef(0);
   const sessionExpired = shallowRef(false);
   const intent = shallowRef<OrdersIntent>({ kind: "invalid" });
-  const view = shallowRef<OrdersView>("all");
+  const filter = shallowRef<OrderFilter>("active");
+  const page = shallowRef(1);
   const today = shallowRef(formatServiceDate(new Date()));
   const historicalDate = shallowRef<string | null>(null);
   const pendingOrderId = shallowRef<string | null>(null);
@@ -70,6 +72,12 @@ export const useOrdersStore = defineStore("orders", () => {
       detailFailure.value === null,
   );
 
+  const view = computed(() =>
+    filter.value === "active" || filter.value === "completed"
+      ? "all"
+      : filter.value,
+  );
+
   const query = computed<OrdersQuery | null>(() =>
     intent.value.kind === "valid"
       ? {
@@ -82,15 +90,47 @@ export const useOrdersStore = defineStore("orders", () => {
 
   const numberSearch = computed(() => query.value?.number ?? null);
   const selectedDate = computed(() => historicalDate.value ?? today.value);
-  const visibleOrders = computed(() => {
-    if (numberSearch.value !== null) {
-      return orders.value;
-    }
+  const filteredOrders = computed(() =>
+    orders.value
+      .filter((order) => {
+        if (
+          numberSearch.value === null &&
+          formatServiceDate(new Date(order.createdAt)) !== selectedDate.value
+        ) {
+          return false;
+        }
 
-    return orders.value.filter(
-      (order) =>
-        formatServiceDate(new Date(order.createdAt)) === selectedDate.value,
-    );
+        const completed = order.rejection !== null || order.stage === "ISSUED";
+
+        if (filter.value === "active") {
+          return !completed;
+        }
+
+        return filter.value !== "completed" || completed;
+      })
+      .sort(
+        (left, right) =>
+          Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
+          left.id.localeCompare(right.id),
+      ),
+  );
+
+  const pageCount = computed(() =>
+    Math.max(1, Math.ceil(filteredOrders.value.length / ORDERS_PAGE_SIZE)),
+  );
+
+  const visibleOrders = computed(() => {
+    const offset = (page.value - 1) * ORDERS_PAGE_SIZE;
+
+    return filteredOrders.value.slice(offset, offset + ORDERS_PAGE_SIZE);
+  });
+
+  watch([filter, selectedDate, numberSearch, () => query.value?.stage], () => {
+    page.value = 1;
+  });
+
+  watch(pageCount, (count) => {
+    page.value = Math.min(page.value, count);
   });
 
   const commandsDisabled = computed(
@@ -162,7 +202,8 @@ export const useOrdersStore = defineStore("orders", () => {
     readFailed.value = false;
     sessionExpired.value = false;
     intent.value = { kind: "invalid" };
-    view.value = "all";
+    filter.value = "active";
+    page.value = 1;
     today.value = formatServiceDate(new Date());
     historicalDate.value = null;
     pendingOrderId.value = null;
@@ -230,8 +271,14 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    if (nextIntent.kind === "valid" && nextIntent.stage !== null) {
-      view.value = ORDER_STAGE_VIEWS[nextIntent.stage];
+    if (nextIntent.kind === "valid" && queueChanged) {
+      if (nextIntent.stage !== null) {
+        filter.value = ORDER_STAGE_VIEWS[nextIntent.stage];
+      } else if (nextIntent.number !== null) {
+        filter.value = "all";
+      } else {
+        filter.value = "active";
+      }
     }
 
     if (queueChanged) {
@@ -351,13 +398,7 @@ export const useOrdersStore = defineStore("orders", () => {
         currentRecovery.kind === "not-found")
     ) {
       today.value = formatServiceDate(new Date());
-      orders.value = result.orders
-        .map(toOrderRecord)
-        .sort(
-          (left, right) =>
-            Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
-            left.id.localeCompare(right.id),
-        );
+      orders.value = result.orders.map(toOrderRecord);
 
       if (
         !background ||
@@ -442,13 +483,21 @@ export const useOrdersStore = defineStore("orders", () => {
     };
   }
 
-  async function selectView(nextView: OrdersView) {
+  async function selectFilter(nextFilter: OrderFilter) {
     if (intent.value.kind !== "valid" || readsPaused.value) {
       return null;
     }
 
+    const previousView = view.value;
+    const previousStage = intent.value.stage;
+
+    filter.value = nextFilter;
+
+    if (previousStage === null && previousView === view.value) {
+      return null;
+    }
+
     stopReads();
-    view.value = nextView;
     intent.value = { ...intent.value, stage: null };
     orders.value = [];
     phase.value = "idle";
@@ -456,6 +505,12 @@ export const useOrdersStore = defineStore("orders", () => {
     await loadSelectedOrder();
 
     return navigationRequest();
+  }
+
+  function selectPage(nextPage: number) {
+    if (!readsPaused.value && nextPage >= 1 && nextPage <= pageCount.value) {
+      page.value = nextPage;
+    }
   }
 
   function selectDate(date: string | null) {
@@ -720,7 +775,9 @@ export const useOrdersStore = defineStore("orders", () => {
     readRevision: readonly(readRevision),
     sessionExpired: readonly(sessionExpired),
     intent: readonly(intent),
-    view: readonly(view),
+    filter: readonly(filter),
+    page: readonly(page),
+    pageCount,
     pendingOrderId: readonly(pendingOrderId),
     dialog: readonly(dialog),
     dialogNeedsRefresh: readonly(dialogNeedsRefresh),
@@ -737,7 +794,8 @@ export const useOrdersStore = defineStore("orders", () => {
     reset,
     invalidateDetail,
     refreshManually,
-    selectView,
+    selectFilter,
+    selectPage,
     selectDate,
     loadSelectedOrder,
     openDialog,

@@ -1,6 +1,7 @@
 export type OrderStage =
   "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
 export type OrdersView = "all" | "new" | "confirmed" | "ready";
+export type OrderFilter = OrdersView | "active" | "completed";
 export type OrderAction = "accept" | "ready" | "reject" | "issue";
 export type OrderPickupMode = "scheduled" | "asap";
 

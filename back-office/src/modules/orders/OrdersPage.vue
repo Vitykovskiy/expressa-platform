@@ -19,15 +19,31 @@
         </button>
       </template>
     </OperationsPageHeader>
-    <div ref="mobileScroll" class="orders-page__scroll">
-      <OperationsTabs
-        class="orders-page__filters"
-        :options="ORDER_FILTER_OPTIONS"
-        :model-value="props.filter"
-        :disabled="filtersDisabled"
-        label="Стадии заказов"
-        @update:model-value="selectFilter"
-      />
+    <div class="orders-page__body">
+      <div class="orders-page__filter-bar" @scroll.capture="updateFilterScroll">
+        <OperationsTabs
+          ref="filterTabs"
+          class="orders-page__filters"
+          :options="ORDER_FILTER_OPTIONS"
+          :model-value="props.filter"
+          :disabled="filtersDisabled"
+          label="Фильтры заказов"
+          @update:model-value="selectFilter"
+        />
+        <button
+          v-if="hasHiddenFilters"
+          class="orders-page__icon-button orders-page__more-filters"
+          type="button"
+          :aria-label="atFilterEnd ? 'К началу фильтров' : 'Другие фильтры'"
+          @click="scrollFilters"
+        >
+          <span
+            class="orders-page__chevron"
+            :class="{ 'orders-page__chevron--back': atFilterEnd }"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
       <div v-if="!props.invalidAddress" class="orders-page__scope">
         <template v-if="props.numberSearch !== null">
           <p class="orders-page__number-search">
@@ -42,20 +58,19 @@
           />
         </template>
         <template v-else>
-          <label class="orders-page__date-field">
-            Дата
-            <input
-              ref="dateInput"
-              class="orders-page__date-input"
-              type="date"
-              :value="props.selectedDate"
-              :max="props.today"
-              :disabled="filtersDisabled"
-              @change="changeDate"
-            />
-          </label>
+          <input
+            ref="dateInput"
+            class="orders-page__date-input"
+            type="date"
+            aria-label="Дата"
+            :value="props.selectedDate"
+            :max="props.today"
+            :disabled="filtersDisabled"
+            @change="changeDate"
+          />
           <OperationsButton
             v-if="!isToday"
+            class="orders-page__today-button"
             label="Сегодня"
             kind="secondary"
             compact
@@ -64,8 +79,38 @@
           />
           <span v-else class="orders-page__today">Сегодня</span>
         </template>
+        <nav
+          v-if="props.pageCount > 1 && !props.readFailure"
+          class="orders-page__pagination"
+          aria-label="Страницы заказов"
+        >
+          <button
+            class="orders-page__icon-button"
+            type="button"
+            aria-label="Предыдущая страница заказов"
+            :disabled="filtersDisabled || props.page === 1"
+            @click="selectPage(props.page - 1)"
+          >
+            <span
+              class="orders-page__chevron orders-page__chevron--back"
+              aria-hidden="true"
+            />
+          </button>
+          <span aria-live="polite"
+            >{{ props.page }} из {{ props.pageCount }}</span
+          >
+          <button
+            class="orders-page__icon-button"
+            type="button"
+            aria-label="Следующая страница заказов"
+            :disabled="filtersDisabled || props.page === props.pageCount"
+            @click="selectPage(props.page + 1)"
+          >
+            <span class="orders-page__chevron" aria-hidden="true" />
+          </button>
+        </nav>
       </div>
-      <div class="orders-page__content" :aria-busy="loading">
+      <div ref="queueContent" class="orders-page__content" :aria-busy="loading">
         <OperationsScreenState
           v-if="props.invalidAddress"
           title="Некорректная ссылка"
@@ -125,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue";
+import { computed, onMounted, onScopeDispose, ref, useTemplateRef } from "vue";
 import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
 import OperationsTabs from "../../shared/ui/operations/OperationsTabs.vue";
 import { REFRESH_ICON } from "../../shared/ui/operations/OperationsScreenState.constants";
@@ -152,8 +197,13 @@ const emit = defineEmits<OrdersPageEmits>();
 defineSlots<OrdersPageSlots>();
 
 const desktopScroll = useTemplateRef<globalThis.HTMLElement>("desktopScroll");
-const mobileScroll = useTemplateRef<globalThis.HTMLElement>("mobileScroll");
+const queueContent = useTemplateRef<globalThis.HTMLElement>("queueContent");
 const header = useTemplateRef<OperationsPageHeaderHandle>("header");
+const filterTabs = useTemplateRef<{ $el: globalThis.HTMLElement }>(
+  "filterTabs",
+);
+const hasHiddenFilters = ref(false);
+const atFilterEnd = ref(false);
 const dateInput = useTemplateRef<globalThis.HTMLInputElement>("dateInput");
 
 const loading = computed(() => props.phase === "loading");
@@ -175,7 +225,7 @@ const showEmptyQueue = computed(
 
 function activeScrollElement() {
   return globalThis.matchMedia(ORDER_MOBILE_QUERY).matches
-    ? mobileScroll.value
+    ? queueContent.value
     : desktopScroll.value;
 }
 
@@ -198,7 +248,7 @@ function focusHeading() {
 }
 
 function revealOrder(orderId: string) {
-  const card = mobileScroll.value?.querySelector<globalThis.HTMLElement>(
+  const card = queueContent.value?.querySelector<globalThis.HTMLElement>(
     `#${globalThis.CSS.escape(orderId)}`,
   );
 
@@ -216,6 +266,41 @@ function revealOrder(orderId: string) {
 
   return true;
 }
+
+function selectPage(page: number) {
+  emit("selectPage", page);
+  queueContent.value?.scrollTo({ top: 0 });
+}
+
+function updateFilterScroll() {
+  const tabs = filterTabs.value?.$el;
+
+  if (tabs !== undefined) {
+    hasHiddenFilters.value = tabs.scrollWidth > tabs.clientWidth;
+    atFilterEnd.value =
+      tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft < 1;
+  }
+}
+
+function scrollFilters() {
+  const tabs = filterTabs.value?.$el;
+
+  if (tabs !== undefined) {
+    tabs.scrollBy(atFilterEnd.value ? -tabs.scrollWidth : tabs.clientWidth, 0);
+  }
+}
+
+const filterResizeObserver = new ResizeObserver(updateFilterScroll);
+
+onMounted(() => {
+  const tabs = filterTabs.value?.$el;
+
+  if (tabs !== undefined) {
+    filterResizeObserver.observe(tabs);
+  }
+});
+
+onScopeDispose(() => filterResizeObserver.disconnect());
 
 function selectFilter(value: string) {
   const option = ORDER_FILTER_OPTIONS.find(
@@ -290,21 +375,82 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;
 }
-.orders-page__scroll {
+.orders-page__body {
   min-width: 0;
 }
-.orders-page__scope,
-.orders-page__date-field {
+.orders-page__filter-bar {
+  display: flex;
+  align-items: center;
+  background: var(--color-surface);
+}
+.orders-page__filters {
+  min-width: 0;
+  padding-block: 5px;
+  scrollbar-width: none;
+}
+.orders-page__filters :deep(.operations-tabs__item) {
+  padding-inline: 12px;
+}
+.orders-page__filters :deep(.operations-tabs__item:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.orders-page__filters
+  :deep(.operations-tabs__item[aria-pressed="true"]:focus-visible) {
+  outline-color: var(--color-on-primary);
+}
+.orders-page__icon-button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.orders-page__icon-button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.orders-page__icon-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.orders-page__more-filters {
+  width: 44px;
+  color: var(--color-foreground-muted);
+}
+.orders-page__chevron {
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.orders-page__chevron--back {
+  transform: rotate(-135deg);
+}
+.orders-page__pagination {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.orders-page__scope {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-}
-.orders-page__scope {
   background: var(--color-surface);
 }
-.orders-page__date-field,
+.orders-page__today-button {
+  padding-inline: 8px;
+}
 .orders-page__today,
 .orders-page__number-search {
   color: var(--color-foreground-muted);
@@ -312,15 +458,15 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   font-weight: 500;
 }
 .orders-page__date-input {
-  min-height: 40px;
+  min-height: 34px;
   max-width: 100%;
-  padding: 8px 12px;
+  padding: 4px 8px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-foreground);
   font:
-    400 16px/20px Inter,
+    400 14px/20px Inter,
     sans-serif;
 }
 .orders-page__date-input:focus-visible {
@@ -335,8 +481,8 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
 }
 .orders-page__content {
   display: grid;
-  gap: 16px;
-  padding-top: 16px;
+  gap: 8px;
+  padding-top: 8px;
 }
 @media (max-width: 767px) {
   /* На узком экране прокручивается внутренний блок под шапкой и навигацией. */
@@ -351,18 +497,28 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
     height: 44px;
     margin-inline-end: -3px;
   }
-  .orders-page__scroll {
+  .orders-page__body {
+    display: flex;
     flex: 1;
-    overflow: auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .orders-page__filter-bar,
+  .orders-page__scope {
+    flex-shrink: 0;
   }
   .orders-page__filters {
-    padding-inline: 16px;
+    padding-inline: 12px 0;
   }
   .orders-page__scope {
-    padding: 0 16px 12px;
+    padding: 0 12px 4px;
   }
   .orders-page__content {
-    padding: 16px;
+    flex: 1;
+    align-content: start;
+    min-height: 0;
+    padding: 8px 12px;
+    overflow: auto;
   }
 }
 </style>
