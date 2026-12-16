@@ -190,8 +190,8 @@ export class PostgresStaffUsersRepository implements StaffPorts {
   }
 }
 
-class PostgresStaffUsersTransaction implements StaffUsersTransaction {
-  constructor(private readonly client: PoolClient) {}
+export class PostgresStaffUsersTransaction implements StaffUsersTransaction {
+  constructor(private readonly client: Pick<PoolClient, "query">) {}
 
   async authorizeCommand(
     context: UserCommandContext,
