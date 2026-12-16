@@ -3,8 +3,8 @@ set -Eeuo pipefail
 umask 077
 
 fail() { printf 'deploy: %s\n' "$1" >&2; exit 1; }
-[[ "$#" == 4 && "$1" == --environment && "$2" =~ ^(development|staging|production)$ && "$3" =~ ^(deploy|adopt|provision|provision-schema|resume|repair|clean-scratch)$ && "$4" == all ]] ||
-  fail 'expected --environment development|staging|production deploy|adopt|provision|provision-schema|resume|repair|clean-scratch all'
+[[ "$#" == 4 && "$1" == --environment && "$2" =~ ^(development|staging|production)$ && "$3" =~ ^(deploy|adopt|provision|provision-schema|private-first-fleet|resume|repair|clean-scratch)$ && "$4" == all ]] ||
+  fail 'expected --environment development|staging|production deploy|adopt|provision|provision-schema|private-first-fleet|resume|repair|clean-scratch all'
 target="$2"
 mode="$3"
 if [[ "$target" == production && "$mode" == adopt ]]; then
@@ -12,6 +12,9 @@ if [[ "$target" == production && "$mode" == adopt ]]; then
 fi
 if [[ "$mode" == provision-schema && "$target" != production ]]; then
   fail 'schema provisioning is production-only'
+fi
+if [[ "$mode" == private-first-fleet && "$target" != production ]]; then
+  fail 'private first-fleet delivery is production-only'
 fi
 root="${DEPLOY_ROOT:-/srv/expressa}/$target"
 scripts="$(cd -- "$(dirname -- "$0")" && pwd)"
@@ -159,6 +162,68 @@ wait_health() {
 compose config -q
 postgres_id="$(compose ps -q postgres)"
 verify_database "$postgres_id"
+if [[ "$mode" == private-first-fleet ]]; then
+  [[ "$COMPOSE_PROJECT_NAME" == expressa-production && "$APP_NETWORK" == expressa-production-app ]] ||
+    fail 'private first fleet requires the canonical production project and application network'
+  for record in "$state/pending-release" "$state/application-project"; do
+    [[ ! -e "$record" && ! -L "$record" ]] || fail 'private first fleet requires an unused release target'
+  done
+  [[ "$(docker network inspect --format '{{.Internal}}' "$APP_NETWORK")" == true ]] ||
+    fail 'first-fleet application network must be internal'
+  data_members="$(network_ids "$DATA_NETWORK")"
+  app_members="$(network_ids "$APP_NETWORK")"
+  [[ "$data_members" == "$postgres_id" && -z "$app_members" ]] ||
+    fail 'private first fleet requires empty application networks'
+  application_projects="$(docker ps -a --filter label=com.docker.compose.project \
+    --format '{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}')"
+  if grep -Eq '^expressa-production(-app-[a-f0-9]{16})? (backend|front|back)$' <<< "$application_projects"; then
+    fail 'private first fleet requires no incumbent application'
+  fi
+  verify_ingress closed || fail 'production ingress must be closed'
+
+  expected_schema_only="$(db "$postgres_id" <<'SQL'
+SELECT (SELECT array_agg(name ORDER BY version) FROM public.schema_migrations)
+         = ARRAY['0001-bootstrap.sql', '0002-close-order-intake.sql']::text[]
+   AND (SELECT value FROM public.service_settings WHERE key = 'accepts_new_orders') IS FALSE
+   AND NOT EXISTS (SELECT FROM public.categories)
+   AND NOT EXISTS (SELECT FROM public.products)
+   AND NOT EXISTS (SELECT FROM public.service_operating_settings)
+   AND NOT EXISTS (SELECT FROM public.employees)
+   AND NOT EXISTS (SELECT FROM public.customers)
+   AND NOT EXISTS (SELECT FROM public.orders);
+SQL
+  )"
+  [[ "$expected_schema_only" == t ]] || fail 'expected a schema-only database with order intake disabled'
+
+  compose pull backend front back
+  compose run --rm --no-deps -T -e "DATABASE_BINDING=$DATABASE_BINDING" backend dist/scripts/migrate-database.js inspect
+
+  # shellcheck disable=SC2329
+  cleanup_private_fleet() {
+    if ! compose rm --stop --force backend front back; then
+      printf '%s\n' 'Private fleet cleanup incomplete. Inspect application containers before retrying.' >&2
+    fi
+  }
+  # Only application services belong to this startup. Never remove the bound database.
+  trap cleanup_private_fleet EXIT
+  compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 180 backend front back
+  for service in backend front back; do
+    container_id="$(compose ps -q "$service")"
+    networks="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$container_id")"
+    expected_networks="$APP_NETWORK"
+    if [[ "$service" == backend ]]; then expected_networks+=$'\n'"$DATA_NETWORK"; fi
+    published_ports="$(docker port "$container_id")"
+    [[ "$networks" == "$expected_networks" && -z "$published_ports" ]] ||
+      fail 'private first-fleet service has unexpected network or port bindings'
+  done
+  for office in front back; do
+    compose exec -T "$office" wget -q --tries=1 --timeout=5 -O /dev/null http://127.0.0.1:8080/
+  done
+  verify_ingress closed || fail 'production ingress changed'
+  trap - EXIT
+  printf '%s\n' 'Private production fleet is healthy. Production ingress remains closed.'
+  exit 0
+fi
 postgres_image="$(docker inspect --format '{{.Image}}' "$postgres_id")"
 
 bundle() {

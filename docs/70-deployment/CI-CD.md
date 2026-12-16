@@ -76,16 +76,29 @@ under the branch rules, then verify the resulting `production` commit and
 approve only the deployment job for that commit.
 [GitHub deployment protections](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
-Keep `EXPRESSA_PRODUCTION_ENABLED` unset until the prerequisites are verified
-and the first release is approved. Push and manual dispatch both select
-ordinary `deploy`, which requires a versioned database and an incumbent
-application fleet. Use the separate
-[schema-only procedure](Production-environment-requirements.md#schema-only-initialization)
-for first initialization on an empty database. Verify the
-[production prerequisites](Production-environment-requirements.md) and approve
-the first-fleet cutover before enabling regular updates. For an interrupted
-release, use the recorded artifact and the
-[recovery procedure](Operations-runbook.md#прерывание).
+### Private first launch
+
+Prepare and verify the [schema-only database](Production-environment-requirements.md#schema-only-initialization)
+before dispatch. Keep `EXPRESSA_PRODUCTION_ENABLED` unset. Cancel any ordinary
+push run waiting for approval before starting the private run. In **Production
+delivery**, select branch `production` and mode `private-first-fleet`. Verify the
+run's commit and approve the `Production / private-first-fleet` job in the
+protected environment.
+
+The job checks the bound database, migration ledger, empty business tables
+and disabled order intake. It starts the API and both offices on internal
+networks, checks their health and loads both office roots inside the
+containers. It requires closed production ingress and publishes no ports.
+If startup fails, it attempts to remove only the three application services.
+Inspect their state before retrying an interrupted run.
+
+This launch leaves staff records empty and SMS delivery unavailable from the
+internal networks. Staff provisioning, SMS egress and public HTTPS need a
+separately verified cutover. Keep `EXPRESSA_PRODUCTION_ENABLED` unset while the
+fleet is private. A production push or manual `deploy` uses the ordinary
+update path, which requires a versioned database and an incumbent application
+fleet with production routes. For an interrupted ordinary release, use the
+recorded artifact and the [recovery procedure](Operations-runbook.md#прерывание).
 [Current production status](Access-and-deployment-state.md#статус-production)
 
 For manual dispatch, GitHub requires the workflow on the default branch. The
