@@ -86,15 +86,19 @@ run's commit and approve the `Production / private-first-fleet` job in the
 protected environment.
 
 The job checks the bound database, migration ledger, empty business tables
-and disabled order intake. It starts the API and both offices on internal
-networks, checks their health and loads both office roots inside the
-containers. It requires closed production ingress and publishes no ports.
-If startup fails, it attempts to remove only the three application services.
-Inspect their state before retrying an interrupted run.
+and disabled order intake. It starts the API and both offices without published
+ports and keeps production ingress closed. Only the backend joins a separate
+outbound bridge. The job checks SMSPilot HTTPS reachability without passing
+the key or sending an SMS, and provisions only the two approved administrator
+accounts in one transaction. An exact existing pair can be accepted on retry.
 
-This launch leaves staff records empty and SMS delivery unavailable from the
-internal networks. Staff provisioning, SMS egress and public HTTPS need a
-separately verified cutover. Keep `EXPRESSA_PRODUCTION_ENABLED` unset while the
+The job checks both office roots inside the containers and sends
+`Host: admin.eksapressa.ru` to the private admin endpoint. This does not verify
+browser HTTPS for that hostname. If startup fails, it attempts to remove only
+the application services and their outbound bridge. Inspect these resources
+before retrying an interrupted run.
+
+Keep `EXPRESSA_PRODUCTION_ENABLED` unset while the
 fleet is private. A production push or manual `deploy` uses the ordinary
 update path, which requires a versioned database and an incumbent application
 fleet with production routes. For an interrupted ordinary release, use the
