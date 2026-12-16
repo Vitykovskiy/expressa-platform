@@ -4,6 +4,12 @@ on:
   push:
     branches: [production]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Production delivery mode
+        type: choice
+        options: [deploy, private-first-fleet]
+        default: deploy
 
 permissions:
   contents: read
@@ -14,11 +20,13 @@ concurrency:
 
 jobs:
   deploy:
+    name: Production / ${{ inputs.mode || 'deploy' }}
     if: github.ref == 'refs/heads/production'
     runs-on: ubuntu-24.04
     environment: production
     steps:
-      - name: Verify production delivery is enabled
+      - name: Verify regular production delivery is enabled
+        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'private-first-fleet'
         env:
           DELIVERY_ENABLED: ${{ vars.EXPRESSA_PRODUCTION_ENABLED }}
         run: |
@@ -94,9 +102,10 @@ jobs:
           if-no-files-found: error
       - name: Deploy current checkout
         env:
+          DELIVERY_MODE: ${{ inputs.mode || 'deploy' }}
           DEPLOY_HOST: ${{ secrets.EXPRESSA_VPS_HOST }}
           DEPLOY_PORT: ${{ secrets.EXPRESSA_VPS_PORT }}
           DEPLOY_USER: ${{ secrets.EXPRESSA_VPS_DEPLOY_USER }}
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.EXPRESSA_VPS_DEPLOY_SSH_KEY }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.EXPRESSA_VPS_KNOWN_HOSTS }}
-        run: deploy/run-remote.sh production deploy/production-images.env deploy
+        run: deploy/run-remote.sh production deploy/production-images.env "$DELIVERY_MODE"

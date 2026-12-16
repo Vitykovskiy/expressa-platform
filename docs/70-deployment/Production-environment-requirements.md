@@ -102,6 +102,7 @@ of the respective image files, a false flag and zero counts. A retry against
 the versioned database is refused. After an interrupted connection, check this
 ledger and the flag before deciding whether initialization committed.
 
+Start the fleet on internal networks through the [protected first-launch job](CI-CD.md#private-first-launch).
 Publication requires a separate approved cutover. The ordinary `deploy` path
 expects incumbent application routes. The ordinary `provision` path requires
 an unversioned database and populates business data.

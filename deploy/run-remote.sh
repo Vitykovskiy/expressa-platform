@@ -4,10 +4,14 @@ set -Eeuo pipefail
 target="${1:-}"
 image_file="${2:-}"
 mode="${3:-deploy}"
-[[ "$#" -ge 2 && "$#" -le 3 && "$target" =~ ^(development|staging|production)$ && "$mode" =~ ^(deploy|adopt|provision|resume|repair|clean-scratch)$ && -f "$image_file" ]] ||
-  { printf '%s\n' 'Usage: run-remote.sh development|staging|production image-env-file [deploy|adopt|provision|resume|repair|clean-scratch]' >&2; exit 64; }
+[[ "$#" -ge 2 && "$#" -le 3 && "$target" =~ ^(development|staging|production)$ && "$mode" =~ ^(deploy|adopt|provision|private-first-fleet|resume|repair|clean-scratch)$ && -f "$image_file" ]] ||
+  { printf '%s\n' 'Usage: run-remote.sh development|staging|production image-env-file [deploy|adopt|provision|private-first-fleet|resume|repair|clean-scratch]' >&2; exit 64; }
 if [[ "$target" == production && "$mode" == adopt ]]; then
   printf '%s\n' 'Legacy adoption is supported only in development and staging.' >&2
+  exit 64
+fi
+if [[ "$mode" == private-first-fleet && "$target" != production ]]; then
+  printf '%s\n' 'Private first-fleet delivery is production-only.' >&2
   exit 64
 fi
 : "${DEPLOY_HOST:?}" "${DEPLOY_PORT:?}" "${DEPLOY_USER:?}"
