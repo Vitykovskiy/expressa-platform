@@ -57,6 +57,32 @@ jobs:
           umask 077
           temporary_directory="$(mktemp -d)"
           trap 'rm -rf -- "$temporary_directory"' EXIT
+          export DOCKER_CONFIG="$temporary_directory/docker"
+          mkdir "$DOCKER_CONFIG"
+          printf '%s\n' '{"auths":{"https://index.docker.io/v1/":{}}}' > "$DOCKER_CONFIG/config.json"
+
+          # Use Google's managed Docker Hub cache for the public pinned bases.
+          # Verify the raw manifest bytes against each existing Dockerfile pin.
+          for context in backend front-office back-office; do
+            sed -E \
+              -e 's|^FROM node:|FROM mirror.gcr.io/library/node:|' \
+              -e 's|^FROM nginxinc/nginx-unprivileged:|FROM mirror.gcr.io/nginxinc/nginx-unprivileged:|' \
+              "$context/Dockerfile" > "$temporary_directory/$context.Dockerfile"
+          done
+          mirrored_bases="$(awk '$1 == "FROM" && $2 ~ /^mirror[.]gcr[.]io\// {print $2}' "$temporary_directory/"*.Dockerfile | sort -u)"
+          manifest_types='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'
+          while IFS= read -r base; do
+            [[ "$base" =~ @sha256:[a-f0-9]{64}$ ]] || { echo "::error::Expected a mirrored base image digest."; exit 1; }
+            repository="${base%:*@*}"
+            digest="${base##*@}"
+            observed="$(curl --fail --silent --show-error --max-time 30 --header "Accept: $manifest_types" \
+              "https://mirror.gcr.io/v2/${repository#mirror.gcr.io/}/manifests/$digest" | sha256sum)"
+            if [[ "${observed%% *}" != "${base##*@sha256:}" ]]; then
+              echo "::error::Cached base image manifest does not match the Dockerfile digest."
+              exit 1
+            fi
+          done <<< "$mirrored_bases"
+
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$temporary_directory/key"
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$temporary_directory/known_hosts"
           ssh -F /dev/null -i "$temporary_directory/key" \
@@ -77,7 +103,8 @@ jobs:
             local context="$1"
             shift
             local image="127.0.0.1:5000/expressa/$context:sha-$GITHUB_SHA"
-            docker build --tag "$image" --label "org.opencontainers.image.revision=$GITHUB_SHA" "$@" "$context" >&2 || return
+            docker build --file "$temporary_directory/$context.Dockerfile" --tag "$image" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" "$@" "$context" >&2 || return
             docker push "$image" >&2 || return
             docker image inspect --format '{{index .RepoDigests 0}}' "$image" || return
           }
