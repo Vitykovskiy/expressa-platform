@@ -2,6 +2,18 @@
 
 Use these files to restore the Expressa public edge. The [operations runbook](../../docs/70-deployment/Operations-runbook.md) covers the application and database. Recovery requires the approved production release and a healthy backend, front-office and back-office. Keep production order intake closed.
 
+## Структура каталога
+
+```text
+production-edge/
+├── Caddyfile
+├── default.conf
+├── README.md
+└── restart.conf
+```
+
+## Configuration files
+
 | Tracked file                 | Installation target                                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [Caddyfile](Caddyfile)       | `/etc/caddy/Caddyfile`                                                                               |
