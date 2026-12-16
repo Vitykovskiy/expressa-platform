@@ -6,4 +6,5 @@ export interface UsersRouteProps {
 
 export interface UsersRouteEmits {
   sessionExpired: [];
+  openCustomer: [id: string, trigger: globalThis.HTMLButtonElement];
 }

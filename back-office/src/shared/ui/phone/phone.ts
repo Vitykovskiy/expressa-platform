@@ -52,6 +52,10 @@ export function displayPhone(value: string): string {
   }, "+7");
 }
 
+export function displayMaskedPhone(phone: string): string {
+  return displayPhone(phone.slice(0, 5) + "***" + phone.slice(-4));
+}
+
 // Неподдерживаемый номер остаётся во вводе для исправления, а не теряет цифры.
 function readPhonePrefixLength(value: string, digits: string): number | null {
   const input = value.trim();

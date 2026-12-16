@@ -1,0 +1,102 @@
+name: Production delivery
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Verify production delivery is enabled
+        env:
+          DELIVERY_ENABLED: ${{ vars.EXPRESSA_PRODUCTION_ENABLED }}
+        run: |
+          if [[ "$DELIVERY_ENABLED" != true ]]; then
+            echo "::error::Set EXPRESSA_PRODUCTION_ENABLED in the production environment after VPS readiness and release approval."
+            exit 1
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and publish images
+        env:
+          DEPLOY_HOST: ${{ secrets.EXPRESSA_VPS_HOST }}
+          DEPLOY_PORT: ${{ secrets.EXPRESSA_VPS_PORT }}
+          DEPLOY_USER: ${{ secrets.EXPRESSA_VPS_DEPLOY_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.EXPRESSA_VPS_DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.EXPRESSA_VPS_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "::error::Checked-out commit differs from the workflow event SHA."
+            exit 1
+          fi
+          : "${DEPLOY_HOST:?}" "${DEPLOY_PORT:?}" "${DEPLOY_USER:?}"
+          : "${DEPLOY_SSH_PRIVATE_KEY:?}" "${DEPLOY_SSH_KNOWN_HOSTS:?}"
+          umask 077
+          temporary_directory="$(mktemp -d)"
+          trap 'rm -rf -- "$temporary_directory"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$temporary_directory/key"
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$temporary_directory/known_hosts"
+          ssh -F /dev/null -i "$temporary_directory/key" \
+            -o UserKnownHostsFile="$temporary_directory/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o IdentityAgent=none \
+            -o UpdateHostKeys=no -o PreferredAuthentications=publickey -o BatchMode=yes -o ExitOnForwardFailure=yes \
+            -p "$DEPLOY_PORT" -N -L 127.0.0.1:5000:127.0.0.1:5000 -- "$DEPLOY_USER@$DEPLOY_HOST" &
+          tunnel_pid=$!
+          trap 'kill "$tunnel_pid" 2>/dev/null || true; rm -rf -- "$temporary_directory"' EXIT
+          for _ in {1..20}; do
+            curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null && break
+            kill -0 "$tunnel_pid"
+            sleep 1
+          done
+          curl --silent --show-error --fail http://127.0.0.1:5000/v2/ >/dev/null
+
+          publish_image() {
+            local context="$1"
+            shift
+            local image="127.0.0.1:5000/expressa/$context:sha-$GITHUB_SHA"
+            docker build --tag "$image" --label "org.opencontainers.image.revision=$GITHUB_SHA" "$@" "$context" >&2 || return
+            docker push "$image" >&2 || return
+            docker image inspect --format '{{index .RepoDigests 0}}' "$image" || return
+          }
+          backend_image="$(publish_image backend)"
+          front_image="$(publish_image front-office --build-arg VITE_APP_ENV=production --build-arg VITE_API_BASE_URL=/)"
+          back_image="$(publish_image back-office --build-arg VITE_APP_ENV=production --build-arg VITE_API_BASE_URL=/)"
+          printf 'BACKEND_IMAGE=%s\nFRONT_IMAGE=%s\nBACK_IMAGE=%s\n' \
+            "$backend_image" "$front_image" "$back_image" > deploy/production-images.env
+          printf '%s\n' "$GITHUB_SHA" > deploy/production-commit.txt
+          (
+            cd backend
+            sha256sum migrations/*.sql schema-only/*.sql
+          ) > deploy/production-migrations.sha256
+      - name: Record release manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: production-release-${{ github.sha }}
+          path: |
+            deploy/production-commit.txt
+            deploy/production-images.env
+            deploy/production-migrations.sha256
+          if-no-files-found: error
+      - name: Deploy current checkout
+        env:
+          DEPLOY_HOST: ${{ secrets.EXPRESSA_VPS_HOST }}
+          DEPLOY_PORT: ${{ secrets.EXPRESSA_VPS_PORT }}
+          DEPLOY_USER: ${{ secrets.EXPRESSA_VPS_DEPLOY_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.EXPRESSA_VPS_DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.EXPRESSA_VPS_KNOWN_HOSTS }}
+        run: deploy/run-remote.sh production deploy/production-images.env deploy

@@ -3,6 +3,8 @@ import type {
   EmployeeDto,
   Customer,
   CustomerDto,
+  CustomerDetails,
+  CustomerDetailsDto,
 } from "./users.types";
 
 export function mapEmployee(dto: EmployeeDto): Employee {
@@ -22,5 +24,30 @@ export function mapCustomer(dto: CustomerDto): Customer {
     name: dto.name,
     phone: dto.phoneE164,
     blocked: dto.blocked,
+  };
+}
+
+export function mapCustomerDetails(dto: CustomerDetailsDto): CustomerDetails {
+  return {
+    ...mapCustomer(dto),
+    registeredAt: dto.registeredAt,
+    blockReason: dto.blockReason,
+    history: dto.history.map(
+      ({
+        action,
+        occurredAt,
+        actorName,
+        actorPhoneE164,
+        reason,
+        currentBlock,
+      }) => ({
+        action,
+        occurredAt,
+        actorName,
+        actorPhoneE164,
+        reason,
+        currentBlock,
+      }),
+    ),
   };
 }

@@ -18,8 +18,26 @@
           {{ props.order.pickupLabel }}
         </span>
       </div>
-      <h2 class="order-card__name">{{ props.order.customerName }}</h2>
-      <p class="order-card__detail-copy">{{ props.order.customerPhone }}</p>
+      <h2 v-if="props.order.customerId !== null" class="order-card__name">
+        <button
+          class="order-card__customer"
+          type="button"
+          aria-haspopup="dialog"
+          :aria-label="`Карточка клиента: ${props.order.customerName}, ${props.order.customerPhone}`"
+          @click="openCustomer"
+        >
+          <span class="order-card__customer-name">{{
+            props.order.customerName
+          }}</span>
+          <span class="order-card__detail-copy">{{
+            props.order.customerPhone
+          }}</span>
+        </button>
+      </h2>
+      <template v-else>
+        <h2 class="order-card__name">{{ props.order.customerName }}</h2>
+        <p class="order-card__detail-copy">{{ props.order.customerPhone }}</p>
+      </template>
     </header>
     <section class="order-card__section" aria-label="Состав заказа">
       <button
@@ -164,6 +182,15 @@ const visibleLines = computed(() =>
 const actionable = computed(
   () => props.order.stage !== "closed" && props.order.stage !== "rejected",
 );
+
+function openCustomer(event: MouseEvent) {
+  const { customerId } = props.order;
+  const trigger = event.currentTarget;
+
+  if (customerId !== null && trigger instanceof globalThis.HTMLButtonElement) {
+    emit("openCustomer", customerId, trigger);
+  }
+}
 </script>
 
 <style scoped>
@@ -237,6 +264,29 @@ const actionable = computed(
   font-weight: 600;
   line-height: 24px;
   overflow-wrap: anywhere;
+}
+.order-card__customer {
+  display: grid;
+  min-width: 0;
+  min-height: 44px;
+  justify-self: start;
+  align-content: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.order-card__customer-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.order-card__customer:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .order-card__total {
   margin-top: 12px;

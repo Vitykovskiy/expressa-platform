@@ -35,6 +35,7 @@
           <li v-for="order in props.orders" :key="order.id">
             <OrderCard
               :order="order"
+              :customer-id="props.customerId"
               :stage-label="orderStageLabels[order.stage]"
               :cancel-disabled="props.unconfirmedCancellations?.has(order.id)"
               :repeat-pending="props.pendingRepeatId === order.id"

@@ -99,8 +99,12 @@ export function validatePersistentDeliveryEnvironment(
   const { nodeEnvironment, administrators, stagingOtpAllowlist } =
     validateEnvironmentVariables(environment);
 
-  if (nodeEnvironment !== "development" && nodeEnvironment !== "staging") {
-    throw new Error("Expected development or staging");
+  if (
+    nodeEnvironment !== "development" &&
+    nodeEnvironment !== "staging" &&
+    nodeEnvironment !== "production"
+  ) {
+    throw new Error("Expected development, staging or production");
   }
 
   if (administrators.length !== bootstrapAdminSlots.length) {

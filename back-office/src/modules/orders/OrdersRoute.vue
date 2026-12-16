@@ -15,6 +15,7 @@
     :pending-order-id="orders.pendingOrderId"
     :selected-order-id="orders.selectedOrderId"
     :selected-order="selectedCardOutsideQueue"
+    @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
     @select-filter="selectFilter"
     @select-date="orders.selectDate"
     @refresh="orders.refreshManually"
@@ -102,7 +103,10 @@ let routeActive = true;
 
 const cards = computed(() =>
   orders.visibleOrders.map((order) =>
-    toOrderCard(order, orders.numberSearch !== null),
+    toOrderCard(order, {
+      showCreatedDate: orders.numberSearch !== null,
+      canOpenCustomer: props.canOpenCustomer,
+    }),
   ),
 );
 const filter = computed(() => ORDER_VIEW_TO_FILTER[orders.view]);
@@ -129,7 +133,10 @@ const selectedCardOutsideQueue = computed(() => {
     return null;
   }
 
-  return toOrderCard(selected, true);
+  return toOrderCard(selected, {
+    showCreatedDate: true,
+    canOpenCustomer: props.canOpenCustomer,
+  });
 });
 
 const dialogMode = computed(() =>

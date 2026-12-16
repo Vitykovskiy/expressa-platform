@@ -1,43 +1,47 @@
 <template>
-  <article class="order-card" :class="statusClass">
-    <button
-      ref="disclosure"
-      type="button"
-      class="order-card__header"
-      :aria-label="disclosureAccessibleName"
-      :aria-controls="detailsId"
-      :aria-expanded="isOpen"
-      @click="isOpen = !isOpen"
-    >
-      <span class="order-card__topline">
-        <span class="order-card__title-row">
-          <span class="order-card__title">Заказ №{{ displayedNumber }}</span>
-          <span class="order-card__stage">{{ displayedStageLabel }}</span>
-        </span>
-        <span class="order-card__summary">
-          <strong>{{ formatRubles(props.order.total) }}</strong>
-          <ChevronUp v-if="isOpen" aria-hidden="true" />
-          <ChevronDown v-else aria-hidden="true" />
-        </span>
-      </span>
-    </button>
-    <div class="order-card__meta-row">
-      <span class="order-card__meta">{{ formattedCreatedAt }}</span>
-      <ui-btn
-        v-if="canCancel"
+  <article
+    class="order-card"
+    :class="[statusClass, { 'order-card--terminal': terminal }]"
+  >
+    <div class="order-card__overview" @click="isOpen = !isOpen">
+      <button
+        ref="disclosure"
         type="button"
-        class="order-card__cancel"
-        :aria-label="`Отменить заказ №${displayedNumber}`"
-        :disabled="props.cancelDisabled"
-        @click="requestCancellation"
+        class="order-card__header"
+        :aria-label="disclosureAccessibleName"
+        :aria-controls="detailsId"
+        :aria-expanded="isOpen"
       >
-        Отменить
-      </ui-btn>
+        <span class="order-card__topline">
+          <span class="order-card__title-row">
+            <span class="order-card__title">Заказ №{{ displayedNumber }}</span>
+            <span class="order-card__stage">{{ displayedStageLabel }}</span>
+          </span>
+          <span class="order-card__summary">
+            <strong>{{ formatRubles(props.order.total) }}</strong>
+            <ChevronUp v-if="isOpen" aria-hidden="true" />
+            <ChevronDown v-else aria-hidden="true" />
+          </span>
+        </span>
+      </button>
+      <div class="order-card__meta-row">
+        <span class="order-card__meta">{{ formattedCreatedAt }}</span>
+        <ui-btn
+          v-if="canCancel"
+          type="button"
+          class="order-card__cancel"
+          :aria-label="`Отменить заказ №${displayedNumber}`"
+          :disabled="props.cancelDisabled"
+          @click.stop="requestCancellation"
+        >
+          Отменить
+        </ui-btn>
+      </div>
     </div>
-    <p v-if="rejectionReason !== null" class="order-card__rejection">
-      {{ rejectionReason }}
-    </p>
     <div v-if="isOpen" :id="detailsId" class="order-card__details">
+      <p v-if="rejectionReason !== null" class="order-card__rejection">
+        {{ rejectionReason }}
+      </p>
       <ul class="order-card__items" aria-label="Состав заказа">
         <li v-for="item in props.order.items" :key="orderItemKey(item)">
           <span class="order-card__item-main">
@@ -70,6 +74,7 @@
         type="button"
         @click="emit('repeat', props.order.id, $event.currentTarget)"
       >
+        <RefreshCw class="order-card__repeat-icon" aria-hidden="true" />
         {{ props.repeatFailed ? "Повторить" : "Повторить заказ" }}
       </ui-btn>
     </div>
@@ -78,7 +83,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ChevronDown, ChevronUp } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, RefreshCw } from "lucide-vue-next";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import type { OrderCardEmits, OrderCardProps } from "./OrderCard.types";
@@ -89,6 +94,7 @@ import {
   formatOrderCreatedAt,
   isOrderIssued,
   isOrderRejected,
+  isOrderTerminal,
 } from "./order-status";
 import { orderStatusMessages } from "./order-status.constants";
 
@@ -99,7 +105,20 @@ const disclosure = ref<HTMLButtonElement | null>(null);
 const detailsId = `order-card-details-${props.order.id}`;
 
 const rejected = computed(() => isOrderRejected(props.order));
-const rejectionReason = computed(() => props.order.rejection?.reason ?? null);
+const terminal = computed(() => isOrderTerminal(props.order));
+const rejectionReason = computed(() => {
+  const { rejection } = props.order;
+
+  if (
+    !props.customerId ||
+    !rejection ||
+    rejection.actorId === props.customerId
+  ) {
+    return null;
+  }
+
+  return rejection.reason;
+});
 const statusClass = computed(() =>
   rejected.value
     ? "order-card--rejected"
@@ -139,10 +158,26 @@ function requestCancellation(event: MouseEvent): void {
   background: var(--customer-surface);
   border-radius: var(--customer-radius-xl);
 }
-.order-card--issued {
+.order-card--terminal {
   color: var(--customer-text);
   background: var(--customer-surface-muted);
   box-shadow: none;
+}
+.order-card__overview {
+  cursor: pointer;
+}
+.order-card__overview:has(> .order-card__header:focus-visible) {
+  outline: 2px solid var(--customer-focus-ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .order-card__overview:hover:not(:has(.order-card__cancel:hover)) {
+    background: var(--customer-surface-info);
+  }
+  .order-card--terminal
+    .order-card__overview:hover:not(:has(.order-card__cancel:hover)) {
+    background: var(--customer-surface-muted-on-brand);
+  }
 }
 .order-card__header {
   display: grid;
@@ -155,11 +190,10 @@ function requestCancellation(event: MouseEvent): void {
   border: 0;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: inherit;
 }
 .order-card__header:focus-visible {
-  outline: 2px solid var(--customer-focus-ring);
-  outline-offset: -2px;
+  outline: none;
 }
 .order-card__topline,
 .order-card__title-row,
@@ -224,7 +258,7 @@ function requestCancellation(event: MouseEvent): void {
   font-weight: var(--customer-font-weight-black);
   white-space: nowrap;
 }
-.order-card--issued .order-card__summary strong {
+.order-card--terminal .order-card__summary strong {
   color: var(--customer-text);
 }
 .order-card__summary svg {
@@ -233,8 +267,8 @@ function requestCancellation(event: MouseEvent): void {
   height: var(--customer-font-size-md);
   color: var(--customer-color-blue-700-45);
 }
-.order-card--issued .order-card__summary svg {
-  color: var(--customer-text-secondary-on-brand);
+.order-card--terminal .order-card__summary svg {
+  color: var(--customer-text-strong-on-brand);
 }
 .order-card__meta,
 .order-card__item-quantity,
@@ -250,10 +284,10 @@ function requestCancellation(event: MouseEvent): void {
   gap: var(--customer-space-5);
   padding: 0 var(--customer-space-10) var(--customer-space-9);
 }
-.order-card--issued .order-card__meta,
-.order-card--issued .order-card__item-quantity,
-.order-card--issued .order-card__modifier {
-  color: var(--customer-text-secondary-on-brand);
+.order-card--terminal .order-card__meta,
+.order-card--terminal .order-card__item-quantity,
+.order-card--terminal .order-card__modifier {
+  color: inherit;
 }
 .order-card__details {
   display: grid;
@@ -264,18 +298,12 @@ function requestCancellation(event: MouseEvent): void {
   border-top: 1px solid var(--customer-border-subtle-on-surface);
 }
 .order-card__rejection {
-  margin: var(--customer-space-4) var(--customer-space-13)
-    var(--customer-space-9);
-  padding: var(--customer-space-4) var(--customer-space-6);
-  color: var(--customer-text-on-surface);
-  background: var(--customer-color-warning-surface);
-  border-radius: var(--customer-radius-sm);
-  font-size: var(--customer-font-size-body);
-  font-weight: var(--customer-font-weight-semibold);
+  margin: 0;
+  font-size: var(--customer-font-size-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.order-card--issued .order-card__details {
+.order-card--terminal .order-card__details {
   background: var(--customer-surface-muted-on-brand);
   border-color: var(--customer-border-subtle-on-brand);
 }
@@ -297,7 +325,7 @@ function requestCancellation(event: MouseEvent): void {
   padding-bottom: 0;
   border-bottom: 0;
 }
-.order-card--issued .order-card__items li {
+.order-card--terminal .order-card__items li {
   border-color: var(--customer-border-subtle-on-brand);
 }
 .order-card__item-main {
@@ -317,7 +345,7 @@ function requestCancellation(event: MouseEvent): void {
   font-weight: var(--customer-font-weight-extrabold);
   white-space: nowrap;
 }
-.order-card--issued .order-card__item-main + strong {
+.order-card--terminal .order-card__item-main + strong {
   color: var(--customer-text);
 }
 .order-card__modifier {
@@ -325,21 +353,25 @@ function requestCancellation(event: MouseEvent): void {
 }
 .order-card__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-5);
+  justify-content: flex-end;
   padding: 0 var(--customer-space-10) var(--customer-space-10);
 }
 .order-card__actions--after-details {
   padding-top: var(--customer-space-9);
 }
 .order-card__repeat {
-  align-self: start;
+  gap: var(--customer-space-5);
   padding: var(--customer-space-5) var(--customer-space-8);
   color: var(--customer-color-text-on-brand);
-  background: var(--customer-color-action-primary);
+  border: 1px solid currentColor;
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
+}
+.order-card__repeat-icon {
+  flex: none;
+  width: var(--customer-size-icon-sm);
+  height: var(--customer-size-icon-sm);
 }
 .order-card__cancel {
   flex: none;
@@ -355,21 +387,5 @@ function requestCancellation(event: MouseEvent): void {
 .order-card__cancel:disabled {
   color: var(--customer-color-text-secondary-on-surface);
   cursor: default;
-}
-.order-card--rejected .order-card__summary strong {
-  color: var(--customer-text-on-surface);
-}
-.order-card--rejected .order-card__details {
-  margin: 0 var(--customer-space-13);
-  padding: var(--customer-space-9) 0 var(--customer-space-13);
-  background: transparent;
-}
-@media (max-width: 479px) {
-  .order-card__rejection {
-    margin-inline: var(--customer-space-9);
-  }
-  .order-card--rejected .order-card__details {
-    margin-inline: var(--customer-space-9);
-  }
 }
 </style>

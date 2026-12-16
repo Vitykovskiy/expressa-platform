@@ -42,6 +42,17 @@ scope: system
 сохраняются атомарно. Push об отклонении сотрудником не отправляется.
 [Контракт команды](../50-interfaces/Orders-API.md#покупатель).
 
+## Admission of new customer orders
+
+Customer ordering restrictions apply to new checkout and direct repeat.
+The order transaction resolves the idempotency key first, then locks the
+customer account before accessing the catalog, allocating a pickup window or
+inserting an order. The staff moderation command changes the same locked
+account. If blocking wins, the new order is refused and leaves no record or
+capacity use. If creation wins, it remains a normal existing order after the
+block. Matching retries still return the original order. Customers can read
+and cancel eligible existing orders while ordering is restricted.
+
 ## Действия сотрудника и вместимость
 
 Команда `ready` из `ACCEPTED` атомарно сохраняет оба законных перехода с одним

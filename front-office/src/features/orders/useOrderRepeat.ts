@@ -9,7 +9,6 @@ import type {
 import { toCartItemDraft } from "@/entities/customer/model/product-configuration";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { apiClientKey } from "@/shared/api/client";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import type { CustomerOrder, OrderItem } from "@/shared/api/orders.api";
 import {
   createPublicMenuApi,
@@ -93,12 +92,10 @@ export function useOrderRepeat() {
       if (!(await commitRepeat(repeat)) && isCurrent()) {
         failedOrderId.value = order.id;
       }
-    } catch (error) {
+    } catch {
       if (isCurrent()) {
         failedOrderId.value = order.id;
-        notify(
-          getCustomerErrorMessage(error, orderRepeatMessages.prepareFailed),
-        );
+        notify(orderRepeatMessages.prepareFailed);
       }
     } finally {
       if (isCurrent()) {

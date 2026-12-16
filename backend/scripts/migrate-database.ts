@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
-import type { AppliedMigration, MigrationMode } from "./migrate-database.types";
+import type {
+  AppliedMigration,
+  MigrationMode,
+  MigrationRevision,
+} from "./migrate-database.types";
 import {
   getBootstrapAdministrators,
   validatePersistentDeliveryEnvironment,
@@ -10,6 +14,44 @@ import {
 import { isDefiniteCommitRejection } from "../src/platform/database/postgres-client-lease";
 
 class MigrationCommandError extends Error {}
+
+const schemaOnlyRevisionName = "0002-close-order-intake.sql";
+const schemaOnlyCanonicalPair = [
+  {
+    name: "0001-bootstrap.sql",
+    checksum:
+      "b986282109367ae8c94e9c26587ec5d91b54d6beb83c52e71f0b0110d319519b",
+  },
+  {
+    name: "0002-common-seed.sql",
+    checksum:
+      "bebcb1bf325ea67b397f82f0d986666f221a0f6acbf69e7f50b753c43277143e",
+  },
+];
+
+async function readRevision(
+  directory: string,
+  name: string,
+  version: number,
+): Promise<MigrationRevision> {
+  const bytes = await readFile(join(directory, name));
+  // SQL должен декодироваться без подмены байтов или удаления BOM.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+  return {
+    version,
+    name,
+    sql: decoder.decode(bytes),
+    checksum: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
+function sameRevision(
+  stored: Pick<AppliedMigration, "name" | "checksum">,
+  expected: Pick<AppliedMigration, "name" | "checksum">,
+): boolean {
+  return stored.name === expected.name && stored.checksum === expected.checksum;
+}
 
 async function loadRevisions() {
   const directory = join(process.cwd(), "migrations");
@@ -19,11 +61,8 @@ async function loadRevisions() {
     throw new MigrationCommandError("Missing database baseline");
   }
 
-  // SQL должен декодироваться без подмены байтов или удаления BOM.
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
   return Promise.all(
-    names.map(async (name, index) => {
+    names.map((name, index) => {
       const version = index + 1;
       const prefix = version.toString().padStart(4, "0");
 
@@ -34,21 +73,53 @@ async function loadRevisions() {
         throw new MigrationCommandError("Invalid migration sequence");
       }
 
-      const bytes = await readFile(join(directory, name));
-
-      return {
-        version,
-        name,
-        sql: decoder.decode(bytes),
-        checksum: createHash("sha256").update(bytes).digest("hex"),
-      };
+      return readRevision(directory, name, version);
     }),
   );
 }
 
+async function requireEmptySchemaTarget(client: Client): Promise<void> {
+  const result = await client.query<{ clean: boolean }>(`
+    SELECT current_setting('server_version_num')::integer BETWEEN 160000 AND 169999
+      AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname NOT IN ('public', 'information_schema')
+                       AND nspname !~ '^pg_')
+      AND NOT EXISTS (
+        -- FirstNormalObjectId also catches user relations in system schemas.
+        SELECT FROM pg_class WHERE relnamespace = 'public'::regnamespace OR oid >= 16384
+        UNION ALL SELECT FROM pg_type WHERE typnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_operator WHERE oprnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_collation WHERE collnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_conversion WHERE connamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_opclass WHERE opcnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_opfamily WHERE opfnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_ts_config WHERE cfgnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_ts_dict WHERE dictnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_ts_parser WHERE prsnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_ts_template WHERE tmplnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_statistic_ext WHERE stxnamespace = 'public'::regnamespace
+        UNION ALL SELECT FROM pg_extension WHERE extname <> 'plpgsql' OR extnamespace <> 'pg_catalog'::regnamespace
+        UNION ALL SELECT FROM pg_largeobject_metadata
+        UNION ALL SELECT FROM pg_event_trigger
+        UNION ALL SELECT FROM pg_foreign_data_wrapper
+        UNION ALL SELECT FROM pg_foreign_server
+        UNION ALL SELECT FROM pg_publication
+        UNION ALL SELECT FROM pg_subscription WHERE subdbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+        UNION ALL SELECT FROM pg_default_acl
+        UNION ALL SELECT FROM pg_prepared_xacts WHERE database = current_database()
+      ) AS clean
+  `);
+
+  if (result.rows[0]?.clean !== true) {
+    throw new MigrationCommandError(
+      "Schema provisioning requires an empty PostgreSQL 16 database",
+    );
+  }
+}
+
 async function prepareTarget(
   client: Client,
-  mode: MigrationMode | "inspect",
+  mode: MigrationMode,
 ): Promise<AppliedMigration[]> {
   await client.query("SELECT pg_advisory_xact_lock(7249002)");
   await client.query("SET LOCAL search_path TO public");
@@ -75,7 +146,9 @@ async function prepareTarget(
 
   if (!database.versioned) {
     // Поставка сверила схему привязанной базы с независимым эталоном при закрытой записи.
-    if (process.env.ATTESTED_DATABASE !== database.identity) {
+    if (mode === "provision-schema") {
+      await requireEmptySchemaTarget(client);
+    } else if (process.env.ATTESTED_DATABASE !== database.identity) {
       throw new MigrationCommandError("Missing predecessor schema attestation");
     }
 
@@ -93,22 +166,55 @@ async function prepareTarget(
   return history.rows;
 }
 
-async function migrate(client: Client): Promise<number | undefined> {
+function getMode(): MigrationMode {
   const mode = process.argv[2];
 
   if (
     mode !== "deploy" &&
     mode !== "adopt" &&
     mode !== "provision" &&
-    mode !== "inspect"
+    mode !== "inspect" &&
+    mode !== "provision-schema"
   ) {
     throw new MigrationCommandError(
-      "Expected inspect, deploy, adopt or provision",
+      "Expected inspect, deploy, adopt, provision or provision-schema",
     );
   }
 
+  return mode;
+}
+
+async function migrate(
+  client: Client,
+  mode: MigrationMode,
+): Promise<number | undefined> {
   const revisions = await loadRevisions();
+
+  if (
+    mode === "provision-schema" &&
+    (process.argv[3] !== undefined ||
+      revisions.length !== schemaOnlyCanonicalPair.length ||
+      !schemaOnlyCanonicalPair.every((revision, index) =>
+        sameRevision(revision, revisions[index]!),
+      ))
+  ) {
+    throw new MigrationCommandError(
+      "Schema provisioning migration set requires review",
+    );
+  }
+
   const history = await prepareTarget(client, mode);
+  const schemaOnlyHistory = history[1]?.name === schemaOnlyRevisionName;
+
+  if (mode === "provision-schema" || schemaOnlyHistory) {
+    if (process.env.NODE_ENV !== "production") {
+      throw new MigrationCommandError(
+        "Schema-only migration history is production-only",
+      );
+    }
+
+    revisions[1] = await readRevision("schema-only", schemaOnlyRevisionName, 2);
+  }
 
   for (const [index, row] of history.entries()) {
     const revision = revisions[index];
@@ -116,8 +222,7 @@ async function migrate(client: Client): Promise<number | undefined> {
     if (
       !revision ||
       row.version !== revision.version ||
-      row.name !== revision.name ||
-      row.checksum !== revision.checksum
+      !sameRevision(row, revision)
     ) {
       throw new MigrationCommandError("Incompatible migration history");
     }
@@ -142,6 +247,30 @@ async function migrate(client: Client): Promise<number | undefined> {
     }
   }
 
+  if (mode !== "provision-schema") {
+    await configureMigration(client, mode);
+  }
+
+  for (const revision of revisions.slice(history.length, limit)) {
+    if (mode === "provision-schema") {
+      await client.query(revision.sql);
+    } else {
+      await migratePreservingData(client, revision, mode);
+    }
+
+    await client.query(
+      "INSERT INTO public.schema_migrations (version, name, checksum) VALUES ($1, $2, $3)",
+      [revision.version, revision.name, revision.checksum],
+    );
+  }
+
+  return limit;
+}
+
+async function configureMigration(
+  client: Client,
+  mode: MigrationMode,
+): Promise<void> {
   await client.query(
     `SELECT set_config('expressa.origin', $1, true), set_config('expressa.roster', $2, true),
             set_config('expressa.incumbent_ids', $3, true), set_config('expressa.new_admin_slots', $4, true)`,
@@ -153,25 +282,38 @@ async function migrate(client: Client): Promise<number | undefined> {
     ],
   );
   await client.query(await readFile("migration-preservation.sql", "utf8"));
-  for (const revision of revisions.slice(history.length, limit)) {
-    await client.query("SELECT pg_temp.capture_records()");
-    if (!(revision.version === 1 && mode === "adopt")) {
-      await client.query(revision.sql);
-    }
+}
 
-    await client.query("SELECT pg_temp.confirm_records()");
-    await client.query(
-      "INSERT INTO public.schema_migrations (version, name, checksum) VALUES ($1, $2, $3)",
-      [revision.version, revision.name, revision.checksum],
-    );
+async function migratePreservingData(
+  client: Client,
+  revision: MigrationRevision,
+  mode: MigrationMode,
+): Promise<void> {
+  await client.query("SELECT pg_temp.capture_records()");
+  if (!(revision.version === 1 && mode === "adopt")) {
+    await client.query(revision.sql);
   }
 
-  return limit;
+  await client.query("SELECT pg_temp.confirm_records()");
 }
 
 async function main(): Promise<void> {
+  const mode = getMode();
+
   try {
-    validatePersistentDeliveryEnvironment(process.env);
+    if (mode === "provision-schema") {
+      if (
+        process.env.NODE_ENV !== "production" ||
+        !process.env.DATABASE_URL ||
+        !process.env.DATABASE_BINDING
+      ) {
+        throw new Error(
+          "Schema provisioning requires production and an explicit database binding and URL",
+        );
+      }
+    } else {
+      validatePersistentDeliveryEnvironment(process.env);
+    }
   } catch (error) {
     throw new MigrationCommandError("Invalid persistent delivery environment", {
       cause: error,
@@ -195,7 +337,7 @@ async function main(): Promise<void> {
     await client.query("BEGIN");
     transactionStarted = true;
 
-    revision = await migrate(client);
+    revision = await migrate(client, mode);
 
     if (connectionFailure !== undefined) {
       throw connectionFailure;

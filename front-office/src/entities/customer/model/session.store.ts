@@ -501,19 +501,17 @@ function getErrorMessage(
   operation: "requestOtp" | "restore" | "verifyOtp" | null,
   error: unknown,
 ): string {
-  if (!(error instanceof ApiError)) {
-    return sessionMessages.operationFailed;
-  }
+  const code = error instanceof ApiError ? error.code : null;
 
-  if (error.code === sessionErrorCodes.invalidOtpCode) {
+  if (code === sessionErrorCodes.invalidOtpCode) {
     return sessionMessages.invalidOtpCode;
   }
 
-  if (error.code === sessionErrorCodes.otpRateLimited) {
+  if (code === sessionErrorCodes.otpRateLimited) {
     return sessionMessages.otpRateLimited;
   }
 
-  if (error.code === sessionErrorCodes.expiredOtpCode) {
+  if (code === sessionErrorCodes.expiredOtpCode) {
     return sessionMessages.expiredOtpCode;
   }
 

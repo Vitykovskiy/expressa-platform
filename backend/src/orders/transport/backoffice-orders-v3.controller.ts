@@ -43,6 +43,7 @@ import {
   SourceOrderRejectDto,
 } from "./backoffice-orders-v3.dto";
 import type { BackofficeOrderV3Dto } from "./backoffice-orders-v3.dto.types";
+import { BackofficeCustomerOrdersPageDto } from "./backoffice-customer-orders.dto";
 import {
   throwOrderCommandHttpError,
   toBackofficeOrderEventDto,
@@ -50,8 +51,11 @@ import {
 } from "./order-response.mapper";
 import {
   assertBackofficeOrderId,
-  throwBackofficeOrderValidationError,
+  encodeCustomerOrdersCursor,
   isOrderRequestObject,
+  isOrderUuid,
+  readCustomerOrdersCursor,
+  throwBackofficeOrderValidationError,
 } from "./order-request.validation";
 
 @ApiTags("backoffice-orders-v3")
@@ -100,6 +104,56 @@ export class BackofficeOrdersV3Controller {
     });
 
     return orders.map(toStaffDto);
+  }
+
+  @Get("by-customer/:customerId")
+  @Roles("Administrator")
+  @ApiParam({ name: "customerId", format: "uuid" })
+  @ApiQuery({
+    name: "cursor",
+    required: false,
+    type: String,
+    description: "Opaque nextCursor from the preceding order history page.",
+  })
+  @ApiOperation({
+    summary: "История заказов клиента",
+    description:
+      "Administrator only. Up to 20 orders for the path account UUID, newest first. Items use the stored purchase snapshot.",
+  })
+  @ApiResponse({ status: 200, type: BackofficeCustomerOrdersPageDto })
+  async listByCustomer(
+    @Param("customerId") customerId: string,
+    @Query() query: unknown,
+  ): Promise<BackofficeCustomerOrdersPageDto> {
+    if (
+      !isOrderUuid(customerId) ||
+      !isOrderRequestObject(query) ||
+      Object.keys(query).some((key) => key !== "cursor")
+    ) {
+      throwBackofficeOrderValidationError();
+    }
+
+    const page = await this.getOrders.listForCustomer(
+      customerId,
+      readCustomerOrdersCursor(query.cursor),
+    );
+
+    return {
+      orders: page.orders.map((order) => ({
+        id: order.id,
+        number: order.number,
+        createdAt: order.createdAt.toISOString(),
+        stage: order.stage,
+        total: order.total,
+        rejected: order.rejection !== null,
+        items: order.snapshot.map(({ productName, quantity, lineTotal }) => ({
+          productName,
+          quantity,
+          lineTotal,
+        })),
+      })),
+      nextCursor: encodeCustomerOrdersCursor(page.nextCursor),
+    };
   }
 
   @Get(":orderId")

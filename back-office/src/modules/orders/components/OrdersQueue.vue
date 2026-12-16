@@ -7,6 +7,7 @@
       :disabled="props.disabled"
       :pending="order.id === props.pendingOrderId"
       :linked="order.id === props.linkedOrderId"
+      @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
       @confirm="emit('confirm', $event)"
       @reject="emit('reject', $event)"
       @ready="emit('ready', $event)"

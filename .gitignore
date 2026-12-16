@@ -13,3 +13,17 @@ node_modules/
 **/output/playwright/
 **/storybook-static/
 deploy/vps-access.env
+
+# Local deployment credentials and private SSH keys
+/deploy/production-access.env
+/deploy/development-vps-access.env
+/deploy/staging-vps-access.env
+/deploy/production.env
+/deploy/runtime.env
+/deploy/database.env
+.ssh/
+id_ed25519
+/*.key
+/*.pem
+/deploy/*.key
+/deploy/*.pem

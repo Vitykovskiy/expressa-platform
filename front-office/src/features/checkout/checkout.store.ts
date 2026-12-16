@@ -4,7 +4,6 @@ import { calculateCartLineTotal } from "@/entities/customer/model/cart-line-tota
 import { serializeCart } from "@/entities/customer/model/cart.store";
 import type { CartItem } from "@/entities/customer/model/customer.types";
 import { ApiError, isInteger, isRecord } from "@/shared/api/client";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import type {
   CreateOrderItem,
   CreateOrderRequest,
@@ -237,6 +236,18 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       removeStoredAttempt();
       this.reconfirmedTotal = null;
 
+      if (
+        error.status === 403 &&
+        error.code === checkoutErrorCodes.customerOrderBlocked
+      ) {
+        this.setError(
+          checkoutErrorCodes.customerOrderBlocked,
+          checkoutMessages.customerOrderBlocked,
+        );
+
+        return;
+      }
+
       if (error.code === checkoutErrorCodes.totalChanged) {
         const total = getTotal(error.details);
 
@@ -293,10 +304,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         return;
       }
 
-      this.setError(
-        checkoutErrorCodes.unknown,
-        getCustomerErrorMessage(error, checkoutMessages.orderFailed),
-      );
+      this.setError(checkoutErrorCodes.unknown, checkoutMessages.orderFailed);
     },
   },
 });

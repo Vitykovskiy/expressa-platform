@@ -6,7 +6,7 @@
   >
     <div
       v-if="loading"
-      class="order-page__skeleton"
+      class="order-page__skeleton order-page__column"
       role="status"
       aria-label="Загрузка заказа"
     >
@@ -15,7 +15,7 @@
       <UiSkeleton class="order-page__skeleton-total" />
     </div>
     <template v-else-if="order">
-      <div class="order-page__context-row">
+      <div class="order-page__context-row order-page__column">
         <ui-icon-btn
           type="button"
           aria-label="Назад"
@@ -24,55 +24,67 @@
           <ArrowLeft aria-hidden="true" :size="18" :stroke-width="2.5" />
         </ui-icon-btn>
       </div>
-      <header class="order-page__header">
+      <header class="order-page__header order-page__column">
         <p class="order-page__number">Заказ №{{ displayedNumber }}</p>
         <h1 id="order-title" ref="orderHeading" tabindex="-1">
           {{ stageLabel }}
         </h1>
       </header>
-      <div class="order-page__body">
-        <p
-          v-if="!issued"
-          class="order-page__stage-hint"
-          :class="{ 'order-page__stage-hint--warning': rejected }"
-        >
-          {{ stageHint }}
-        </p>
-        <p v-if="!terminal" class="order-page__stage-hint">{{ pickupLabel }}</p>
-        <p v-if="historicalDateLabel" class="order-page__stage-hint">
-          {{ historicalDateLabel }}
-        </p>
-        <ui-btn
-          v-if="refreshFailed"
-          class="order-page__state-action"
-          :loading="detailRequestPending"
-          type="button"
-          @click="loadOrder('refresh')"
-        >
-          Повторить
-        </ui-btn>
-        <ul class="order-page__items" aria-label="Состав заказа">
-          <li v-for="item in order.items" :key="orderItemKey(item)">
-            <div class="order-page__item-main">
-              <strong>{{ item.productName }}</strong>
-              <span
-                >{{ item.quantity }} × {{ formatRubles(item.unitTotal) }}</span
+      <div
+        class="order-page__body"
+        role="region"
+        aria-label="Детали заказа"
+        tabindex="0"
+      >
+        <div class="order-page__body-content order-page__column">
+          <p
+            v-if="!issued"
+            class="order-page__stage-hint"
+            :class="{ 'order-page__stage-hint--warning': rejected }"
+          >
+            {{ stageHint }}
+          </p>
+          <p v-if="!terminal" class="order-page__stage-hint">
+            {{ pickupLabel }}
+          </p>
+          <p v-if="historicalDateLabel" class="order-page__stage-hint">
+            {{ historicalDateLabel }}
+          </p>
+          <ui-btn
+            v-if="refreshFailed"
+            class="order-page__state-action"
+            :loading="detailRequestPending"
+            type="button"
+            @click="loadOrder('refresh')"
+          >
+            Повторить
+          </ui-btn>
+          <ul class="order-page__items" aria-label="Состав заказа">
+            <li v-for="item in order.items" :key="orderItemKey(item)">
+              <div class="order-page__item-main">
+                <strong>{{ item.productName }}</strong>
+                <span
+                  >{{ item.quantity }} ×
+                  {{ formatRubles(item.unitTotal) }}</span
+                >
+                <p v-if="item.portionLabel">{{ item.portionLabel }}</p>
+                <p
+                  v-for="modifier in item.modifiers"
+                  :key="modifier.modifierOptionId"
+                >
+                  + {{ modifier.modifierName }}
+                </p>
+              </div>
+              <strong
+                class="order-page__item-total"
+                data-testid="order-item-line-total"
+                >{{ formatRubles(item.lineTotal) }}</strong
               >
-              <p v-if="item.portionLabel">{{ item.portionLabel }}</p>
-              <p
-                v-for="modifier in item.modifiers"
-                :key="modifier.modifierOptionId"
-              >
-                + {{ modifier.modifierName }}
-              </p>
-            </div>
-            <strong
-              class="order-page__item-total"
-              data-testid="order-item-line-total"
-              >{{ formatRubles(item.lineTotal) }}</strong
-            >
-          </li>
-        </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <footer class="order-page__footer order-page__column">
         <p class="order-page__total">
           <span>Итого</span
           ><strong data-testid="order-total">{{
@@ -82,23 +94,23 @@
         <p v-if="!terminal" class="order-page__payment">
           Оплата на кассе при получении
         </p>
-      </div>
+        <ui-btn
+          v-if="issued"
+          class="order-page__repeat"
+          :loading="pendingOrderId === order.id"
+          type="button"
+          @click="prepare(order, $event.currentTarget)"
+        >
+          {{ failedOrderId === order.id ? "Повторить" : "Повторить заказ" }}
+        </ui-btn>
+      </footer>
       <OrderNotificationsSection
         :account-id="sessionStore.currentUser?.id ?? null"
         :eligible="!terminal"
         :return-focus-to="orderHeading"
       />
-      <ui-btn
-        v-if="issued"
-        class="order-page__repeat"
-        :loading="pendingOrderId === order.id"
-        type="button"
-        @click="prepare(order, $event.currentTarget)"
-      >
-        {{ failedOrderId === order.id ? "Повторить" : "Повторить заказ" }}
-      </ui-btn>
     </template>
-    <div v-else class="order-page__state">
+    <div v-else class="order-page__state order-page__column">
       <h1 id="order-title">Заказ</h1>
       <UiReadError
         v-if="initialRecoveryAvailable"
@@ -149,7 +161,6 @@ import {
   orderStatusPollingIntervalMs,
 } from "@/features/orders/order-status.constants";
 import { ApiError, apiClientKey } from "@/shared/api/client";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { createOrdersApi, type CustomerOrder } from "@/shared/api/orders.api";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
@@ -373,7 +384,7 @@ function showOrderReadFailure(error: unknown): void {
   initialRecoveryAvailable.value = order.value === null;
   refreshFailed.value = order.value !== null;
   if (refreshFailed.value) {
-    notify(getCustomerErrorMessage(error, orderPageMessages.refreshFailed));
+    notify(orderPageMessages.refreshFailed);
   }
 }
 </script>
@@ -385,11 +396,14 @@ function showOrderReadFailure(error: unknown): void {
   flex-direction: column;
   gap: var(--customer-space-9);
   width: 100%;
-  max-width: var(--customer-size-content-detail);
   min-height: 0;
-  margin: 0 auto;
-  padding: var(--customer-space-13) var(--customer-space-9)
-    var(--customer-space-17);
+  padding-block: var(--customer-space-13) var(--customer-space-17);
+}
+.order-page__column {
+  width: 100%;
+  max-width: 55rem; /* Как в истории заказов. */
+  margin-inline: auto;
+  padding-inline: var(--customer-space-9);
 }
 .order-page__header {
   display: grid;
@@ -402,11 +416,23 @@ function showOrderReadFailure(error: unknown): void {
   justify-content: flex-start;
 }
 .order-page__body {
-  display: grid;
-  align-content: start;
-  gap: var(--customer-space-9);
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+.order-page__body:focus-visible {
+  outline: 2px solid var(--customer-focus-ring);
+  outline-offset: -2px;
+}
+.order-page__body-content {
+  display: grid;
+  gap: var(--customer-space-9);
+}
+.order-page__footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--customer-space-9);
 }
 .order-page__header h1,
 .order-page__number,
@@ -558,9 +584,8 @@ function showOrderReadFailure(error: unknown): void {
   font-weight: var(--customer-font-weight-extrabold);
 }
 @media (min-width: 1024px) {
-  .order-page {
-    padding-right: 0;
-    padding-left: 0;
+  .order-page__column {
+    padding-inline: 0;
   }
 }
 </style>

@@ -34,6 +34,18 @@ export type Customer = {
   registeredAt: Date;
   blocked: boolean;
 };
+export type CustomerModerationEvent = {
+  action: "blocked" | "unblocked";
+  occurredAt: Date;
+  actorName: string | null;
+  actorPhoneE164: string;
+  reason: string | null;
+  currentBlock: boolean;
+};
+export type CustomerDetails = Customer & {
+  blockReason: string | null;
+  history: CustomerModerationEvent[];
+};
 export type StaffUserDetails = {
   name: string;
   phoneE164: string;

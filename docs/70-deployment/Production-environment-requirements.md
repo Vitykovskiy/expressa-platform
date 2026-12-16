@@ -23,7 +23,88 @@ scope: system
 
 **Целевое состояние.** У рабочей среды своя база и доступы, определены комплект выпуска, актуальное меню, настройки и рабочие аккаунты. С первого дня нужен весь согласованный функционал, эксплуатация рассчитана на одного оператора с помощью агента. Ниже проект требований к согласованию по [первому пункту списка вопросов](Production-readiness-questions.md#1-подготовка-рабочей-среды).
 
-**Текущий порядок поставки.** Штатная поставка поддерживает development и staging, сверяет привязку PostgreSQL и использует образы с неизменяемыми digest. Пример настроек production содержит заглушки, а путь поставки в продакшн предстоит определить отдельно. [Ограничения команды поставки](../../deploy/run-remote.sh), [правила выпуска](Release-and-version-compatibility.md), [пример настроек](../../deploy/production.env.example).
+**Production delivery.** The dedicated VPS is designated for production.
+The deployment configuration uses the `production` branch and a separate
+GitHub Environment. First release requires the VPS and data prerequisites
+below and a distinct release decision. See [CI and delivery](CI-CD.md) and
+[release rules](Release-and-version-compatibility.md).
+
+Keep application secrets and the two production administrator records in
+`/srv/expressa/production/runtime.env` with mode `0600`. Store the database
+binding and backup settings in `/srv/expressa/production/state/database.env`
+with mode `0600`, and create the deployment lock under the same state
+directory. Use the [runtime example](../../deploy/production.env.example),
+the [binding example](../../deploy/database.env.example) with production
+resource names, and the [operations runbook](Operations-runbook.md).
+Verify the production ingress and keep public traffic and order intake closed
+until the domain, TLS, security prerequisites and first release are approved.
+The shared `provision` path inserts the catalog and hours included in the
+migrations. For an empty application use the schema-only path below.
+
+## Admin host and SMS
+
+Configure the private HTTPS route for `admin.eksapressa.ru`. The browser origin
+is `https://admin.eksapressa.ru`; include this exact value in `CORS_ORIGINS`.
+Forward the admin office and its relative `/api` requests through the same
+HTTPS origin. Use an isolated route to verify that hostname and browser origin
+before opening public traffic. DNS and certificate readiness need separate
+verification on the assigned VPS.
+
+Production uses SMSPilot with `AUTH_SMS_PROVIDER=smspilot` and a current
+production `SMS_PILOT_API_KEY` from protected storage. Supply an approved staff
+phone before creating an administrative account. Inspect provider selection
+and the unauthenticated login screen without sending a code. Verify delivery
+separately with an authorized recipient after the account and key are ready.
+
+## Schema-only initialization
+
+Use the authenticated hosting console to obtain the initial SSH login and
+read the host public-key fingerprint with
+`ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub`. Pin the matching
+host key for SSH and use the dedicated deployment account. If console access
+is unavailable, leave the VPS untouched until trusted access is recovered.
+
+Prepare a dedicated, empty PostgreSQL 16 database on its bound external volume
+and private data network. Use the production Compose project labels. The
+application network must be empty and ingress aliases closed. Stop application
+clients and ensure no pending release or incumbent application exists.
+From the reviewed checkout on the VPS, use a locally available backend image
+by digest. The protected `state/database.env` has the PostgreSQL and network
+bindings from the [binding example](../../deploy/database.env.example) and an
+explicit `DATABASE_URL` for that database. Create `state/.deploy.lock`. This
+operation reads the database configuration and can run before
+`runtime.env`, SMS and staff settings are supplied.
+
+```bash
+DELIVERY_BACKEND_IMAGE='<backend image reference with sha256 digest>' \
+  bash deploy/deploy.sh --environment production provision-schema all
+```
+
+The operation commits the schema, a disabled order-intake flag and the two
+executed ledger entries together. The catalog, schedule, staff accounts,
+customers and orders stay empty. It exits after the database commit with the
+API and both offices stopped. In a read-only SQL session on the bound database,
+check the ledger and the closed state.
+
+```sql
+SELECT version, name, checksum FROM public.schema_migrations ORDER BY version;
+SELECT value FROM public.service_settings WHERE key = 'accepts_new_orders';
+SELECT (SELECT count(*) FROM public.categories) AS categories,
+       (SELECT count(*) FROM public.products) AS products,
+       (SELECT count(*) FROM public.service_operating_settings) AS schedules,
+       (SELECT count(*) FROM public.employees) AS staff,
+       (SELECT count(*) FROM public.customers) AS customers,
+       (SELECT count(*) FROM public.orders) AS orders;
+```
+
+Expect `0001-bootstrap.sql` and `0002-close-order-intake.sql` with the SHA-256
+of the respective image files, a false flag and zero counts. A retry against
+the versioned database is refused. After an interrupted connection, check this
+ledger and the flag before deciding whether initialization committed.
+
+Publication requires a separate approved cutover. The ordinary `deploy` path
+expects incumbent application routes. The ordinary `provision` path requires
+an unversioned database and populates business data.
 
 ## Таблица требований
 
@@ -43,7 +124,7 @@ scope: system
 
 ## Открытые решения
 
-- Где разместить продакшн, какие рабочие адреса использовать и какие ресурсы выделить приложению и базе.
-- Каким действием запускать продакшн-поставку, где публиковать комплект и какая ревизия станет первым выпуском.
+- Какие рабочие адреса использовать и какие ресурсы выделить приложению и базе на выделенном VPS.
+- Какая ревизия станет первым выпуском и когда разрешить его запуск.
 - Начать с пустой базы или перенести подтверждённые рабочие данные. Откуда брать меню, настройки кофейни и список начальных сотрудников.
 - Какой рабочий аккаунт СМС-провайдера использовать и где хранить секреты продакшна и ключи push.

@@ -102,7 +102,6 @@ import {
   getSafeAuthReturnTo,
 } from "@/shared/lib/auth-return";
 import { apiClientKey } from "@/shared/api/client";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useCheckoutStore } from "@/features/checkout/checkout.store";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
@@ -429,11 +428,8 @@ async function logout(): Promise<void> {
     checkout.clearAttempt();
     accountSettingsOpen.value = false;
     await router.replace(routePaths.home);
-  } catch (error) {
-    logoutError.value = getCustomerErrorMessage(
-      error,
-      "Не удалось выйти из аккаунта. Попробуйте ещё раз.",
-    );
+  } catch {
+    logoutError.value = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
   } finally {
     logoutPending.value = false;
   }

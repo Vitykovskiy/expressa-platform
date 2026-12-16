@@ -19,6 +19,7 @@ export interface OrderCardModel {
   readonly stage: OrderPresentationStage;
   readonly createdLabel: string;
   readonly pickupLabel: string;
+  readonly customerId: string | null;
   readonly customerName: string;
   readonly customerPhone: string;
   readonly totalLabel: string;
@@ -35,6 +36,7 @@ export interface OrderCardProps {
 }
 
 export interface OrderCardEmits {
+  openCustomer: [id: string, trigger: globalThis.HTMLButtonElement];
   confirm: [id: string];
   reject: [id: string];
   ready: [id: string];

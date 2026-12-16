@@ -11,10 +11,7 @@ import { clockPort } from "../../auth/application/clock.constants";
 import type { Clock } from "../../auth/application/clock.types";
 import { CancelCustomerOrderUseCase } from "../application/cancel-customer-order.use-case";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
-import type {
-  CustomerOrder,
-  CustomerOrdersCursor,
-} from "../application/order-lifecycle.types";
+import type { CustomerOrder } from "../application/order-lifecycle.types";
 import {
   Body,
   Controller,
@@ -50,6 +47,7 @@ import { GetOrdersUseCase } from "../application/get-orders.use-case";
 import type { StoredOrder } from "../application/order-unit-of-work.types";
 import { minimumOrderItemQuantity } from "../domain/order.constants";
 import {
+  CustomerOrderBlockedError,
   IdempotencyKeyReusedError,
   OrderCapacityUnavailableError,
   PickupSlotUnavailableError,
@@ -74,7 +72,13 @@ import type {
   CustomerOrdersV3PageDto,
   OrderV3Dto,
 } from "./order-v3.dto.types";
-import { isOrderRequestObject, isOrderUuid } from "./order-request.validation";
+import {
+  encodeCustomerOrdersCursor,
+  isCanonicalTimestamp,
+  isOrderRequestObject,
+  isOrderUuid,
+  readCustomerOrdersCursor,
+} from "./order-request.validation";
 
 @ApiTags("orders-v3")
 @Controller("api/v3/orders")
@@ -111,10 +115,7 @@ export class OrdersV3Controller {
 
     return {
       orders: page.orders.map(toCustomerDto),
-      nextCursor:
-        page.nextCursor === null
-          ? null
-          : Buffer.from(JSON.stringify(page.nextCursor)).toString("base64url"),
+      nextCursor: encodeCustomerOrdersCursor(page.nextCursor),
     };
   }
 
@@ -229,6 +230,11 @@ export class OrdersV3Controller {
   })
   @ApiResponse({ status: 201, type: OrderV3ResponseDto })
   @ApiResponse({
+    status: 403,
+    type: ApiHttpErrorDto,
+    description: "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+  })
+  @ApiResponse({
     status: 409,
     type: ApiHttpErrorDto,
     description:
@@ -252,6 +258,11 @@ export class OrdersV3Controller {
     schema: { type: "string", format: "uuid" },
   })
   @ApiResponse({ status: 201, type: OrderV3ResponseDto })
+  @ApiResponse({
+    status: 403,
+    type: ApiHttpErrorDto,
+    description: "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+  })
   @ApiResponse({
     status: 409,
     type: ApiHttpErrorDto,
@@ -377,61 +388,6 @@ function assertBody(body: unknown): asserts body is CreateOrderV3Body {
   }
 }
 
-function isCanonicalTimestamp(value: unknown): value is string {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-  ) {
-    return false;
-  }
-
-  const parsed = Date.parse(value);
-
-  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
-}
-
-function readCustomerOrdersCursor(value: unknown): CustomerOrdersCursor | null {
-  if (value === undefined) {
-    return null;
-  }
-
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(value)) {
-    throwInvalidCursor();
-  }
-
-  let decoded: unknown;
-
-  try {
-    decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
-  } catch {
-    throwInvalidCursor();
-  }
-
-  if (
-    !isOrderRequestObject(decoded) ||
-    !isOrderUuid(decoded.id) ||
-    typeof decoded.createdAt !== "string" ||
-    decoded.createdAt.startsWith("0000-") ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(decoded.createdAt) ||
-    !isCanonicalTimestamp(decoded.createdAt.slice(0, -4) + "Z")
-  ) {
-    throwInvalidCursor();
-  }
-
-  return { id: decoded.id, createdAt: decoded.createdAt };
-}
-
-function throwInvalidCursor(): never {
-  throw new HttpException(
-    {
-      code: "VALIDATION_ERROR",
-      message: "Не удалось продолжить загрузку истории заказов.",
-      details: null,
-    },
-    HttpStatus.BAD_REQUEST,
-  );
-}
-
 function isItem(value: unknown): boolean {
   if (!isOrderRequestObject(value)) {
     return false;
@@ -492,6 +448,13 @@ function throwOrderError(error: unknown): never {
         details: { itemId: error.itemId },
       },
       HttpStatus.BAD_REQUEST,
+    );
+  }
+
+  if (error instanceof CustomerOrderBlockedError) {
+    throw new HttpException(
+      { code: error.code, message: error.message, details: null },
+      HttpStatus.FORBIDDEN,
     );
   }
 

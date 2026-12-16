@@ -69,7 +69,6 @@ import {
 } from "../shared/ui/SourceToast/SourceToast.constants";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import AuthPage from "../modules/auth/AuthPage.vue";
-import { AUTH_MESSAGES } from "../modules/auth/useAuthEntry.constants";
 import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
@@ -532,9 +531,10 @@ async function restoreSession() {
 
   restorePhase.value = "settled";
 
-  if (outcome.kind === "denied") {
-    notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
-  } else if (outcome.kind === "anonymous" && recoveringStaffSession) {
+  if (
+    recoveringStaffSession &&
+    (outcome.kind === "anonymous" || outcome.kind === "denied")
+  ) {
     notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
   }
 
