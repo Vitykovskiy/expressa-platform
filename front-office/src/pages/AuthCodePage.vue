@@ -17,13 +17,13 @@ import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
+import { sessionMessages } from "@/entities/customer/model/session.store.constants";
 import { routePaths } from "@/shared/config/customer-routes.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
 import { useOtpClock } from "@/features/auth/useOtpClock";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
   getOtpCodeEntryRedirect,
@@ -103,14 +103,9 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
         getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
       );
     }
-  } catch (error) {
+  } catch {
     if (pageActive && sessionStore.generation === generation) {
-      notify(
-        getCustomerErrorMessage(
-          error,
-          "Не удалось проверить код. Попробуйте ещё раз.",
-        ),
-      );
+      notify(sessionStore.errorMessage ?? sessionMessages.verifyOtp);
     }
   } finally {
     isLoading.value = false;

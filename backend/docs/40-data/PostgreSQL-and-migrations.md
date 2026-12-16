@@ -18,6 +18,13 @@ scope: backend
 
 [`schema.sql`](../../schema.sql) задаёт актуальную схему прикладных данных. Local/test инициализируют пустую базу через `npm run db:init` и заполняют `npm run seed`. В development/staging [раннер](../../scripts/migrate-database.ts) применяет [SQL-ревизии](../../migrations/0002-common-seed.sql) вместе с записью в `public.schema_migrations` в одной транзакции. Соединение держит транзакционную advisory lock. Имя и SHA-256 каждой предыдущей ревизии должны совпадать с образом. Версии начинаются с 0001 и идут без пропусков. Новую схему и преобразование данных публикуют совместно. SQL не управляет транзакциями и не выполняет внешних действий. Условия принятия существующей базы заданы в [ADR-020](../../../docs/20-architecture/ADR/ADR-020-persistent-deployment.md).
 
+Production schema-only initialization records the actual name and SHA-256
+of [the order-intake revision](../../schema-only/0002-close-order-intake.sql)
+at ordinal two. Production deployment and inspection recognize that entry
+and validate later ordinals against their canonical SQL files. The initializer
+requires the two reviewed canonical inputs before it can select this alternate
+history. See the [schema-only procedure](../../../docs/70-deployment/Production-environment-requirements.md#schema-only-initialization).
+
 Для применённого префикса поставка собирает эталонную схему из неизменяемых ревизий. Сверка охватывает [определение журнала](../../migration-ledger.sql). Внутри транзакции каждой новой ревизии [правила сохранения](../../migration-preservation.sql) фиксируют прежний набор столбцов и строки. Добавление поля допускается, переименование сохраняет связь представления с колонкой. Для согласованного изменения представления данных ревизия явно задаёт эквивалентность через `pg_temp.after_<таблица>` или преобразует только затронутые значения `pg_temp.before_<таблица>`. Для изменения типа или удаления столбца сначала снимите зависимость временного представления, затем восстановите прежнюю проекцию через новые значения. Проверка с `EXCEPT ALL` до фиксации сохраняет в том числе кратность записей. У версии 0002 разрешённый эффект ограничен полем `archived_at` точно распознанного исходного меню.
 
 Схема хранит users, OTP/sessions, каталог, audit и заказы. Каталог и заказ

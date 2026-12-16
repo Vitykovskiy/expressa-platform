@@ -11,6 +11,7 @@ import type {
   EmployeeDetails,
   EmployeeFilter,
   Customer,
+  CustomerDetails,
 } from "../domain/staff-user.types";
 
 export type UserCommandTarget =
@@ -57,6 +58,7 @@ export interface StaffUsersReader {
   list(filter: StaffUserFilter): Promise<StaffUser[]>;
   listEmployees(filter: EmployeeFilter): Promise<Employee[]>;
   listCustomers(search?: string): Promise<Customer[]>;
+  findCustomer(userId: string): Promise<CustomerDetails | null>;
 }
 
 export interface StaffUsersTransaction {
@@ -87,7 +89,7 @@ export interface StaffUsersTransaction {
     blocked: boolean,
     actorId: string,
   ): Promise<StaffUser>;
-  revokeAccess(userId: string, context?: "staff"): Promise<void>;
+  revokeAccess(userId: string, context: "staff"): Promise<void>;
   writeAudit(event: StaffUserAudit): Promise<void>;
 }
 

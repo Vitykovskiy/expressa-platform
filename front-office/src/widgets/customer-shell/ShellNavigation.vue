@@ -23,7 +23,6 @@
         </ui-icon-btn>
         <ui-icon-btn
           type="button"
-          class="shell-navigation__orders-button"
           aria-label="История заказов"
           :aria-description="activeOrdersDescription"
           :aria-current="
@@ -42,7 +41,6 @@
         </ui-icon-btn>
         <ui-icon-btn
           type="button"
-          class="shell-navigation__cart-button"
           aria-label="Корзина"
           @click="emit('navigate', 'cart')"
         >
@@ -322,13 +320,7 @@ function getAccountTrigger(): HTMLElement | null {
   font-weight: var(--customer-font-weight-black);
 }
 
-.shell-navigation__cart-button .shell-navigation__badge {
-  position: absolute;
-  top: calc(var(--customer-space-1) * -1);
-  right: calc(var(--customer-space-1) * -1);
-}
-
-.shell-navigation__orders-button .shell-navigation__badge {
+.shell-navigation__header-actions .shell-navigation__badge {
   position: absolute;
   bottom: calc(var(--customer-space-1) * -1);
   right: calc(var(--customer-space-1) * -1);

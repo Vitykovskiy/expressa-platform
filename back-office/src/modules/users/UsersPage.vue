@@ -15,7 +15,7 @@
     @create="openCreate"
     @role="openRole"
     @access="openAccess"
-    @customer-block="openCustomerBlock"
+    @customer-block="(id, trigger) => emit('customerBlock', id, trigger)"
     @retry="emit('retry')"
   />
   <AddUserDialog
@@ -29,7 +29,7 @@
     @update-draft="emit('updateDraft', $event)"
   />
   <UserAccessDialog
-    v-else-if="visibleDialog && visibleDialog.kind !== 'customer-block'"
+    v-else-if="visibleDialog"
     :key="`${visibleDialog.kind}:${visibleDialog.user.id}`"
     :kind="visibleDialog.kind"
     :user="visibleDialog.user"
@@ -40,15 +40,6 @@
     @submit="emit('submit')"
     @select-role="emit('selectRole', $event)"
   />
-  <CustomerBlockDialog
-    v-else-if="visibleDialog"
-    :draft="visibleDialog"
-    :form-state="props.formState"
-    :can-submit="props.canSubmit"
-    @close="closeDialog"
-    @submit="emit('submit')"
-    @update-reason="emit('updateReason', $event)"
-  />
 </template>
 
 <script setup lang="ts">
@@ -56,7 +47,6 @@ import { computed, useTemplateRef, watch } from "vue";
 import UsersContent from "./components/UsersContent.vue";
 import AddUserDialog from "./components/AddUserDialog.vue";
 import UserAccessDialog from "./components/UserAccessDialog.vue";
-import CustomerBlockDialog from "./components/CustomerBlockDialog.vue";
 import type { UsersContentHandle } from "./components/UsersContent.types";
 import type { UsersPageProps, UsersPageEmits } from "./UsersPage.types";
 import "../../shared/ui/operations/operations.tokens.css";
@@ -100,14 +90,6 @@ function openAccess(
 ) {
   dialogTrigger = trigger;
   emit("openAccess", userId);
-}
-
-function openCustomerBlock(
-  customerId: string,
-  trigger: globalThis.HTMLButtonElement,
-) {
-  dialogTrigger = trigger;
-  emit("openCustomerBlock", customerId);
 }
 
 function closeDialog() {

@@ -49,7 +49,6 @@ import {
 import { orderStatusPollingIntervalMs } from "@/features/orders/order-status.constants";
 import { useOrderRepeat } from "@/features/orders/useOrderRepeat";
 import { apiClientKey } from "@/shared/api/client";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { createOrdersApi, type CustomerOrder } from "@/shared/api/orders.api";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
@@ -84,6 +83,7 @@ let isMounted = false;
 let protectedReadOwner = 0;
 
 const screenProps = computed<OrdersHistoryScreenProps>(() => ({
+  customerId: sessionStore.currentUser?.id ?? null,
   hasMore: nextCursor.value !== null,
   loadingMoreDisabled:
     activeRefreshPending.value || cancellationOrder.value !== null,
@@ -285,9 +285,9 @@ async function loadPage(cursor?: string): Promise<void> {
       ...page.orders.filter((order) => !knownIds.has(order.id)),
     ];
     nextCursor.value = page.nextCursor;
-  } catch (error) {
+  } catch {
     if (ownsRead()) {
-      showHistoryError(error, "Не удалось загрузить историю заказов.");
+      showHistoryError("Не удалось загрузить историю заказов.");
     }
   } finally {
     if (ownsRead()) {
@@ -330,10 +330,10 @@ function clearHistory(): void {
   nextCursor.value = null;
 }
 
-function showHistoryError(error: unknown, message: string): void {
+function showHistoryError(message: string): void {
   clearHistory();
   if (sessionStore.status === "authenticated") {
-    notify(getCustomerErrorMessage(error, message));
+    notify(message);
   }
 }
 
@@ -400,9 +400,9 @@ async function refreshActiveOrders(): Promise<void> {
 
     nextCursor.value = previousCursor;
     syncPolling();
-  } catch (error) {
+  } catch {
     if (ownsRead() && unconfirmedCancellations.value.size === 0) {
-      showHistoryError(error, "Не удалось обновить историю заказов.");
+      showHistoryError("Не удалось обновить историю заказов.");
     }
   } finally {
     if (ownsRead()) {

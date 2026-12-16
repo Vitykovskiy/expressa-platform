@@ -99,6 +99,7 @@
             :disabled="props.commandsDisabled"
             :pending="props.selectedOrder.id === props.pendingOrderId"
             linked
+            @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
             @confirm="emit('confirm', $event)"
             @reject="emit('reject', $event)"
             @ready="emit('ready', $event)"
@@ -111,6 +112,7 @@
             :disabled="props.commandsDisabled"
             :pending-order-id="props.pendingOrderId"
             :linked-order-id="props.selectedOrderId"
+            @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
             @confirm="emit('confirm', $event)"
             @reject="emit('reject', $event)"
             @ready="emit('ready', $event)"

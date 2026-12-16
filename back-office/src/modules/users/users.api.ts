@@ -6,6 +6,7 @@ import {
 import {
   EMPLOYEES_ENDPOINT,
   CUSTOMERS_ENDPOINT,
+  CUSTOMER_ORDERS_ENDPOINT,
   ACCOUNTS_ENDPOINT,
   USER_COMMAND_ERRORS,
 } from "./users.constants";
@@ -14,8 +15,10 @@ import {
   isEmployeeDto,
   parseEmployees,
   parseCustomers,
+  parseCustomerDetails,
+  parseCustomerOrderPage,
 } from "./users.dto";
-import { mapEmployee, mapCustomer } from "./users.mapper";
+import { mapEmployee, mapCustomer, mapCustomerDetails } from "./users.mapper";
 import type {
   EmployeeDto,
   EmployeesQuery,
@@ -25,6 +28,8 @@ import type {
   UsersCommandRequest,
   EmployeesReadOutcome,
   CustomersReadOutcome,
+  CustomerDetailsOutcome,
+  CustomerOrdersOutcome,
   DirectoryReadResponse,
 } from "./users.types";
 
@@ -96,6 +101,73 @@ export async function readCustomers(
     : { kind: "loaded", customers: customers.map(mapCustomer) };
 }
 
+export async function readCustomerDetails(
+  accessToken: string,
+  customerId: string,
+  signal: AbortSignal,
+): Promise<CustomerDetailsOutcome> {
+  const result = await requestApi(
+    `${CUSTOMERS_ENDPOINT}/${encodeURIComponent(customerId)}`,
+    { method: "GET", accessToken, signal },
+  );
+
+  if (isStaffAccessDenied(result)) {
+    return { kind: "session-expired" };
+  }
+
+  if (result.kind === "aborted") {
+    return { kind: "cancelled" };
+  }
+
+  if (result.kind !== "http") {
+    return { kind: "failed" };
+  }
+
+  if (
+    result.status === 404 &&
+    parseApiHttpError(result.body)?.code === "USER_NOT_FOUND"
+  ) {
+    return { kind: "missing" };
+  }
+
+  const details =
+    result.status === 200
+      ? parseCustomerDetails(result.body, customerId)
+      : null;
+
+  return details === null
+    ? { kind: "failed" }
+    : { kind: "loaded", customer: mapCustomerDetails(details) };
+}
+
+export async function readCustomerOrders(
+  accessToken: string,
+  customerId: string,
+  cursor: string | null,
+  signal: AbortSignal,
+): Promise<CustomerOrdersOutcome> {
+  const parameters = new URLSearchParams();
+
+  if (cursor !== null) {
+    parameters.set("cursor", cursor);
+  }
+
+  const result = await requestDirectory(
+    `${CUSTOMER_ORDERS_ENDPOINT}/${encodeURIComponent(customerId)}`,
+    parameters,
+    accessToken,
+    signal,
+  );
+
+  if (result.kind !== "received") {
+    return result;
+  }
+
+  const page = parseCustomerOrderPage(result.body);
+
+  return page === null ? { kind: "failed" } : { kind: "loaded", page };
+}
+
 async function requestDirectory(
   endpoint: string,
   parameters: URLSearchParams,
@@ -144,22 +216,23 @@ export async function sendUsersCommand(
   }
 
   // Подтверждение требует ответа на исходную команду, одного HTTP-статуса мало.
-  if (command.kind === "customer-block") {
-    return result.status === request.expectedStatus &&
-      confirmsCustomerBlock(result.body, command)
-      ? { kind: "confirmed" }
-      : { kind: "failed" };
-  }
-
   if (
     result.status === request.expectedStatus &&
-    isEmployeeDto(result.body) &&
-    matchesCommand(result.body, command)
+    confirmsCommand(result.body, command)
   ) {
     return { kind: "confirmed" };
   }
 
   const error = parseApiHttpError(result.body);
+
+  if (command.kind === "customer-block") {
+    if (result.status === 400 && error?.code === "VALIDATION_ERROR") {
+      return { kind: "rejected", message: "Проверьте причину блокировки." };
+    }
+
+    return { kind: "failed" };
+  }
+
   const rejection =
     error === null ? undefined : USER_COMMAND_ERRORS[error.code];
 
@@ -168,6 +241,12 @@ export async function sendUsersCommand(
   }
 
   return { kind: "failed" };
+}
+
+function confirmsCommand(body: unknown, command: UsersCommand): boolean {
+  return command.kind === "customer-block"
+    ? confirmsCustomerBlock(body, command)
+    : isEmployeeDto(body) && matchesCommand(body, command);
 }
 
 function buildUsersCommandRequest(command: UsersCommand): UsersCommandRequest {

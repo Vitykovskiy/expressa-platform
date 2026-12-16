@@ -2,6 +2,7 @@ import type { CustomerOrder } from "@/shared/api/orders.api";
 import type { OrderCardEmits } from "./OrderCard.types";
 
 export interface OrdersHistoryScreenProps {
+  customerId: string | null;
   hasMore: boolean;
   loading: boolean;
   loadingMoreDisabled: boolean;

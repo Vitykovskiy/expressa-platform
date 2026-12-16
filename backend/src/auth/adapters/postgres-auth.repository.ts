@@ -324,10 +324,11 @@ export class PostgresAuthRepository implements AuthRepository {
           throw new Error("Missing OTP account.");
         }
 
-        if (readNullableDate(userRow, "blocked_at") !== null) {
-          return sessionContext === "staff"
-            ? { status: "access_denied" }
-            : { status: "unavailable", challenge: null };
+        if (
+          sessionContext === "staff" &&
+          readNullableDate(userRow, "blocked_at") !== null
+        ) {
+          return { status: "access_denied" };
         }
 
         const memberships = await client.query<DatabaseRow>(
@@ -399,7 +400,7 @@ export class PostgresAuthRepository implements AuthRepository {
        JOIN users ON users.id = sessions.user_id
        ${accountMembershipJoins}
        WHERE sessions.id = $1 AND sessions.revoked_at IS NULL AND sessions.expires_at > $2
-         AND users.blocked_at IS NULL`,
+         AND (sessions.context = 'customer' OR users.blocked_at IS NULL)`,
       [sessionId, now],
     );
 
@@ -415,15 +416,18 @@ export class PostgresAuthRepository implements AuthRepository {
     return this.withTransaction(async (client) => {
       // Учётная запись блокируется перед сессией, как при блокировке пользователя и смене роли.
       const account = await client.query<DatabaseRow>(
-        `SELECT users.id, users.blocked_at
+        `SELECT sessions.context, users.blocked_at
          FROM users JOIN sessions ON sessions.user_id = users.id
          WHERE sessions.id = $1 FOR UPDATE OF users`,
         [sessionId],
       );
 
+      const lockedAccount = account.rows[0];
+
       if (
-        account.rows[0] === undefined ||
-        readNullableDate(account.rows[0], "blocked_at") !== null
+        lockedAccount === undefined ||
+        (readAuthContext(lockedAccount.context) === "staff" &&
+          readNullableDate(lockedAccount, "blocked_at") !== null)
       ) {
         return { status: "unavailable" };
       }
@@ -563,7 +567,7 @@ export class PostgresAuthRepository implements AuthRepository {
        JOIN users ON users.id = sessions.user_id
        ${accountMembershipJoins}
        WHERE sessions.id = $1 AND sessions.revoked_at IS NULL AND sessions.expires_at > $2
-         AND users.blocked_at IS NULL`,
+         AND (sessions.context = 'customer' OR users.blocked_at IS NULL)`,
       [sessionId, now],
     );
 

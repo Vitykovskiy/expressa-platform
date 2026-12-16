@@ -46,6 +46,7 @@
 - Front-office: [README](front-office/README.md), [AGENTS](front-office/AGENTS.md), [docs](front-office/docs/INDEX.md).
 - Back-office: [README](back-office/README.md), [AGENTS](back-office/AGENTS.md), [docs](back-office/docs/INDEX.md).
 - Провайдер кодов входа общий для обоих офисов. Настройки и секреты поставки описаны в [средах поставки](docs/70-deployment/Environments.md#провайдер-смс).
+- Работу с доступами и состоянием поставки начинай с [карты доступа и статуса](docs/70-deployment/Access-and-deployment-state.md).
 
 ## Текущие исключения
 

@@ -64,10 +64,13 @@ PATCH передаёт целевой булев флаг. Ручной повт
 вместимость; новые значения не переносят уже назначенные окна.
 Пользователи используют отдельные v3 backoffice/employees и customers.
 Employees читает search/role/blocked, enrollment отправляет name/phoneE164/role;
-role и access меняют только сотрудника. The Customers tab reads registered
-customers and their blocked status. It sends block and unblock commands using
-the customer account UUID and requires a reason for blocking. Work access передаёт `enabled`,
-никогда не вызывает глобальный `/users/{userId}/block`. DTO разделяет
+role и access меняют только сотрудника. Вкладка клиентов читает записи
+зарегистрированных клиентов и статус. Карточка администратора независимо
+читает ограничение и историю через `GET /api/v3/backoffice/customers/{userId}`.
+Изменение ограничения использует `PATCH /api/v3/backoffice/users/{userId}/block`.
+После подтверждённого или неопределённого ответа карточка перечитывает данные.
+При сбое чтения повторная запись недоступна. Work access передаёт `enabled`
+и никогда не вызывает `/users/{userId}/block`. DTO разделяет
 `accessEnabled` и `accountBlocked`; ошибку USER_ACCESS_CONFLICT нельзя считать
 успешным разблокированием. USER_NAME_CONFLICT показывает конфликт имени без
 замены канонического имени. Клиентское скрытие действий не заменяет серверные

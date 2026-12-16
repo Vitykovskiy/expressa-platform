@@ -18,6 +18,12 @@ scope: system
 
 Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat` и `POST /api/v3/orders/{orderId}/cancel`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
 
+Checkout and direct repeat return `403 CUSTOMER_ORDER_BLOCKED` with
+`details: null` when the account cannot place a new order. No moderation reason
+is exposed. A matching idempotent retry still returns the original order and
+a mismatch remains `409 IDEMPOTENCY_KEY_REUSED`. The restriction leaves
+customer session, order reads and eligible cancellation available.
+
 `POST /api/v3/orders/{orderId}/cancel` требует customer Bearer и не требует
 тела запроса. Ответ `200` содержит детали отменённого заказа. Некорректный UUID
 даёт `400 VALIDATION_ERROR`. Чужой и отсутствующий заказ дают одинаковый
@@ -40,5 +46,20 @@ scope: system
 ## Сотрудник
 
 Очередь и детали читаются через `GET /api/v3/backoffice/orders` и `GET /api/v3/backoffice/orders/{orderId}`. Рабочий UI отправляет `accept` и `issue` по v2, а `ready` и `reject` по v3. Пути клиента определены в [константах заказов](../../back-office/src/modules/orders/orders.constants.ts). Опубликованные операции перечислены в [OpenAPI](../../backend/openapi/openapi.json). Владельцы правил доступа и переходов — [staff API](Back-office-API.md) и [жизненный цикл](../30-domain/Order-lifecycle.md).
+
+### Administrator customer order history
+
+`GET /api/v3/backoffice/orders/by-customer/{customerId}` requires Administrator
+Bearer and a customer account UUID. It returns `200 {orders, nextCursor}` with
+up to 20 orders, newest first by `createdAt` and ID. The optional `cursor` is
+the preceding page's opaque `nextCursor`. A valid account UUID with no orders
+returns an empty page. An invalid UUID, invalid or repeated cursor, or unknown
+query field returns `400 VALIDATION_ERROR`.
+
+Each order contains `id, number, createdAt, stage, total, rejected, items`.
+Items contain the purchased `productName, quantity, lineTotal` from the stored
+order. Totals are in whole rubles. A rejected order keeps its stored stage.
+The administrator [customer profile](Authentication-API.md#административные-проекции-и-команды)
+supplies the account identity.
 
 Граница удалённых v2 операций — [ADR-008](../20-architecture/ADR/ADR-008-v3-catalog-orders-cutover.md). Использование `/repeat` конкретным UI проверяйте по [сценарию front-office](../../front-office/docs/30-features/Orders.md).

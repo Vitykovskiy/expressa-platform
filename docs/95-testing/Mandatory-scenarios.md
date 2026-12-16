@@ -90,29 +90,38 @@ OpenAPI и существующие проверки описывают факт
 2. Нажимает «Отменить» в карточке со статусом «Создан».
 3. Подтверждает отмену.
 
-**Ожидаемый результат:** та же карточка показывает статус отмены и причину
-«Заказ отменён клиентом». Заказ исключается из счётчика активных. Если
-сотрудник успел принять заказ, карточка показывает актуальную стадию,
-действие отмены исчезает.
+**Ожидаемый результат:** та же карточка показывает статус отмены. Причина
+самоотмены скрыта и в свёрнутой, и в раскрытой карточке. Заказ исключается
+из счётчика активных. Если сотрудник успел принять заказ, карточка
+показывает актуальную стадию, действие отмены исчезает.
 [Правила отмены](../30-domain/Order-lifecycle.md#отмена-покупателем).
 
 ## Customer account block
 
-**Назначение:** block a registered customer account and record the reason.
+**Назначение:** restrict ordering for a registered customer and record who changed access and when.
 
 **Предусловия:** an administrator is signed in and the customer has an active session.
 
 **Сценарий:**
 
-1. Open «Клиенты» in «Пользователи».
-2. Choose «Блокировать» on the customer's row.
-3. Enter a reason.
-4. Confirm «Блокировать».
-5. Try to refresh or sign in as the customer.
-6. As administrator, choose and confirm «Разблокировать» for the same customer.
+1. Open «Клиенты» in «Пользователи» and choose «Открыть карточку клиента».
+2. Verify the customer card, partial phone and current status. On an active
+   account, choose the red lock to open «Заблокировать заказы?».
+3. Cancel once and verify the open card returns without a write. Reopen the
+   confirmation and enter a reason.
+4. Confirm «Заблокировать». Compare the current state from the customer's order.
+5. Refresh or sign in again as the customer.
+6. Try to place a new order.
+7. As administrator, choose the green open lock and confirm «Разрешить».
+8. Reopen the profile and inspect both histories. Expand an order to see the
+   saved items, quantities and line totals.
+9. As the customer, place an order.
 
 **Ожидаемый результат:** the customer row shows «Заблокирован». A blank reason
-keeps confirmation disabled. The existing customer session stops working and
-a new sign-in is refused until unblocking. After unblocking, the customer can
-sign in again and see their existing orders.
+keeps confirmation disabled. Customer sign-in, session and existing order
+access remain available. Checkout shows «Не удалось оформить заказ. Закажите
+на кассе.» and preserves the basket. The admin history shows one action per
+transition, each with actor and time. The current reason appears once. Its
+historic entry shows that reason after unblocking.
+After unblocking, the same customer session can place a new order.
 [Access rules](../30-domain/Identity-and-access.md#рабочий-доступ-и-глобальная-блокировка).

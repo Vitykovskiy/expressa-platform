@@ -3025,6 +3025,16 @@
               }
             }
           },
+          "403": {
+            "description": "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
           "409": {
             "description": "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current Moscow service day has no free pickup slot.",
             "content": {
@@ -3254,6 +3264,16 @@
               }
             }
           },
+          "403": {
+            "description": "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
           "409": {
             "description": "IDEMPOTENCY_KEY_REUSED, PICKUP_SLOT_UNAVAILABLE or ORDER_CAPACITY_UNAVAILABLE: current Moscow service day has no free pickup slot.",
             "content": {
@@ -3397,6 +3417,113 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "backoffice-orders-v3"
+        ]
+      }
+    },
+    "/api/v3/backoffice/orders/by-customer/{customerId}": {
+      "get": {
+        "description": "Administrator only. Up to 20 orders for the path account UUID, newest first. Items use the stored purchase snapshot.",
+        "operationId": "BackofficeOrdersV3Controller_listByCustomer",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque nextCursor from the preceding order history page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackofficeCustomerOrdersPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "История заказов клиента",
         "tags": [
           "backoffice-orders-v3"
         ]
@@ -3828,7 +3955,7 @@
     },
     "/api/v2/push/subscriptions/association": {
       "put": {
-        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Сотрудник управляет только своей привязкой; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, актуальное employee-участие, блокировка и действующая сессия проверяются атомарно с решением и записью; блокировка или отзыв, завершённые первыми, запрещают повторное создание связи.",
+        "description": "Доступно действующему customer-контексту, включая customer=null до регистрации, и staff-контексту сотрудника с включённым рабочим доступом. Сотрудник управляет только своей привязкой; точная собственная привязка сохраняет текущую версию. Customer переносит только customer-контекстную привязку с proof и expectedVersion. Контекст, состояние сессии и рабочий доступ staff проверяются атомарно. Ограничение новых заказов сохраняет клиентские привязки.",
         "operationId": "PushSubscriptionsController_associate",
         "parameters": [],
         "requestBody": {
@@ -4160,7 +4287,7 @@
     },
     "/api/v3/backoffice/users/{userId}/block": {
       "patch": {
-        "description": "Block revokes sessions and removes push associations for this account ID. A new customer account block requires a nonblank reason. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
+        "description": "Staff block revokes sessions and removes push associations for this account ID. Customer block restricts new orders, requires a nonblank reason, and preserves sign-in and existing orders. Employee work access uses /employees/{userId}/access.",
         "operationId": "StaffUsersController_changeBlocked",
         "parameters": [
           {
@@ -4743,6 +4870,94 @@
         ]
       }
     },
+    "/api/v3/backoffice/customers/{userId}": {
+      "get": {
+        "description": "Registered customer account by UUID. Includes current block reason when known and moderation events newest first.",
+        "operationId": "CustomersController_get",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDetailsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "USER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Профиль клиента и история ограничения заказов",
+        "tags": [
+          "backoffice-customers"
+        ]
+      }
+    },
     "/api/v3/backoffice/settings": {
       "get": {
         "operationId": "OperatingSettingsController_get",
@@ -4919,7 +5134,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "contact": {}
   },
   "tags": [],
@@ -7131,6 +7346,94 @@
           "events"
         ]
       },
+      "BackofficeCustomerOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "productName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lineTotal": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "productName",
+          "quantity",
+          "lineTotal"
+        ]
+      },
+      "BackofficeCustomerOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "ACCEPTED",
+              "PREPARING",
+              "READY",
+              "ISSUED"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackofficeCustomerOrderItemDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "createdAt",
+          "stage",
+          "total",
+          "rejected",
+          "items"
+        ]
+      },
+      "BackofficeCustomerOrdersPageDto": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackofficeCustomerOrderDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "orders",
+          "nextCursor"
+        ]
+      },
       "SourceOrderReadyDto": {
         "type": "object",
         "properties": {}
@@ -7539,6 +7842,89 @@
         },
         "required": [
           "customers"
+        ]
+      },
+      "CustomerModerationEventDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "unblocked"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorPhoneE164": {
+            "type": "string",
+            "pattern": "^\\+7[0-9]{10}$"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentBlock": {
+            "type": "boolean",
+            "description": "Whether this event represents the account's current block."
+          }
+        },
+        "required": [
+          "action",
+          "occurredAt",
+          "actorName",
+          "actorPhoneE164",
+          "reason",
+          "currentBlock"
+        ]
+      },
+      "CustomerDetailsDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phoneE164": {
+            "type": "string",
+            "pattern": "^\\+7[0-9]{10}$"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerModerationEventDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phoneE164",
+          "registeredAt",
+          "blocked",
+          "blockReason",
+          "history"
         ]
       },
       "DailyHoursDto": {

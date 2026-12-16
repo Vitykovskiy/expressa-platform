@@ -8,7 +8,7 @@ import { validateEmployeeDraft } from "./users.validation";
 import type {
   Employee,
   EmployeeRole,
-  UsersCommand,
+  EmployeeCommand,
   UsersContext,
   UsersTab,
 } from "./users.types";
@@ -273,18 +273,6 @@ export const useUsersStore = defineStore("staff-users", () => {
       };
       readRevision.value += 1;
 
-      const current = dialog.value;
-
-      if (current?.kind === "customer-block") {
-        const customer = outcome.customers.find(
-          (record) => record.id === current.customer.id,
-        );
-
-        if (customer?.blocked !== current.customer.blocked) {
-          dialog.value = null;
-        }
-      }
-
       return;
     }
 
@@ -397,32 +385,20 @@ export const useUsersStore = defineStore("staff-users", () => {
     dialog.value = null;
   }
 
-  function openCustomerBlock(customerId: string) {
-    if (
-      sessionContext?.role !== "administrator" ||
-      tab.value !== "customers" ||
-      busy.value
-    ) {
+  function reconcileCustomerStatus(id: string, blocked: boolean) {
+    const directory = customerDirectory.value;
+    const customer = directory.records.find((record) => record.id === id);
+
+    if (customer === undefined || customer.blocked === blocked) {
       return;
     }
 
-    const customer = customerDirectory.value.records.find(
-      (record) => record.id === customerId,
-    );
-
-    if (customer !== undefined) {
-      dialog.value = {
-        kind: "customer-block",
-        customer: presentCustomer(customer),
-        reason: "",
-      };
-    }
-  }
-
-  function updateReason(reason: string) {
-    if (dialog.value?.kind === "customer-block" && !submitting.value) {
-      dialog.value = { ...dialog.value, reason };
-    }
+    customerDirectory.value = {
+      ...directory,
+      records: directory.records.map((record) =>
+        record.id === id ? { ...record, blocked } : record,
+      ),
+    };
   }
 
   function updateDraft(draft: CreateUserInput) {
@@ -480,10 +456,6 @@ export const useUsersStore = defineStore("staff-users", () => {
         "users",
       );
 
-      if (command.kind === "customer-block" && pageActive) {
-        void load();
-      }
-
       return;
     }
 
@@ -495,32 +467,13 @@ export const useUsersStore = defineStore("staff-users", () => {
     }
   }
 
-  function createCommand(current: UsersDialog): UsersCommand | null {
+  function createCommand(current: UsersDialog): EmployeeCommand | null {
     if (current.kind === "create") {
       return createForm.value?.command ?? null;
     }
 
     if (current.kind === "role") {
       return { kind: "role", id: current.user.id, role: current.selectedRole };
-    }
-
-    if (current.kind === "customer-block") {
-      const { id, blocked } = current.customer;
-      const { phase: customerPhase, readFailed } = customerDirectory.value;
-
-      if (customerPhase !== "ready" || readFailed) {
-        return null;
-      }
-
-      if (blocked) {
-        return { kind: "customer-block", id, blocked: false };
-      }
-
-      const reason = current.reason.trim();
-
-      return reason === ""
-        ? null
-        : { kind: "customer-block", id, blocked: true, reason };
     }
 
     return {
@@ -558,10 +511,9 @@ export const useUsersStore = defineStore("staff-users", () => {
     selectFilter,
     openCreate,
     openUser,
-    openCustomerBlock,
+    reconcileCustomerStatus,
     closeDialog,
     updateDraft,
-    updateReason,
     selectRole,
     submit,
   };
@@ -581,7 +533,7 @@ function hasDraftChanges(current: UsersDialog | null): boolean {
   return current.kind !== "role" || current.selectedRole !== current.user.role;
 }
 
-function commandFailureMessage(command: UsersCommand): string {
+function commandFailureMessage(command: EmployeeCommand): string {
   switch (command.kind) {
     case "create":
       return USERS_MESSAGES.createFailed;
@@ -589,12 +541,10 @@ function commandFailureMessage(command: UsersCommand): string {
       return USERS_MESSAGES.roleFailed;
     case "access":
       return USERS_MESSAGES.accessFailed;
-    case "customer-block":
-      return USERS_MESSAGES.customerBlockUnconfirmed;
   }
 }
 
-function commandSuccessMessage(command: UsersCommand): string {
+function commandSuccessMessage(command: EmployeeCommand): string {
   switch (command.kind) {
     case "create":
       return USERS_MESSAGES.created;
@@ -604,9 +554,5 @@ function commandSuccessMessage(command: UsersCommand): string {
       return command.enabled
         ? USERS_MESSAGES.accessRestored
         : USERS_MESSAGES.accessRevoked;
-    case "customer-block":
-      return command.blocked
-        ? USERS_MESSAGES.customerBlocked
-        : USERS_MESSAGES.customerUnblocked;
   }
 }

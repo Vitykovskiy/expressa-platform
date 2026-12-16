@@ -9,8 +9,8 @@ export const sessionStatuses = {
 export const sessionMessages = {
   dependenciesNotConfigured: "Зависимости сессии не настроены.",
   expiredOtpCode: "Срок действия кода истёк. Запросите новый код.",
-  invalidOtpCode: "Одноразовый код недействителен.",
-  otpRateLimited: "Повторный запрос кода пока недоступен.",
+  invalidOtpCode: "Неверный код. Проверьте цифры в СМС.",
+  otpRateLimited: "Подождите, прежде чем запрашивать код снова.",
   operationFailed: "Не удалось выполнить операцию сессии.",
   requestOtp: "Не удалось отправить код. Попробуйте ещё раз.",
   restore: "Не удалось восстановить сессию. Попробуйте ещё раз.",

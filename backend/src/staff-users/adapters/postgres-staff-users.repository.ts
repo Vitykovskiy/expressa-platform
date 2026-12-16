@@ -28,11 +28,14 @@ import type {
   EmployeeDetails,
   EmployeeFilter,
   Customer,
+  CustomerDetails,
+  CustomerModerationEvent,
 } from "../domain/staff-user.types";
 import { staffUsersMembershipLock } from "./staff-users-lock.constants";
 import {
   staffUserColumns,
   employeeColumns,
+  customerColumns,
 } from "./postgres-staff-users.repository.constants";
 import type { DatabaseRow } from "./postgres-staff-users.repository.types";
 
@@ -67,7 +70,7 @@ export class PostgresStaffUsersRepository implements StaffPorts {
 
   async listCustomers(search?: string): Promise<Customer[]> {
     const result = await this.getPool().query<DatabaseRow>(
-      `SELECT users.id, users.name, users.phone_e164, customers.registered_at, users.blocked_at IS NOT NULL AS blocked
+      `SELECT ${customerColumns}
        FROM users JOIN customers ON customers.user_id = users.id
        WHERE ($1::text IS NULL OR strpos(lower(users.name), lower($1)) > 0 OR strpos(users.phone_e164, $1) > 0)
        ORDER BY users.name NULLS LAST, users.phone_e164, users.id`,
@@ -75,6 +78,48 @@ export class PostgresStaffUsersRepository implements StaffPorts {
     );
 
     return result.rows.map(parseCustomer);
+  }
+
+  async findCustomer(userId: string): Promise<CustomerDetails | null> {
+    const result = await this.getPool().query<DatabaseRow>(
+      `SELECT ${customerColumns}, events.action, events.created_at AS occurred_at,
+          actor.name AS actor_name, actor.phone_e164 AS actor_phone_e164,
+          CASE WHEN events.action = 'USER_BLOCKED'
+             AND jsonb_typeof(events.after_state->'reason') = 'string'
+            THEN NULLIF(btrim(events.after_state->>'reason'), '') END AS reason,
+          (events.action = 'USER_BLOCKED' AND events.created_at = users.blocked_at
+            AND events.actor_id = users.blocked_by
+            AND events.after_state->'blocked' = 'true'::jsonb) AS current_block
+       FROM users JOIN customers ON customers.user_id = users.id
+       LEFT JOIN audit_events AS events ON events.entity_type = 'user'
+         AND events.entity_id = users.id AND events.action IN ('USER_BLOCKED', 'USER_UNBLOCKED')
+       LEFT JOIN users AS actor ON actor.id = events.actor_id
+       WHERE users.id = $1
+       ORDER BY events.created_at DESC, events.id DESC`,
+      [userId],
+    );
+    const row = result.rows[0];
+
+    if (row === undefined) {
+      return null;
+    }
+
+    const currentBlock = result.rows.find(
+      (event) => event.current_block === true,
+    );
+
+    return {
+      ...parseCustomer(row),
+      blockReason:
+        currentBlock === undefined || currentBlock.reason === null
+          ? null
+          : readString(currentBlock, "reason"),
+      history: result.rows
+        .filter((event) => event.action !== null)
+        .map((event) =>
+          parseCustomerModerationEvent(event, event === currentBlock),
+        ),
+    };
   }
 
   async run<Result>(
@@ -375,14 +420,15 @@ class PostgresStaffUsersTransaction implements StaffUsersTransaction {
     return this.requireUser(userId);
   }
 
-  async revokeAccess(userId: string, context?: "staff"): Promise<void> {
+  async revokeAccess(userId: string, context: "staff"): Promise<void> {
     await this.client.query(
-      `UPDATE sessions SET revoked_at = GREATEST(CURRENT_TIMESTAMP, created_at) WHERE user_id = $1 AND revoked_at IS NULL AND ($2::auth_context IS NULL OR context = $2)`,
-      [userId, context ?? null],
+      `UPDATE sessions SET revoked_at = GREATEST(CURRENT_TIMESTAMP, created_at)
+       WHERE user_id = $1 AND context = $2 AND revoked_at IS NULL`,
+      [userId, context],
     );
     await this.client.query(
-      "DELETE FROM push_subscriptions WHERE user_id = $1 AND ($2::auth_context IS NULL OR context = $2)",
-      [userId, context ?? null],
+      "DELETE FROM push_subscriptions WHERE user_id = $1 AND context = $2",
+      [userId, context],
     );
   }
 
@@ -434,6 +480,26 @@ function parseCustomer(row: DatabaseRow): Customer {
     phoneE164: readString(row, "phone_e164"),
     registeredAt: readDate(row, "registered_at"),
     blocked: row.blocked,
+  };
+}
+
+function parseCustomerModerationEvent(
+  row: DatabaseRow,
+  currentBlock: boolean,
+): CustomerModerationEvent {
+  const { action } = row;
+
+  if (action !== "USER_BLOCKED" && action !== "USER_UNBLOCKED") {
+    throw new Error("Invalid customer moderation action.");
+  }
+
+  return {
+    action: action === "USER_BLOCKED" ? "blocked" : "unblocked",
+    occurredAt: readDate(row, "occurred_at"),
+    actorName: row.actor_name === null ? null : readString(row, "actor_name"),
+    actorPhoneE164: readString(row, "actor_phone_e164"),
+    reason: row.reason === null ? null : readString(row, "reason"),
+    currentBlock,
   };
 }
 

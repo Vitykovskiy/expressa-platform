@@ -35,6 +35,11 @@ admin — <https://admin.dev.expressa.vitykovskiy.ru/>, API —
 
 Staging использует <https://staging.expressa.vitykovskiy.ru>, <https://admin.staging.expressa.vitykovskiy.ru> и <https://api.staging.expressa.vitykovskiy.ru>. У обоих стендов отдельные постоянные базы. Порядок обновления и подготовки пустой базы задаёт [операционный регламент](Operations-runbook.md).
 
+The separate VPS designated for production uses its own database, credentials,
+and [delivery workflow](CI-CD.md#production). See the
+[production environment requirements](Production-environment-requirements.md)
+for VPS preparation and release prerequisites.
+
 ## Доступ к development
 
 Локальный файл `deploy/development-access.env` хранит резервный номер
@@ -76,7 +81,7 @@ sed -n 's/^AUTH_DEVELOPMENT_OTP=//p' deploy/development-access.env | gh secret s
 `development` через stdin команды `gh secret set <ИМЯ> --env development`.
 Файл `backend/.env.example` содержит только примеры.
 
-Обе среды получают эти две пары из одного GitHub Environment `development`. Для staging в режиме `staging_test` внесите оба номера в его разрешённый список, сохранив текущие разрешения. Ревизия 0002 создаёт отсутствующие рабочие аккаунты один раз. У существующего аккаунта сохраняются роль, имя и блокировки. Наличие клиента с тем же номером не меняет его полномочия.
+Для staging настройте те же две утверждённые пары в одноимённых секретах GitHub Environment `staging`. В режиме `staging_test` внесите оба номера в его разрешённый список, сохранив текущие разрешения. Ревизия 0002 создаёт отсутствующие рабочие аккаунты один раз. У существующего аккаунта сохраняются роль, имя и блокировки. Наличие клиента с тем же номером не меняет его полномочия.
 
 ## Провайдер СМС
 

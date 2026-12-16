@@ -18,14 +18,12 @@ export interface UsersPageProps
 
 export interface UsersPageEmits extends Pick<
   UsersContentEmits,
-  "update:tab" | "update:query" | "update:filter" | "retry"
+  "update:tab" | "update:query" | "update:filter" | "customerBlock" | "retry"
 > {
   submit: [];
   openCreate: [];
   openRole: [userId: string];
   openAccess: [userId: string];
-  openCustomerBlock: [customerId: string];
-  updateReason: [reason: string];
   closeDialog: [];
   updateDraft: [input: CreateUserInput];
   selectRole: [role: EmployeeRole];

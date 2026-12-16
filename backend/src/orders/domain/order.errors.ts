@@ -12,6 +12,14 @@ export class OrderIntakeClosedError extends OrderDomainError {
   }
 }
 
+export class CustomerOrderBlockedError extends OrderDomainError {
+  readonly code = "CUSTOMER_ORDER_BLOCKED";
+
+  constructor() {
+    super("Не удалось оформить заказ. Закажите на кассе.");
+  }
+}
+
 export class OrderValidationError extends OrderDomainError {
   readonly code = "VALIDATION_ERROR";
 

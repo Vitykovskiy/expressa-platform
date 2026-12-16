@@ -1,7 +1,8 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -11,8 +12,9 @@ import { RolesGuard } from "../../auth/transport/roles.guard";
 import { SessionGuard } from "../../auth/transport/session.guard";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { ManageStaffUsersUseCase } from "../application/manage-staff-users.use-case";
-import { CustomersResponseDto } from "./membership.dto";
-import { parseCustomersQuery } from "./staff-users.validation";
+import { CustomerDetailsDto, CustomersResponseDto } from "./membership.dto";
+import { executeIdentityCommand } from "./membership.projection";
+import { parseCustomersQuery, parseUserId } from "./staff-users.validation";
 
 @ApiTags("backoffice-customers")
 @Controller("api/v3/backoffice/customers")
@@ -42,5 +44,34 @@ export class CustomersController {
         registeredAt: customer.registeredAt.toISOString(),
       })),
     };
+  }
+
+  @Get(":userId")
+  @ApiParam({ name: "userId", format: "uuid" })
+  @ApiOperation({
+    summary: "Профиль клиента и история ограничения заказов",
+    description:
+      "Registered customer account by UUID. Includes current block reason when known and moderation events newest first.",
+  })
+  @ApiResponse({ status: 200, type: CustomerDetailsDto })
+  @ApiResponse({
+    status: 404,
+    type: ApiHttpErrorDto,
+    description: "USER_NOT_FOUND",
+  })
+  get(@Param("userId") userId: string): Promise<CustomerDetailsDto> {
+    const id = parseUserId(userId);
+
+    return executeIdentityCommand(
+      () => this.users.getCustomer(id),
+      (customer) => ({
+        ...customer,
+        registeredAt: customer.registeredAt.toISOString(),
+        history: customer.history.map((event) => ({
+          ...event,
+          occurredAt: event.occurredAt.toISOString(),
+        })),
+      }),
+    );
   }
 }

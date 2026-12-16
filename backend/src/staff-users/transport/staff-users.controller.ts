@@ -108,7 +108,7 @@ export class StaffUsersController {
   @ApiOperation({
     summary: "Глобальная блокировка аккаунта",
     description:
-      "Block revokes sessions and removes push associations for this account ID. A new customer account block requires a nonblank reason. Unblock allows a new sign-in. Employee work access uses /employees/{userId}/access.",
+      "Staff block revokes sessions and removes push associations for this account ID. Customer block restricts new orders, requires a nonblank reason, and preserves sign-in and existing orders. Employee work access uses /employees/{userId}/access.",
   })
   @ApiResponse({ status: 200, type: StaffUserDto })
   @ApiResponse({

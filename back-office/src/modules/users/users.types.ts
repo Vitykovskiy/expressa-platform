@@ -82,11 +82,59 @@ export interface CustomerDto {
   readonly blocked: boolean;
 }
 
+export interface CustomerBlockEvent {
+  readonly action: "blocked" | "unblocked";
+  readonly occurredAt: string;
+  readonly actorName: string | null;
+  readonly actorPhoneE164: string;
+  readonly reason: string | null;
+  readonly currentBlock: boolean;
+}
+
+export type CustomerOrderStage =
+  "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
+
+export interface CustomerOrderItem {
+  readonly productName: string;
+  readonly quantity: number;
+  readonly lineTotal: number;
+}
+
+export interface CustomerOrder {
+  readonly id: string;
+  readonly number: string;
+  readonly createdAt: string;
+  readonly stage: CustomerOrderStage;
+  readonly total: number;
+  readonly rejected: boolean;
+  readonly items: readonly CustomerOrderItem[];
+}
+
+export interface CustomerOrderPage {
+  readonly orders: readonly CustomerOrder[];
+  readonly nextCursor: string | null;
+}
+
+export type CustomerOrdersOutcome =
+  | { readonly kind: "loaded"; readonly page: CustomerOrderPage }
+  | { readonly kind: "failed" | "session-expired" | "cancelled" };
+
+export interface CustomerDetailsDto extends CustomerDto {
+  readonly blockReason: string | null;
+  readonly history: readonly CustomerBlockEvent[];
+}
+
 export interface Customer {
   readonly id: string;
   readonly name: string;
   readonly phone: string;
   readonly blocked: boolean;
+}
+
+export interface CustomerDetails extends Customer {
+  readonly registeredAt: string;
+  readonly blockReason: string | null;
+  readonly history: readonly CustomerBlockEvent[];
 }
 
 export type CustomerBlockCommand = {
@@ -102,5 +150,9 @@ export type UsersCommand = EmployeeCommand | CustomerBlockCommand;
 export type CustomersReadOutcome =
   | { readonly kind: "loaded"; readonly customers: readonly Customer[] }
   | DirectoryReadFailure;
+
+export type CustomerDetailsOutcome =
+  | { readonly kind: "loaded"; readonly customer: CustomerDetails }
+  | { readonly kind: "missing" | "failed" | "session-expired" | "cancelled" };
 
 export type UsersTab = "employees" | "customers";
