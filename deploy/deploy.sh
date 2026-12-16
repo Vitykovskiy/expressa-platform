@@ -203,18 +203,16 @@ SQL
   fi
 
   egress_id=''
-  # shellcheck disable=SC2329
-  cleanup_private_fleet() {
-    if ! compose rm --stop --force backend front back; then
-      printf '%s\n' 'Private fleet cleanup incomplete. Inspect application containers before retrying.' >&2
-    fi
-    if [[ -n "$egress_id" ]] && ! docker network rm "$egress_id" >/dev/null; then
-      printf '%s\n' 'Private fleet egress cleanup incomplete. Inspect the dedicated network before retrying.' >&2
-    fi
-  }
   # The transactional roster command accepts the exact approved pair on retry.
   # Only the application and its egress may be removed after a startup failure.
-  trap cleanup_private_fleet EXIT
+  trap '
+    if ! compose rm --stop --force backend front back; then
+      printf "%s\n" "Private fleet cleanup incomplete. Inspect application containers before retrying." >&2
+    fi
+    if [[ -n "$egress_id" ]] && ! docker network rm "$egress_id" >/dev/null; then
+      printf "%s\n" "Private fleet egress cleanup incomplete. Inspect the dedicated network before retrying." >&2
+    fi
+  ' EXIT
   egress_id="$(docker network create --driver bridge "$egress_network")"
   compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 180 backend front back
 
