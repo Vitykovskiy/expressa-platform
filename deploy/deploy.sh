@@ -264,6 +264,12 @@ bundle() {
 export POSTGRES_CONTAINER="$postgres_id"
 if [[ "$mode" == resume || "$mode" == repair ]]; then
   pending_receipt
+  if [[ "$target" == production ]]; then
+    [[ -f "$receipt/sms-egress" && ! -L "$receipt/sms-egress" ]] ||
+      fail 'pending production release has no recorded SMS egress bridge'
+    cmp -s <(printf '%s\n' "$egress_id") "$receipt/sms-egress" ||
+      fail 'production SMS egress bridge changed since release preparation'
+  fi
   if [[ "$mode" == repair ]]; then
     cmp -s <(bundle | head -4) <(head -4 "$receipt/bundle") || fail 'repair target changed'
   else
@@ -275,6 +281,9 @@ else
   bundle > "$receipt/bundle"
   printf '%s\n' "$mode" > "$receipt/mode"
   printf '%s\n' "$app_project" > "$receipt/previous-project"
+  if [[ "$target" == production ]]; then
+    printf '%s\n' "$egress_id" > "$receipt/sms-egress"
+  fi
   openssl rand -hex 24 > "$receipt/dump-key"
   phase preparing
   basename "$receipt" > "$state/pending-release.next"
@@ -464,7 +473,13 @@ for id in $private_members; do
 done
 backend_id="$(active_id backend)"
 if [[ "$target" == production ]]; then
-  verify_production_sms_egress "$backend_id" || fail 'incumbent SMS egress owner changed'
+  if [[ "$mode" == provision ]]; then
+    sms_egress_members="$(network_ids "$egress_id")" || fail 'cannot inspect provision SMS egress bridge'
+    [[ -z "$backend_id" && -z "$sms_egress_members" ]] ||
+      fail 'production provision requires an empty dedicated SMS egress bridge'
+  else
+    verify_production_sms_egress "$backend_id" || fail 'incumbent SMS egress owner changed'
+  fi
 fi
 data_members="$(network_ids "$DATA_NETWORK")"
 for id in $data_members; do
