@@ -1,0 +1,23 @@
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+eksapressa.ru, admin.eksapressa.ru {
+	header {
+		Cache-Control "no-store"
+		Retry-After "300"
+	}
+	respond "Expressa is temporarily unavailable." 503
+}
+
+ekspressa.ru, admin.ekspressa.ru {
+	reverse_proxy 127.0.0.1:18080
+
+	handle_errors {
+		header {
+			Cache-Control "no-store"
+			Retry-After "300"
+		}
+		respond "Expressa is temporarily unavailable." 503
+	}
+}
