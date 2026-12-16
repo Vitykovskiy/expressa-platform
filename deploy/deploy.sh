@@ -64,6 +64,12 @@ network_ids() { docker network inspect --format '{{range $id, $_ := .Containers}
 aliases() { docker inspect --format "{{with index .NetworkSettings.Networks \"$public_edge\"}}{{range .Aliases}}{{println .}}{{end}}{{end}}" "$1"; }
 identity_sql="SELECT (SELECT system_identifier FROM pg_control_system()) || '/' || oid || '/' || datname FROM pg_database WHERE datname=current_database()"
 
+production_postgres_id() {
+  # The provisioned production database may not have Compose's config-hash label.
+  docker ps --no-trunc -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --filter label=com.docker.compose.service=postgres
+}
+
 verify_database() {
   local postgres_id=$1
   local networks published_ports
@@ -88,8 +94,7 @@ provision_schema() {
   for record in "$state/pending-release" "$state/application-project"; do
     [[ ! -e "$record" && ! -L "$record" ]] || fail 'schema provisioning requires an unused release target'
   done
-  postgres_id="$(docker ps --no-trunc -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
-    --filter label=com.docker.compose.service=postgres)"
+  postgres_id="$(production_postgres_id)"
   verify_database "$postgres_id"
   [[ "$(docker ps --all --no-trunc --filter "volume=$DATABASE_VOLUME" -q)" == "$postgres_id" ]] ||
     fail 'schema provisioning requires a dedicated database volume'
@@ -160,7 +165,11 @@ wait_health() {
 
 # PostgreSQL должен уже работать на привязанном томе.
 compose config -q
-postgres_id="$(compose ps -q postgres)"
+if [[ "$target" == production ]]; then
+  postgres_id="$(production_postgres_id)"
+else
+  postgres_id="$(compose ps -q postgres)"
+fi
 verify_database "$postgres_id"
 if [[ "$mode" == private-first-fleet ]]; then
   [[ "$COMPOSE_PROJECT_NAME" == expressa-production && "$APP_NETWORK" == expressa-production-app ]] ||
