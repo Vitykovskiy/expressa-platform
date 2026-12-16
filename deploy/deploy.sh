@@ -55,6 +55,7 @@ export DEPLOY_ENV="$target" NODE_ENV="$target"
 [[ "$POSTGRES_DB" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$POSTGRES_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || fail 'invalid database identifiers'
 case "$POSTGRES_DB" in postgres|template0|template1) fail 'system database' ;; esac
 public_edge="expressa-$target-edge"
+production_sms_egress="expressa-production-sms-egress"
 [[ "$COMPOSE_PROJECT_NAME" == "expressa-$target" || "$COMPOSE_PROJECT_NAME" =~ ^expressa-${target}-[a-z0-9-]+$ ]] || fail 'wrong project'
 [[ "$DATABASE_VOLUME" == "${COMPOSE_PROJECT_NAME}_postgres-data" && "$DATA_NETWORK" == "${COMPOSE_PROJECT_NAME}-data" ]] || fail 'wrong database volume or network'
 [[ "$APP_NETWORK" == "${COMPOSE_PROJECT_NAME}-app" || ( "$APP_NETWORK" == "${COMPOSE_PROJECT_NAME}-edge" && "$APP_NETWORK" != "$public_edge" ) ]] || fail 'private service network required'
@@ -209,8 +210,7 @@ SQL
   compose pull backend front back
   compose run --rm --no-deps -T -e "DATABASE_BINDING=$DATABASE_BINDING" backend dist/scripts/migrate-database.js inspect
 
-  egress_network="expressa-production-sms-egress"
-  if docker network inspect "$egress_network" >/dev/null 2>&1; then
+  if docker network inspect "$production_sms_egress" >/dev/null 2>&1; then
     fail 'private first-fleet egress network already exists'
   fi
 
@@ -225,19 +225,18 @@ SQL
       printf "%s\n" "Private fleet egress cleanup incomplete. Inspect the dedicated network before retrying." >&2
     fi
   ' EXIT
-  egress_id="$(docker network create --driver bridge "$egress_network")"
+  egress_id="$(docker network create --driver bridge "$production_sms_egress")"
   compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 180 backend front back
 
   backend_id="$(compose ps -q backend)"
-  docker network connect --gw-priority 1 "$egress_id" "$backend_id"
-  [[ "$(network_ids "$egress_id")" == "$backend_id" ]] || fail 'egress network must be reserved for the backend'
+  attach_production_sms_egress "$backend_id" || fail 'egress network must be reserved for the backend'
 
   for service in backend front back; do
     container_id="$(compose ps -q "$service")"
     networks="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$container_id")"
     expected_networks="$APP_NETWORK"
     if [[ "$service" == backend ]]; then
-      expected_networks+=$'\n'"$DATA_NETWORK"$'\n'"$egress_network"
+      expected_networks+=$'\n'"$DATA_NETWORK"$'\n'"$production_sms_egress"
     fi
     published_ports="$(docker port "$container_id")"
     [[ "$networks" == "$expected_networks" && -z "$published_ports" ]] ||
@@ -246,23 +245,16 @@ SQL
   compose exec -T front wget -q --tries=1 --timeout=5 -O /dev/null http://127.0.0.1:8080/
   compose exec -T back wget -q --tries=1 --timeout=5 --header='Host: admin.ekspressa.ru' \
     -O /dev/null http://127.0.0.1:8080/
-  # HEAD over verified TLS checks egress without the API key or an SMS request.
-  compose exec -T backend /nodejs/bin/node -e '
-    fetch("https://smspilot.ru/api.php", {
-      method: "HEAD",
-      redirect: "manual",
-      signal: AbortSignal.timeout(10000),
-    }).catch(() => {
-      console.error("SMSPilot HTTPS endpoint is unreachable");
-      process.exitCode = 1;
-    });
-  '
+  check_smspilot_https "$backend_id" || fail 'private first-fleet SMSPilot verification failed'
   verify_ingress closed || fail 'production ingress changed'
   compose run --rm --no-deps -T -e "DATABASE_BINDING=$DATABASE_BINDING" backend \
     dist/scripts/provision-production-administrators.js
   trap - EXIT
   printf '%s\n' 'Private production fleet is healthy. Production ingress remains closed.'
   exit 0
+fi
+if [[ "$target" == production ]]; then
+  egress_id="$(production_sms_egress_id)" || fail 'missing or invalid production SMS egress bridge'
 fi
 postgres_image="$(docker inspect --format '{{.Image}}' "$postgres_id")"
 
@@ -378,7 +370,13 @@ if [[ "$mode" == resume || "$mode" == repair ]]; then
       phase migrated ;;
     migrated|publishing|activating)
       matches_state candidate || fail 'candidate schema, permissions or ledger changed' ;;
-    active) app_project="$candidate_project"; verify_ingress public || fail 'active routes changed'; exit 0 ;;
+    active)
+      app_project="$candidate_project"
+      verify_ingress public || fail 'active routes changed'
+      if [[ "$target" == production ]]; then
+        verify_production_sms_egress "$(active_id backend)" || fail 'active SMS egress owner changed'
+      fi
+      exit 0 ;;
     rolled-back) exit 0 ;;
     *) fail 'unknown release phase' ;;
   esac
@@ -465,6 +463,9 @@ for id in $private_members; do
   [[ "$id" == "$(active_id backend)" || "$id" == "$(active_id front)" || "$id" == "$(active_id back)" ]] || fail 'unknown application network member'
 done
 backend_id="$(active_id backend)"
+if [[ "$target" == production ]]; then
+  verify_production_sms_egress "$backend_id" || fail 'incumbent SMS egress owner changed'
+fi
 data_members="$(network_ids "$DATA_NETWORK")"
 for id in $data_members; do
   [[ "$id" == "$postgres_id" || "$id" == "$backend_id" ]] || fail 'unknown database network member'
