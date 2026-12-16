@@ -42,7 +42,7 @@ transport и DTO. Наличие текста не означает runtime-пр
 Verify создаёт новый аккаунт только в customer-контексте. В staff-контексте
 верный OTP для отсутствующего, заблокированного или отключённого сотрудника
 даёт `401 ACCESS_DENIED` без создания аккаунта, сеанса или refresh cookie.
-Блокировка customer-аккаунта даёт обычный отказ OTP.
+Ограничение заказов customer-аккаунта сохраняет доступ к проверке OTP и входу.
 
 Некорректный input — `400 VALIDATION_ERROR`; неверный/устаревший OTP —
 `401 AUTH_CODE_INVALID` / `401 AUTH_CODE_EXPIRED`; cooldown/security throttle —
@@ -53,12 +53,10 @@ Verify создаёт новый аккаунт только в customer-кон�
 Ответ `503` не содержит срока повторной отправки или причины отказа.
 Подтверждение полученного кода доступно во время ограничения выдачи.
 
-Для `otp/request` в development и staging с SMSPILOT для любого номера, кроме
-`SMS_PILOT_TEST_PHONE`, успешная выдача, отказ получателю, контролируемый сбой
-выдачи и срабатывание лимита возвращают одинаковый ответ
-`202 {expiresInSeconds:300,retryAfterSeconds:60}` без заголовка `Retry-After`.
-Для `SMS_PILOT_TEST_PHONE` действуют общие правила ответов. Доставку
-подтверждает получение кода.
+В development и staging с SMSPILOT `otp/request` принимает валидный российский
+номер без предварительной регистрации. Для всех номеров действуют общие
+правила ответов и лимиты OTP. `202` подтверждает принятие отправки SMSPILOT.
+Доставку подтверждает получение кода.
 
 Verify/refresh выдают host-only `expressa_refresh` с `HttpOnly`, `SameSite=Strict`,
 path `/api/v2/auth` и `Secure` вне local. Refresh ротирует cookie, сохраняя
@@ -84,7 +82,8 @@ Refresh/logout защищены OriginGuard, `/me` и бизнес-методы 
 При одинаковом телефоне UUID и имена двух аккаунтов независимы.
 Клиенты проверяют обязательные `context`, `customer` и `employee`. Рабочая
 роль находится в `employee.role`, доступ — в `employee.accessEnabled`.
-Глобальная блокировка исключает действующую сессию.
+Глобальная блокировка staff-аккаунта исключает действующую staff-сессию.
+Customer ordering restrictions leave sign-in, profile and refresh available.
 
 ## Первое имя клиента
 
@@ -95,7 +94,7 @@ Staff-контекст даёт `403 ACCESS_DENIED`.
 пробелы, апострофы и дефисы разрешены без произвольного минимума/алфавита.
 
 Под account/session locks повторно проверяются subject, ownership, context,
-срок/отзыв сессии и global block. Уже существующий customer возвращает сохранённый
+срок и отзыв сессии. Уже существующий customer возвращает сохранённый
 профиль без перезаписи имени. При первом enrollment заполняется только null-имя
 и атомарно вставляется customer. Отличающееся имя в том же аккаунте даёт
 `409 USER_NAME_CONFLICT`. Повтор и конкурентные команды сходятся к первому
@@ -119,6 +118,7 @@ Staff-контекст даёт `403 ACCESS_DENIED`.
 | `PATCH /api/v3/backoffice/employees/{userId}/role`   | `{role:barista\|administrator}`                                | `200 EmployeeDto`               |
 | `PATCH /api/v3/backoffice/employees/{userId}/access` | `{enabled:boolean}`                                            | `200 EmployeeDto`               |
 | `GET /api/v3/backoffice/customers`                   | `search?:string`                                               | `200 {customers:CustomerDto[]}` |
+| `GET /api/v3/backoffice/customers/{userId}`          | Registered customer account UUID                               | `200 CustomerDetailsDto`        |
 
 Query принимает каждое разрешённое поле не более одного раза, строкой;
 `blocked` — только `true|false`. Неверный, повторённый или неизвестный параметр
@@ -131,9 +131,20 @@ role:'barista'|'administrator',accessEnabled:boolean,accountBlocked:boolean,
 createdAt:ISO,updatedAt:ISO}`. Timestamps принадлежат employee-участию;
 `accessEnabled` — только рабочему состоянию, эффективный доступ равен
 `accessEnabled && !accountBlocked`. `CustomerDto={id:uuid,name:string,
-phoneE164:string,registeredAt:ISO}` содержит только завершивших регистрацию
-клиентов с непустым именем; нет role/block/access и customer mutations.
+phoneE164:string,registeredAt:ISO,blocked:boolean}` contains registered customers
+with a nonblank name and the current account block status.
 При совпадении телефона клиент и сотрудник имеют разные ID.
+
+`CustomerDetailsDto` extends `CustomerDto` with `blockReason: string | null`
+and `history`. A history entry contains `action: "blocked" | "unblocked"`,
+`occurredAt` (UTC ISO date-time), `actorName: string | null`,
+`actorPhoneE164`, `reason: string | null` and `currentBlock: boolean`. Only the
+event matching the account's current block has `currentBlock: true`. Entries use the stored event
+timestamp newest-first with a stable ID tie-breaker. Actor identity comes from
+the current actor account. The current reason exists only when correlated to
+the current block. Missing legacy proof gives null. Unknown, unregistered or
+staff UUIDs return `404 USER_NOT_FOUND`. The administrator read excludes raw
+audit, unrelated actions and request IDs.
 
 Enrollment использует staff-аккаунт с указанным телефоном или создаёт новый.
 Отличающееся имя staff-аккаунта даёт `409 USER_NAME_CONFLICT`.
@@ -163,18 +174,24 @@ Enrollment использует staff-аккаунт с указанным те�
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /api/v3/backoffice/users`                  | `search?,role?:customer\|barista\|administrator,blocked?`, поиск по подстроке и сортировка, `200 {users:StaffUserDto[]}`. Фильтр `role` сопоставляет рабочую роль включённого сотрудника или значение `customer` для остальных аккаунтов. `blocked` фильтрует глобальную блокировку. |
 | `POST /api/v3/backoffice/users`                 | обязательные `{name,phoneE164,role:customer\|barista\|administrator}`; `201 StaffUserDto`. Повтор телефона в том же контексте даёт `409 USER_PHONE_CONFLICT`. `customer` создаёт customer-аккаунт и завершает регистрацию, staff-роль создаёт staff-аккаунт и employee.              |
-| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean}`; `200 StaffUserDto`; глобальная блокировка/разблокировка, не рабочая кнопка                                                                                                                                                                                      |
+| `PATCH /api/v3/backoffice/users/{userId}/block` | `{blocked:boolean,reason?:string}` returns `200 StaffUserDto` for a global account block or unblock.                                                                                                                                                                                 |
 
 Ошибки validation/auth/forbidden/not-found/conflict/storage и self/last-admin
 защита сохраняются как выше. No-op определяется итогом участия и доступа.
+The Customers tab uses this command with the account UUID from `CustomerDto`.
+A transition to blocked for a customer requires a reason that remains nonblank
+after trimming. Missing or blank input returns `400 VALIDATION_ERROR` on
+`reason`. Staff and unblock requests may omit `reason`. The write and normal
+customer endpoints exclude audit reason and history.
 Рабочую роль меняет `PATCH /api/v3/backoffice/employees/{userId}/role`.
 Рабочий доступ меняет `PATCH /api/v3/backoffice/employees/{userId}/access`.
-Блокировка аккаунта отзывает его сессии и push-привязки по `userId`.
+Staff block revokes sessions and removes push associations by account UUID.
+Customer block restricts [new order admission](Orders-API.md#покупатель).
 
 ## Push v2 и публикация
 
 Существующие push inspect/association/delete сохраняют paths/body/success DTO
-и error envelope v2. Действующий незаблокированный customer-context session
+и error envelope v2. Действующий customer-context session
 допустим при `customer=null`; отсутствие регистрации само по себе не даёт 403.
 Staff-контекст требует включённого рабочего доступа баристы или администратора. Session/proof/CAS/ownership ошибки,
 включая cross-context `PUSH_ASSOCIATION_CONFLICT`, не ослабляются.

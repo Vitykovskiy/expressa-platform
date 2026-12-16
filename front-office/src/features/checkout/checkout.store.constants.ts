@@ -16,6 +16,7 @@ export const checkoutStatuses = {
 
 export const checkoutErrorCodes = {
   capacityUnavailable: "ORDER_CAPACITY_UNAVAILABLE",
+  customerOrderBlocked: "CUSTOMER_ORDER_BLOCKED",
   pickupUnavailable: "PICKUP_SLOT_UNAVAILABLE",
   intakeClosed: "ORDER_INTAKE_CLOSED",
   invalidCart: "INVALID_CART",
@@ -27,6 +28,7 @@ export const checkoutErrorCodes = {
 
 export const checkoutMessages = {
   chooseRequiredOptions: "Выберите опции напитков в корзине.",
+  customerOrderBlocked: "Не удалось оформить заказ. Закажите на кассе.",
   reducePositionQuantity: `Уменьшите количество до ${maximumCartPositionQuantity} единиц на позицию.`,
   menuReadFailed:
     "Не удалось проверить доступность товаров. Обновите страницу.",
@@ -41,9 +43,10 @@ export const checkoutMessages = {
   removeUnavailableItems:
     "Некоторые позиции сейчас недоступны. Удалите их, чтобы продолжить оформление.",
   productUnavailable: "Товар временно недоступен",
-  pickupReadFailed: "Не удалось загрузить данные",
-  orderFailed: "Сервис временно недоступен. Повторите оформление заказа.",
-  retryFailed: "Не удалось отправить заказ. Повторите попытку.",
+  pickupReadFailed: "Не удалось загрузить время получения заказа.",
+  orderFailed: "Не удалось оформить заказ. Попробуйте ещё раз.",
+  retryFailed:
+    "Не удалось подтвердить заказ. Нажмите «Оформить заказ» ещё раз.",
   totalChanged: "Итог заказа изменился. Подтвердите заказ ещё раз.",
 } as const;
 

@@ -33,7 +33,15 @@ jobs:
   deploy:
     needs: [backend, front, back]
     runs-on: ubuntu-24.04
-    environment: development
+    strategy:
+      max-parallel: 1
+      matrix:
+        target: ${{ fromJSON(inputs.target == 'both' && '["development","staging"]' || inputs.target == 'staging' && '["staging"]' || '["development"]') }}
+    environment: ${{ matrix.target }}
+    env:
+      RELEASE_TARGET: ${{ matrix.target }}
+      RELEASE_MODE: ${{ inputs.mode || 'deploy' }}
+      IMAGE_MANIFEST: ${{ matrix.target == 'staging' && 'deploy/staging-images.env' || 'deploy/images.env' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Build and push immutable images
@@ -46,39 +54,46 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+          : "${DEPLOY_HOST:?}" "${DEPLOY_PORT:?}" "${DEPLOY_USER:?}"
+          : "${DEPLOY_SSH_PRIVATE_KEY:?}" "${DEPLOY_SSH_KNOWN_HOSTS:?}"
+          umask 077
           temporary_directory="$(mktemp -d)"
           trap 'rm -rf -- "$temporary_directory"' EXIT
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$temporary_directory/key"
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$temporary_directory/known_hosts"
-          chmod 600 "$temporary_directory/key" "$temporary_directory/known_hosts"
-          ssh -i "$temporary_directory/key" -o UserKnownHostsFile="$temporary_directory/known_hosts" -o StrictHostKeyChecking=yes -o BatchMode=yes -p "$DEPLOY_PORT" -N -L 5000:127.0.0.1:5000 "$DEPLOY_USER@$DEPLOY_HOST" &
+          ssh -F /dev/null -i "$temporary_directory/key" \
+            -o UserKnownHostsFile="$temporary_directory/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o IdentityAgent=none \
+            -o UpdateHostKeys=no -o PreferredAuthentications=publickey -o BatchMode=yes -o ExitOnForwardFailure=yes \
+            -p "$DEPLOY_PORT" -N -L 127.0.0.1:5000:127.0.0.1:5000 -- "$DEPLOY_USER@$DEPLOY_HOST" &
           tunnel_pid=$!
           trap 'kill "$tunnel_pid" 2>/dev/null || true; rm -rf -- "$temporary_directory"' EXIT
-          for _ in {1..20}; do curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null && break; sleep 1; done
-          tag="sha-${GITHUB_SHA}"
-          docker build --tag "127.0.0.1:5000/expressa/backend:$tag" backend
-          docker build --build-arg VITE_APP_ENV=development --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag" front-office
-          docker build --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/back-office:$tag" back-office
-          docker build --build-arg VITE_APP_ENV=staging --build-arg VITE_API_BASE_URL=/ --tag "127.0.0.1:5000/expressa/front-office:$tag-staging" front-office
-          docker push "127.0.0.1:5000/expressa/front-office:$tag-staging"
-          docker push "127.0.0.1:5000/expressa/backend:$tag"
-          docker push "127.0.0.1:5000/expressa/front-office:$tag"
-          docker push "127.0.0.1:5000/expressa/back-office:$tag"
-          {
-            printf 'BACKEND_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/backend:$tag")"
-            printf 'FRONT_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$tag")"
-            printf 'BACK_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/back-office:$tag")"
-          } > "$temporary_directory/images.env"
-          cp "$temporary_directory/images.env" deploy/images.env
-          awk '!/^FRONT_IMAGE=/' deploy/images.env > deploy/staging-images.env
-          printf 'FRONT_IMAGE=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' "127.0.0.1:5000/expressa/front-office:$tag-staging")" >> deploy/staging-images.env
+          for _ in {1..20}; do
+            curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null && break
+            kill -0 "$tunnel_pid"
+            sleep 1
+          done
+          curl --silent --show-error --fail http://127.0.0.1:5000/v2/ >/dev/null
+
+          publish_image() {
+            local context="$1"
+            shift
+            local image="127.0.0.1:5000/expressa/$context:sha-$GITHUB_SHA-$RELEASE_TARGET"
+            docker build --tag "$image" "$@" "$context" >&2 || return
+            docker push "$image" >&2 || return
+            docker image inspect --format '{{index .RepoDigests 0}}' "$image" || return
+          }
+          backend_image="$(publish_image backend)"
+          front_image="$(publish_image front-office --build-arg VITE_APP_ENV="$RELEASE_TARGET" --build-arg VITE_API_BASE_URL=/)"
+          back_image="$(publish_image back-office --build-arg VITE_APP_ENV="$RELEASE_TARGET" --build-arg VITE_API_BASE_URL=/)"
+          printf 'BACKEND_IMAGE=%s\nFRONT_IMAGE=%s\nBACK_IMAGE=%s\n' \
+            "$backend_image" "$front_image" "$back_image" > "$IMAGE_MANIFEST"
       - name: Upload deploy image manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: deploy-images-${{ github.sha }}
-          path: |
-            deploy/images.env
-            deploy/staging-images.env
+          name: deploy-images-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ env.IMAGE_MANIFEST }}
+          if-no-files-found: error
           retention-days: 3
       - name: Deploy current checkout
         env:
@@ -98,12 +113,4 @@ jobs:
           AUTH_SMS_PROVIDER: ${{ secrets.AUTH_SMS_PROVIDER }}
           SMS_PILOT_API_KEY: ${{ secrets.SMS_PILOT_API_KEY }}
           SMS_PILOT_TEST_PHONE: ${{ secrets.SMS_PILOT_TEST_PHONE }}
-          RELEASE_TARGET: ${{ inputs.target || 'development' }}
-          RELEASE_MODE: ${{ inputs.mode || 'deploy' }}
-        run: |
-          if [[ "$RELEASE_TARGET" == development || "$RELEASE_TARGET" == both ]]; then
-            deploy/run-remote.sh development deploy/images.env "$RELEASE_MODE"
-          fi
-          if [[ "$RELEASE_TARGET" == staging || "$RELEASE_TARGET" == both ]]; then
-            deploy/run-remote.sh staging deploy/staging-images.env "$RELEASE_MODE"
-          fi
+        run: deploy/run-remote.sh "$RELEASE_TARGET" "$IMAGE_MANIFEST" "$RELEASE_MODE"

@@ -30,6 +30,12 @@ expressa/
 [backend](backend/README.md), [front-office](front-office/README.md),
 [back-office](back-office/README.md).
 
+Локальный запуск клиентского PWA с dev-бэкендом из корня репозитория —
+`npm --prefix front-office run dev:dev-backend`. [Подготовка и адрес](front-office/README.md#запуск-с-dev-бэкендом).
+
+Локальный запуск рабочего PWA с dev-бэкендом из корня репозитория —
+`npm --prefix back-office run dev:dev-backend`. [Подготовка и адрес](back-office/README.md#запуск-с-dev-бэкендом).
+
 ## Форматирование и Git hooks
 
 Установите корневые зависимости командой `npm install`. Она подключает Husky —

@@ -69,7 +69,6 @@ import {
 } from "../shared/ui/SourceToast/SourceToast.constants";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import AuthPage from "../modules/auth/AuthPage.vue";
-import { AUTH_MESSAGES } from "../modules/auth/useAuthEntry.constants";
 import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
@@ -77,7 +76,7 @@ import AppContent from "./AppContent.vue";
 import SessionRouteState from "./SessionRouteState.vue";
 import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
-import { ADMIN_APP_NAME } from "../shared/app-name.constants";
+import { formatAppDocumentTitle } from "../shared/app-document-title";
 import { useApplicationDomains } from "./useApplicationDomains";
 
 const session = useSessionStore();
@@ -532,9 +531,10 @@ async function restoreSession() {
 
   restorePhase.value = "settled";
 
-  if (outcome.kind === "denied") {
-    notice.show("error", AUTH_MESSAGES.accessDenied, "auth-phone");
-  } else if (outcome.kind === "anonymous" && recoveringStaffSession) {
+  if (
+    recoveringStaffSession &&
+    (outcome.kind === "anonymous" || outcome.kind === "denied")
+  ) {
     notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
   }
 
@@ -550,7 +550,7 @@ watch(
 
     if (kind !== "staff") {
       notificationIntent.value = null;
-      globalThis.document.title = ADMIN_APP_NAME;
+      globalThis.document.title = formatAppDocumentTitle();
     }
   },
   { flush: "sync" },

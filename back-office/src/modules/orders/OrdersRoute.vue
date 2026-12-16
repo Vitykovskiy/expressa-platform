@@ -3,6 +3,9 @@
     ref="page"
     :orders="cards"
     :filter="filter"
+    :today="orders.today"
+    :selected-date="orders.selectedDate"
+    :number-search="orders.numberSearch"
     :phase="pagePhase"
     :foreground-loading="orders.phase === 'idle' || !orders.backgroundLoading"
     :read-failure="readFailure"
@@ -12,7 +15,9 @@
     :pending-order-id="orders.pendingOrderId"
     :selected-order-id="orders.selectedOrderId"
     :selected-order="selectedCardOutsideQueue"
+    @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
     @select-filter="selectFilter"
+    @select-date="orders.selectDate"
     @refresh="orders.refreshManually"
     @return-to-queue="returnToQueue"
     @confirm="confirm"
@@ -80,7 +85,6 @@ import OrdersPage from "./OrdersPage.vue";
 import {
   ORDER_FILTER_TO_VIEW,
   ORDER_VIEW_TO_FILTER,
-  ORDERS_DOCUMENT_TITLE,
 } from "./OrdersRoute.constants";
 import type { OrdersPageHandle, OrderFilter } from "./OrdersPage.types";
 import type { OrdersRouteProps, OrdersRouteEmits } from "./OrdersRoute.types";
@@ -97,7 +101,14 @@ const pendingLinkedOrder = shallowRef<string | null>(null);
 const needsRestore = shallowRef(true);
 let routeActive = true;
 
-const cards = computed(() => orders.orders.map(toOrderCard));
+const cards = computed(() =>
+  orders.visibleOrders.map((order) =>
+    toOrderCard(order, {
+      showCreatedDate: orders.numberSearch !== null,
+      canOpenCustomer: props.canOpenCustomer,
+    }),
+  ),
+);
 const filter = computed(() => ORDER_VIEW_TO_FILTER[orders.view]);
 const readFailure = useOperationsReadState(
   () => orders.readFailed || orders.dialogNeedsRefresh,
@@ -118,11 +129,14 @@ const selectedCardOutsideQueue = computed(() => {
     return null;
   }
 
-  if (orders.orders.some((order) => order.id === selected.id)) {
+  if (orders.visibleOrders.some((order) => order.id === selected.id)) {
     return null;
   }
 
-  return toOrderCard(selected);
+  return toOrderCard(selected, {
+    showCreatedDate: true,
+    canOpenCustomer: props.canOpenCustomer,
+  });
 });
 
 const dialogMode = computed(() =>
@@ -264,7 +278,6 @@ watch(
 );
 
 onMounted(async () => {
-  globalThis.document.title = ORDERS_DOCUMENT_TITLE;
   await nextTick();
 
   if (routeActive) {

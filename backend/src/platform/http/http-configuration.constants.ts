@@ -9,6 +9,7 @@ export const apiPrefixExclusions = [
   "api/v3/backoffice/catalog/products/:productId",
   "api/v3/backoffice/availability/price-choice/:id",
   "api/v3/backoffice/orders",
+  "api/v3/backoffice/orders/by-customer/:customerId",
   "api/v3/backoffice/orders/:orderId",
   "api/v3/backoffice/orders/:orderId/ready",
   "api/v3/backoffice/orders/:orderId/reject",
@@ -24,11 +25,13 @@ export const apiPrefixExclusions = [
   "api/v3/backoffice/employees/:userId/role",
   "api/v3/backoffice/employees/:userId/access",
   "api/v3/backoffice/customers",
+  "api/v3/backoffice/customers/:userId",
   "api/v3/backoffice/users",
   "api/v3/backoffice/users/:userId/block",
   "api/v3/backoffice/settings",
   "api/v3/orders",
   "api/v3/orders/:orderId",
+  "api/v3/orders/:orderId/cancel",
   "api/v3/orders/:orderId/repeat",
 ];
 export const bearerSecuritySchemeName = "bearer";

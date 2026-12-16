@@ -2,6 +2,7 @@ import type { OrderPorts } from "./postgres-order-lifecycle.types";
 import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
 import { sourceOrderTransitions } from "../domain/source-order-policy";
 import type { SourceOrderCommand } from "../application/source-order-actions.types";
+import type { CancelCustomerOrderCommand } from "../application/cancel-customer-order.types";
 import { readOrderMetadata } from "./order-metadata";
 import { readOrderPickupMode } from "../domain/order-fingerprint";
 import type {
@@ -15,7 +16,10 @@ import {
   OrderNotFoundError,
   OrderStageConflictError,
 } from "../domain/order-lifecycle.errors";
-import { orderTransitions } from "../domain/order-lifecycle.constants";
+import {
+  customerOrderCancellationReason,
+  orderTransitions,
+} from "../domain/order-lifecycle.constants";
 import type {
   OrderDetails,
   OrderEvent,
@@ -26,6 +30,7 @@ import type {
   OrderSnapshotModifier,
 } from "../domain/order.types";
 import type {
+  OrderActionAudit,
   PostgresOrderLifecycleDependencies,
   Queryable,
   TransactionClient,
@@ -47,6 +52,7 @@ import {
   queryOrderSnapshotModifiers,
 } from "./postgres-order-snapshot";
 import {
+  customerOrderHeaderColumns,
   staffOrderEventColumns,
   staffOrderEventSequenceSql,
   staffOrderHeaderColumns,
@@ -134,7 +140,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     orderId: string,
   ): Promise<CustomerOrder | null> {
     const result = await this.dependencies.pool.query<OrderRow>(
-      `SELECT id, number, created_at, total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders WHERE id = $1 AND customer_id = $2`,
+      `SELECT ${customerOrderHeaderColumns} FROM orders WHERE id = $1 AND customer_id = $2`,
       [orderId, customerId],
     );
     const row = result.rows[0];
@@ -150,8 +156,62 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     return readCustomerOrder(this.dependencies.pool, row);
   }
 
+  cancelCustomerOrder(
+    command: CancelCustomerOrderCommand,
+  ): Promise<CustomerOrder> {
+    return this.runOrderTransaction(async (client) => {
+      const locked = await client.query<OrderRow>(
+        "SELECT stage, rejected_at FROM orders WHERE id = $1 AND customer_id = $2 FOR UPDATE",
+        [command.orderId, command.customerId],
+      );
+      const row = locked.rows[0];
+
+      if (row === undefined) {
+        throw new OrderNotFoundError();
+      }
+
+      const stage = readOrderStage(row, "stage");
+
+      if (stage !== "CREATED" || row.rejected_at !== null) {
+        throw new OrderStageConflictError();
+      }
+
+      const updated = await client.query<OrderRow>(
+        `UPDATE orders SET rejected_at = $2, rejected_by = $3, rejection_reason = $4
+         WHERE id = $1 RETURNING ${customerOrderHeaderColumns}`,
+        [
+          command.orderId,
+          command.occurredAt,
+          command.customerId,
+          customerOrderCancellationReason,
+        ],
+      );
+      const updatedRow = updated.rows[0];
+
+      if (updatedRow === undefined) {
+        throw new Error(
+          "PostgreSQL did not persist customer order cancellation",
+        );
+      }
+
+      const order = await readCustomerOrder(client, updatedRow);
+
+      await auditOrderAction(client, {
+        actorId: command.customerId,
+        orderId: command.orderId,
+        action: "customer_cancel",
+        previousStage: stage,
+        order,
+        requestId: command.requestId,
+        occurredAt: command.occurredAt,
+      });
+
+      return order;
+    });
+  }
+
   applySourceAction(command: SourceOrderCommand): Promise<OrderDetails> {
-    return this.runStaffOrderTransaction(async (client) => {
+    return this.runOrderTransaction(async (client) => {
       const locked = await client.query<OrderRow>(
         "SELECT stage, rejected_at FROM orders WHERE id = $1 FOR UPDATE",
         [command.orderId],
@@ -204,22 +264,11 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
         throw new Error("PostgreSQL did not persist source order action");
       }
 
-      await client.query(
-        `INSERT INTO audit_events(actor_id, entity_type, entity_id, action, before_state, after_state, request_id, created_at)
-         VALUES ($1, 'order', $2, $3, $4::jsonb, $5::jsonb, $6, $7)`,
-        [
-          command.actorId,
-          command.orderId,
-          command.action,
-          JSON.stringify({ stage: from, rejection: null }),
-          JSON.stringify({
-            stage: details.stage,
-            rejection: details.rejection,
-          }),
-          command.requestId,
-          command.occurredAt,
-        ],
-      );
+      await auditOrderAction(client, {
+        ...command,
+        previousStage: from,
+        order: details,
+      });
 
       return details;
     });
@@ -228,7 +277,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
   transition(command: TransitionOrderCommand): Promise<OrderDetails> {
     const transition = orderTransitions[command.action];
 
-    return this.runStaffOrderTransaction(async (client) => {
+    return this.runOrderTransaction(async (client) => {
       const updated = await client.query<OrderRow>(
         `UPDATE orders SET stage = $3 WHERE id = $1 AND stage = $2 AND rejected_at IS NULL RETURNING id`,
         [command.orderId, transition.from, transition.to],
@@ -266,9 +315,9 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     });
   }
 
-  private async runStaffOrderTransaction(
-    applyAction: (client: TransactionClient) => Promise<OrderDetails>,
-  ): Promise<OrderDetails> {
+  private async runOrderTransaction<T>(
+    applyAction: (client: TransactionClient) => Promise<T>,
+  ): Promise<T> {
     const lease = await checkoutPostgresClient(this.dependencies.pool);
     const { client } = lease;
     let discardClient = false;
@@ -297,7 +346,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
 
         throw new AggregateError(
           [error, connectionFailure],
-          "Staff order transaction lost its connection",
+          "Order transaction lost its connection",
           { cause: error },
         );
       }
@@ -308,7 +357,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
         discardClient = true;
         throw new AggregateError(
           [error, rollbackError],
-          "Staff order transaction rollback failed",
+          "Order transaction rollback failed",
           { cause: error },
         );
       }
@@ -318,6 +367,28 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
       lease.release(discardClient);
     }
   }
+}
+
+async function auditOrderAction(
+  client: Queryable,
+  audit: OrderActionAudit,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO audit_events(actor_id, entity_type, entity_id, action, before_state, after_state, request_id, created_at)
+     VALUES ($1, 'order', $2, $3, $4::jsonb, $5::jsonb, $6, $7)`,
+    [
+      audit.actorId,
+      audit.orderId,
+      audit.action,
+      JSON.stringify({ stage: audit.previousStage, rejection: null }),
+      JSON.stringify({
+        stage: audit.order.stage,
+        rejection: audit.order.rejection,
+      }),
+      audit.requestId,
+      audit.occurredAt,
+    ],
+  );
 }
 
 async function readStaffQueue(

@@ -15,6 +15,8 @@ import { SendOrderPushUseCase } from "../notifications/application/send-order-pu
 import { PostgresOrderUnitOfWork } from "./adapters/postgres-order-unit-of-work";
 import { PostgresOrderLifecycleRepository } from "./adapters/postgres-order-lifecycle.repository";
 import { CreateOrderUseCase } from "./application/create-order.use-case";
+import { CancelCustomerOrderUseCase } from "./application/cancel-customer-order.use-case";
+import type { CustomerOrderCancellation } from "./application/cancel-customer-order.types";
 import {
   orderNotificationPort,
   type OrderNotificationPort,
@@ -119,6 +121,12 @@ import { BackofficeOrdersV3Controller } from "./transport/backoffice-orders-v3.c
       inject: [PostgresOrderLifecycleRepository],
       useFactory: (reader: ActiveCustomerOrdersReader) =>
         new GetActiveOrderCountUseCase(reader),
+    },
+    {
+      provide: CancelCustomerOrderUseCase,
+      inject: [PostgresOrderLifecycleRepository],
+      useFactory: (cancellation: CustomerOrderCancellation) =>
+        new CancelCustomerOrderUseCase(cancellation),
     },
     {
       provide: TransitionOrderUseCase,

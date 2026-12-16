@@ -3,14 +3,20 @@ set -Eeuo pipefail
 umask 077
 
 fail() { printf 'deploy: %s\n' "$1" >&2; exit 1; }
-[[ "$#" == 4 && "$1" == --environment && "$2" =~ ^(development|staging)$ && "$3" =~ ^(deploy|adopt|provision|resume|repair|clean-scratch)$ && "$4" == all ]] ||
-  fail 'expected --environment development|staging deploy|adopt|provision|resume|repair|clean-scratch all'
+[[ "$#" == 4 && "$1" == --environment && "$2" =~ ^(development|staging|production)$ && "$3" =~ ^(deploy|adopt|provision|provision-schema|resume|repair|clean-scratch)$ && "$4" == all ]] ||
+  fail 'expected --environment development|staging|production deploy|adopt|provision|provision-schema|resume|repair|clean-scratch all'
 target="$2"
 mode="$3"
+if [[ "$target" == production && "$mode" == adopt ]]; then
+  fail 'legacy adoption is supported only in development and staging'
+fi
+if [[ "$mode" == provision-schema && "$target" != production ]]; then
+  fail 'schema provisioning is production-only'
+fi
 root="${DEPLOY_ROOT:-/srv/expressa}/$target"
 scripts="$(cd -- "$(dirname -- "$0")" && pwd)"
 state="$root/state"
-for configuration in "$root/runtime.env" "$state/database.env" "$state/.deploy.lock"; do
+for configuration in "$state/database.env" "$state/.deploy.lock"; do
   [[ -f "$configuration" && ! -L "$configuration" ]] || fail 'target configuration or deployment lock is missing'
 done
 exec 8<>"$state/.deploy.lock"
@@ -23,8 +29,11 @@ if [[ "$target" == staging ]]; then
 fi
 # Защищённые shell-файлы принадлежат учётной записи поставки.
 set -a
-# shellcheck source=/dev/null
-source "$root/runtime.env"
+if [[ "$mode" != provision-schema ]]; then
+  [[ -f "$root/runtime.env" && ! -L "$root/runtime.env" ]] || fail 'target runtime configuration is missing'
+  # shellcheck source=/dev/null
+  source "$root/runtime.env"
+fi
 # shellcheck source=/dev/null
 source "$state/database.env"
 set +a
@@ -39,30 +48,97 @@ if [[ "$mode" == clean-scratch ]]; then
 fi
 export DEPLOY_ENV="$target" NODE_ENV="$target"
 : "${COMPOSE_PROJECT_NAME:?}" "${DATABASE_VOLUME:?}" "${DATABASE_BINDING:?}" "${POSTGRES_DB:?}" "${POSTGRES_USER:?}"
-: "${DATA_NETWORK:?}" "${APP_NETWORK:?}" "${BACKUP_DIRECTORY:?}" "${BACKUP_METRICS_DIRECTORY:?}"
-: "${BACKUP_ENCRYPTION_KEY_FILE:?}" "${BACKUP_INTEGRITY_KEY_FILE:?}" "${BACKUP_RETENTION_DAYS:?}"
+: "${DATA_NETWORK:?}" "${APP_NETWORK:?}"
 [[ "$POSTGRES_DB" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$POSTGRES_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || fail 'invalid database identifiers'
 case "$POSTGRES_DB" in postgres|template0|template1) fail 'system database' ;; esac
 public_edge="expressa-$target-edge"
 [[ "$COMPOSE_PROJECT_NAME" == "expressa-$target" || "$COMPOSE_PROJECT_NAME" =~ ^expressa-${target}-[a-z0-9-]+$ ]] || fail 'wrong project'
 [[ "$DATABASE_VOLUME" == "${COMPOSE_PROJECT_NAME}_postgres-data" && "$DATA_NETWORK" == "${COMPOSE_PROJECT_NAME}-data" ]] || fail 'wrong database volume or network'
 [[ "$APP_NETWORK" == "${COMPOSE_PROJECT_NAME}-app" || ( "$APP_NETWORK" == "${COMPOSE_PROJECT_NAME}-edge" && "$APP_NETWORK" != "$public_edge" ) ]] || fail 'private service network required'
+compose() { docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$scripts/compose.yml" "$@"; }
+db() { docker exec -i -e "PGOPTIONS=-c timezone=UTC" "$1" psql -XqtA -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${2:-$POSTGRES_DB}"; }
+network_ids() { docker network inspect --format '{{range $id, $_ := .Containers}}{{println $id}}{{end}}' "$1"; }
+aliases() { docker inspect --format "{{with index .NetworkSettings.Networks \"$public_edge\"}}{{range .Aliases}}{{println .}}{{end}}{{end}}" "$1"; }
+identity_sql="SELECT (SELECT system_identifier FROM pg_control_system()) || '/' || oid || '/' || datname FROM pg_database WHERE datname=current_database()"
+
+verify_database() {
+  local postgres_id=$1
+  local networks published_ports
+  [[ "$postgres_id" =~ ^[a-f0-9]{64}$ ]] || fail 'expected one bound PostgreSQL service'
+  docker volume inspect "$DATABASE_VOLUME" >/dev/null
+  docker network inspect "$APP_NETWORK" "$DATA_NETWORK" "$public_edge" >/dev/null
+  [[ "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$postgres_id")" == "$DATABASE_VOLUME" ]] || fail 'active volume mismatch'
+  [[ "$(docker ps --no-trunc --filter "volume=$DATABASE_VOLUME" -q)" == "$postgres_id" ]] || fail 'volume does not have one active owner'
+  networks="$(docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' "$postgres_id")"
+  published_ports="$(docker port "$postgres_id")"
+  [[ "$networks" == "$DATA_NETWORK" && -z "$published_ports" ]] || fail 'database network is not isolated'
+  [[ "$(docker network inspect --format '{{.Internal}}' "$DATA_NETWORK")" == true ]] || fail 'database network is not internal'
+  [[ "$(db "$postgres_id" <<< "$identity_sql")" == "$DATABASE_BINDING" ]] || fail 'database binding changed'
+  [[ "$(db "$postgres_id" <<< 'SHOW server_version_num')" =~ ^16[0-9]{4}$ ]] || fail 'expected PostgreSQL 16'
+}
+
+provision_schema() {
+  local postgres_id backend_image record data_members app_members application_projects
+  : "${DATABASE_URL:?Set the database-only URL in state/database.env}"
+  backend_image="${DELIVERY_BACKEND_IMAGE:?}"
+  [[ "$backend_image" =~ @sha256:[a-f0-9]{64}$ ]] || fail 'invalid backend image digest'
+  for record in "$state/pending-release" "$state/application-project"; do
+    [[ ! -e "$record" && ! -L "$record" ]] || fail 'schema provisioning requires an unused release target'
+  done
+  postgres_id="$(docker ps --no-trunc -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --filter label=com.docker.compose.service=postgres)"
+  verify_database "$postgres_id"
+  [[ "$(docker ps --all --no-trunc --filter "volume=$DATABASE_VOLUME" -q)" == "$postgres_id" ]] ||
+    fail 'schema provisioning requires a dedicated database volume'
+  verify_ingress closed || fail 'production ingress must be closed'
+  data_members="$(network_ids "$DATA_NETWORK")"
+  app_members="$(network_ids "$APP_NETWORK")"
+  [[ "$data_members" == "$postgres_id" && -z "$app_members" ]] || fail 'schema provisioning requires empty application networks'
+  application_projects="$(docker ps -a --filter label=com.docker.compose.project \
+    --format '{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}')"
+  if grep -Eq "^($COMPOSE_PROJECT_NAME|expressa-production-app-[a-f0-9]{16}) (backend|front|back)$" <<< "$application_projects"; then
+    fail 'schema provisioning requires no incumbent application'
+  fi
+  [[ "$(db "$postgres_id" <<< "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND backend_type='client backend' AND pid <> pg_backend_pid()")" == 0 ]] ||
+    fail 'active database client remains'
+  docker run --rm --pull never --network "$DATA_NETWORK" -e NODE_ENV -e DATABASE_URL -e DATABASE_BINDING \
+    "$backend_image" dist/scripts/migrate-database.js provision-schema
+}
+
+if [[ "$mode" == provision-schema ]]; then
+  provision_schema
+  exit 0
+fi
+
+: "${BACKUP_DIRECTORY:?}" "${BACKUP_METRICS_DIRECTORY:?}"
+: "${BACKUP_ENCRYPTION_KEY_FILE:?}" "${BACKUP_INTEGRITY_KEY_FILE:?}" "${BACKUP_RETENTION_DAYS:?}"
 [[ "${BACKUP_DIRECTORY##*/}" == "$target" ]] || fail 'backup directory must be scoped to the target'
 # Манифест поставки имеет приоритет над образами из прежнего runtime.env.
 export BACKEND_IMAGE="${DELIVERY_BACKEND_IMAGE:?}" FRONT_IMAGE="${DELIVERY_FRONT_IMAGE:?}" BACK_IMAGE="${DELIVERY_BACK_IMAGE:?}"
 for ref in "$BACKEND_IMAGE" "$FRONT_IMAGE" "$BACK_IMAGE"; do
   [[ "$ref" =~ @sha256:[a-f0-9]{64}$ ]] || fail 'invalid image digest'
 done
-export ADMIN_1_NAME="${DELIVERY_ADMIN_1_NAME:?}" ADMIN_1_PHONE="${DELIVERY_ADMIN_1_PHONE:?}"
-export ADMIN_2_NAME="${DELIVERY_ADMIN_2_NAME:?}" ADMIN_2_PHONE="${DELIVERY_ADMIN_2_PHONE:?}"
+if [[ "$target" == production ]]; then
+  : "${ADMIN_1_NAME:?}" "${ADMIN_1_PHONE:?}" "${ADMIN_2_NAME:?}" "${ADMIN_2_PHONE:?}"
+  [[ -z "${AUTH_DEVELOPMENT_OTP:-}${AUTH_OTP_MODE:-}${STAGING_TEST_OTP_CODE:-}${STAGING_TEST_PHONE_ALLOWLIST:-}${SMS_PILOT_TEST_PHONE:-}" ]] ||
+    fail 'test OTP configuration is not allowed in production'
+else
+  export ADMIN_1_NAME="${DELIVERY_ADMIN_1_NAME:?}" ADMIN_1_PHONE="${DELIVERY_ADMIN_1_PHONE:?}"
+  export ADMIN_2_NAME="${DELIVERY_ADMIN_2_NAME:?}" ADMIN_2_PHONE="${DELIVERY_ADMIN_2_PHONE:?}"
+fi
 if [[ "$target" == development ]]; then
+  : "${CORS_ORIGINS:?}"
+  for local_origin in 'http://127.0.0.1:5175' 'http://[::1]:5176'; do
+    if [[ ",$CORS_ORIGINS," != *",$local_origin,"* ]]; then
+      CORS_ORIGINS+=",$local_origin"
+    fi
+  done
+  export CORS_ORIGINS
   export AUTH_DEVELOPMENT_OTP="${DELIVERY_AUTH_DEVELOPMENT_OTP:?}"
   export VAPID_SUBJECT="${DELIVERY_VAPID_SUBJECT:?}" VAPID_PUBLIC_KEY="${DELIVERY_VAPID_PUBLIC_KEY:?}" VAPID_PRIVATE_KEY="${DELIVERY_VAPID_PRIVATE_KEY:?}"
   export AUTH_SMS_PROVIDER="${DELIVERY_AUTH_SMS_PROVIDER:-}" SMS_PILOT_API_KEY="${DELIVERY_SMS_PILOT_API_KEY:-}" SMS_PILOT_TEST_PHONE="${DELIVERY_SMS_PILOT_TEST_PHONE:-}"
 fi
 export DATABASE_URL="${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB}}"
-compose() { docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$scripts/compose.yml" "$@"; }
-db() { docker exec -i -e "PGOPTIONS=-c timezone=UTC" "$1" psql -XqtA -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${2:-$POSTGRES_DB}"; }
 app_project="$COMPOSE_PROJECT_NAME"
 if [[ -f "$state/application-project" ]]; then
   app_project="$(cat "$state/application-project")"
@@ -70,8 +146,6 @@ if [[ -f "$state/application-project" ]]; then
 fi
 app_compose() { docker compose --project-name "$app_project" --file "$scripts/compose.yml" "$@"; }
 active_id() { app_compose ps -q "$1"; }
-network_ids() { docker network inspect --format '{{range $id, $_ := .Containers}}{{println $id}}{{end}}' "$1"; }
-aliases() { docker inspect --format "{{with index .NetworkSettings.Networks \"$public_edge\"}}{{range .Aliases}}{{println .}}{{end}}{{end}}" "$1"; }
 wait_health() {
   for _ in {1..60}; do
     [[ "$(docker inspect --format '{{.State.Health.Status}}' "$1")" != healthy ]] || return 0
@@ -83,18 +157,9 @@ wait_health() {
 
 # PostgreSQL должен уже работать на привязанном томе.
 compose config -q
-docker volume inspect "$DATABASE_VOLUME" >/dev/null
-docker network inspect "$APP_NETWORK" "$DATA_NETWORK" "$public_edge" >/dev/null
 postgres_id="$(compose ps -q postgres)"
-[[ -n "$postgres_id" ]] || fail 'bound PostgreSQL service is missing'
-[[ "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$postgres_id")" == "$DATABASE_VOLUME" ]] || fail 'active volume mismatch'
-[[ "$(docker ps --no-trunc --filter "volume=$DATABASE_VOLUME" -q)" == "$postgres_id" ]] || fail 'volume does not have one active owner'
-[[ "$(docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' "$postgres_id")" == "$DATA_NETWORK" && -z "$(docker port "$postgres_id")" ]] || fail 'database network is not isolated'
-[[ "$(docker network inspect --format '{{.Internal}}' "$DATA_NETWORK")" == true ]] || fail 'database network is not internal'
-identity_sql="SELECT (SELECT system_identifier FROM pg_control_system()) || '/' || oid || '/' || datname FROM pg_database WHERE datname=current_database()"
-[[ "$(db "$postgres_id" <<< "$identity_sql")" == "$DATABASE_BINDING" ]] || fail 'database binding changed'
+verify_database "$postgres_id"
 postgres_image="$(docker inspect --format '{{.Image}}' "$postgres_id")"
-[[ "$(db "$postgres_id" <<< 'SHOW server_version_num')" =~ ^16[0-9]{4}$ ]] || fail 'expected PostgreSQL 16'
 
 bundle() {
   printf '%s\n' "$target" "$COMPOSE_PROJECT_NAME" "$DATABASE_VOLUME" "$DATABASE_BINDING" "$BACKEND_IMAGE" "$FRONT_IMAGE" "$BACK_IMAGE"
@@ -259,7 +324,7 @@ reference_runner() {
   binding="$(db "$reference" "$database" <<< "$identity_sql")" || return 1
   for variable in NODE_ENV CORS_ORIGINS AUTH_ACCESS_TOKEN_SECRET AUTH_OTP_PEPPER VAPID_SUBJECT VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY \
     ADMIN_1_NAME ADMIN_1_PHONE ADMIN_2_NAME ADMIN_2_PHONE AUTH_DEVELOPMENT_OTP AUTH_OTP_MODE STAGING_TEST_OTP_CODE STAGING_TEST_PHONE_ALLOWLIST \
-    AUTH_SMS_PROVIDER SMS_PILOT_API_KEY SMS_PILOT_TEST_PHONE ADOPTION_STAFF_IDS ADOPTION_NEW_ADMIN_SLOTS; do
+    AUTH_SMS_PROVIDER SMS_PILOT_API_KEY SMS_PILOT_TEST_PHONE SMS_RU_API_ID SMS_RU_SENDER ADOPTION_STAFF_IDS ADOPTION_NEW_ADMIN_SLOTS; do
     runtime_flags+=(-e "$variable")
   done
   docker run --rm --name "$scratch_prefix-runner" --label "$scratch_label" --network "container:$reference" "${runtime_flags[@]}" -e PORT=3000 \
@@ -273,7 +338,7 @@ if [[ "$mode" == adopt ]]; then
 fi
 predecessor="$(db "$postgres_id" <<< "SELECT to_regclass('public.schema_migrations') IS NOT NULL")"
 if [[ "$mode" == deploy ]]; then
-  [[ "$predecessor" == t ]] || fail 'first update requires explicit adoption'
+  [[ "$predecessor" == t ]] || fail 'first update requires explicit provision or supported legacy adoption'
   prefix="$(db "$postgres_id" <<< 'SELECT max(version) FROM public.schema_migrations')"
   [[ "$prefix" =~ ^[1-9][0-9]*$ ]] || fail 'invalid applied migration prefix'
   reference_runner expressa_schema_reference provision "$prefix"

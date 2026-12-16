@@ -15,11 +15,12 @@
     @create="openCreate"
     @role="openRole"
     @access="openAccess"
+    @customer-block="(id, trigger) => emit('customerBlock', id, trigger)"
     @retry="emit('retry')"
   />
   <AddUserDialog
-    v-if="createDraft && !dialogSuspended"
-    :draft="createDraft"
+    v-if="visibleDialog?.kind === 'create'"
+    :draft="visibleDialog.draft"
     :form-state="props.formState"
     :can-submit="props.canSubmit"
     :errors="props.createErrors"
@@ -28,11 +29,11 @@
     @update-draft="emit('updateDraft', $event)"
   />
   <UserAccessDialog
-    v-else-if="accessDialog && !dialogSuspended"
-    :key="`${accessDialog.kind}:${accessDialog.user.id}`"
-    :kind="accessDialog.kind"
-    :user="accessDialog.user"
-    :selected-role="accessDialog.selectedRole"
+    v-else-if="visibleDialog"
+    :key="`${visibleDialog.kind}:${visibleDialog.user.id}`"
+    :kind="visibleDialog.kind"
+    :user="visibleDialog.user"
+    :selected-role="visibleDialog.selectedRole"
     :form-state="props.formState"
     :can-submit="props.canSubmit"
     @close="closeDialog"
@@ -62,26 +63,12 @@ const dialogSuspended = computed(
     props.formState !== "pending",
 );
 
-watch(
-  () => props.dialog !== null && !dialogSuspended.value,
-  restoreDialogFocus,
-  { flush: "post" },
+const visibleDialog = computed(() =>
+  dialogSuspended.value ? null : props.dialog,
 );
 
-const createDraft = computed(() => {
-  const dialog = props.dialog;
-
-  return dialog?.kind === "create" ? dialog.draft : null;
-});
-
-const accessDialog = computed(() => {
-  const dialog = props.dialog;
-
-  if (dialog === null || dialog.kind === "create") {
-    return null;
-  }
-
-  return dialog;
+watch(() => visibleDialog.value !== null, restoreDialogFocus, {
+  flush: "post",
 });
 
 function openCreate(trigger: globalThis.HTMLButtonElement) {

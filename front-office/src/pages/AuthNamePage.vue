@@ -21,7 +21,6 @@ import type { AuthState } from "@/features/auth/AuthForm.types";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
-import { getCustomerErrorMessage } from "@/shared/api/customer-error-message";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const route = useRoute();
@@ -80,11 +79,9 @@ async function submitName(): Promise<void> {
         getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
       );
     }
-  } catch (error) {
+  } catch {
     if (mounted && isCurrentOperation()) {
-      notify(
-        getCustomerErrorMessage(error, customerRegistrationMessages.saveFailed),
-      );
+      notify(customerRegistrationMessages.saveFailed);
     }
   }
 }

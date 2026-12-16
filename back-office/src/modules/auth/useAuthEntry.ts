@@ -8,7 +8,6 @@ import {
 } from "vue";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { STAFF_SESSION_EXPIRED_MESSAGE } from "../../shared/ui/SourceToast/SourceToast.constants";
-import type { ToastContent } from "../../shared/ui/SourceToast/SourceToast.types";
 import { useSessionStore } from "../session/session.store";
 import { requestOtp } from "./auth.api";
 import {
@@ -17,7 +16,7 @@ import {
   OTP_MAX_ATTEMPTS,
   OTP_PATTERN,
 } from "./useAuthEntry.constants";
-import type { AuthStep, LocallyIssuedCode } from "./useAuthEntry.types";
+import type { LocallyIssuedCode } from "./useAuthEntry.types";
 import {
   canMaskPhoneInput,
   displayPhone,
@@ -27,27 +26,26 @@ import {
 export function useAuthEntry() {
   const session = useSessionStore();
   const notice = useOperationNoticeStore();
-  const step = shallowRef<AuthStep>("phone");
   const phone = shallowRef("");
   const requestedPhone = shallowRef("");
   const code = shallowRef("");
   const phoneInvalid = shallowRef(false);
-  const sendNotice = shallowRef<ToastContent | null>(null);
-  const codeMayBeAvailable = shallowRef(false);
+  const codeInvalid = shallowRef(false);
+  const actionError = shallowRef("");
   const pending = shallowRef(false);
-  const sending = shallowRef(false);
+  const activeOtpRequest = shallowRef<AbortController | null>(null);
   const retryDeadlines = shallowReactive(new Map<string, number>());
   const clockMs = shallowRef(Date.now());
   let cooldownTimer: ReturnType<typeof setInterval> | undefined;
   let locallyIssuedCode: LocallyIssuedCode | null = null;
-  let activeOtpRequest: AbortController | null = null;
   let disposed = false;
   // После попытки выхода прежний шаг входа больше не нужен.
   let hadStaffSession = false;
 
   const normalizedPhone = computed(() => normalizePhone(phone.value));
+  const isPhoneEntry = computed(() => requestedPhone.value === "");
   const targetPhone = computed(() =>
-    step.value === "phone" ? normalizedPhone.value : requestedPhone.value,
+    isPhoneEntry.value ? normalizedPhone.value : requestedPhone.value,
   );
   const resendSeconds = computed(() => {
     const deadline = retryDeadlines.get(targetPhone.value ?? "");
@@ -56,32 +54,49 @@ export function useAuthEntry() {
       ? 0
       : Math.max(0, Math.ceil((deadline - clockMs.value) / COOLDOWN_SECOND_MS));
   });
+  const sending = computed(() => activeOtpRequest.value !== null);
   const busy = computed(() => pending.value || sending.value);
-  const offersExistingCode = computed(
-    () =>
-      codeMayBeAvailable.value &&
-      (step.value === "phone" ||
-        step.value === "expired" ||
-        step.value === "exhausted"),
-  );
   const visiblePhone = computed(() =>
-    step.value === "phone" || requestedPhone.value === ""
-      ? phone.value
-      : displayPhone(requestedPhone.value),
+    isPhoneEntry.value ? phone.value : displayPhone(requestedPhone.value),
   );
-  const phoneError = computed(() => {
+  const phoneAccessError = computed(() => {
     const current = notice.current;
 
     return current?.scope === "auth-phone" ? current.message : "";
   });
+  const verificationUncertain = computed(
+    () => !isPhoneEntry.value && session.state.kind === "uncertain",
+  );
+  const entryError = computed(() => {
+    if (isPhoneEntry.value) {
+      if (phoneInvalid.value) {
+        return AUTH_MESSAGES.invalidPhone;
+      }
+
+      return phoneAccessError.value || actionError.value;
+    }
+
+    if (codeInvalid.value) {
+      return AUTH_MESSAGES.invalidCode;
+    }
+
+    return (
+      actionError.value ||
+      (verificationUncertain.value ? AUTH_MESSAGES.verifyUncertain : "")
+    );
+  });
   const canSend = computed(
     () =>
-      !busy.value && Boolean(targetPhone.value) && resendSeconds.value === 0,
+      !busy.value &&
+      !verificationUncertain.value &&
+      Boolean(targetPhone.value) &&
+      resendSeconds.value === 0,
   );
   const canConfirm = computed(
     () =>
       !busy.value &&
-      (step.value === "otp" || step.value === "invalid-code") &&
+      !isPhoneEntry.value &&
+      !verificationUncertain.value &&
       session.state.kind !== "staff" &&
       OTP_PATTERN.test(code.value),
   );
@@ -93,11 +108,7 @@ export function useAuthEntry() {
   function setPhone(value: string) {
     if (value !== phone.value) {
       notice.clear("auth-phone");
-      sendNotice.value = null;
-    }
-
-    if (normalizePhone(value) !== normalizedPhone.value) {
-      codeMayBeAvailable.value = false;
+      actionError.value = "";
     }
 
     phone.value = value;
@@ -106,16 +117,7 @@ export function useAuthEntry() {
 
   function setCode(value: string) {
     code.value = value.replace(/\D/g, "").slice(0, 6);
-
-    if (step.value === "invalid-code") {
-      step.value = "otp";
-    }
-  }
-
-  function rejectPhone() {
-    if (normalizedPhone.value === null) {
-      phoneInvalid.value = true;
-    }
+    codeInvalid.value = false;
   }
 
   function updateCooldowns() {
@@ -149,31 +151,16 @@ export function useAuthEntry() {
     cooldownTimer ??= setInterval(updateCooldowns, COOLDOWN_SECOND_MS);
   }
 
-  function enterExistingCode() {
-    const number = targetPhone.value;
-
-    if (!number || busy.value || !offersExistingCode.value) {
-      return;
-    }
-
-    requestedPhone.value = number;
-    code.value = "";
-    codeMayBeAvailable.value = false;
-    locallyIssuedCode = null;
-    sendNotice.value = null;
-    step.value = "otp";
-  }
-
   async function sendCode() {
     const number = targetPhone.value;
 
     if (!number) {
-      rejectPhone();
+      phoneInvalid.value = true;
 
       return;
     }
 
-    if (!canSend.value || step.value === "uncertain") {
+    if (!canSend.value) {
       return;
     }
 
@@ -181,26 +168,23 @@ export function useAuthEntry() {
 
     notice.clear("auth");
     notice.clear("auth-phone");
-    sendNotice.value = null;
-    activeOtpRequest = controller;
-    sending.value = true;
+    actionError.value = "";
+    codeInvalid.value = false;
+    activeOtpRequest.value = controller;
 
     const outcome = await requestOtp(number, controller.signal);
 
     // После завершения scope ответ не должен менять ввод, ошибку или pending.
-    if (disposed || activeOtpRequest !== controller) {
+    if (disposed || activeOtpRequest.value !== controller) {
       return;
     }
 
-    activeOtpRequest = null;
-    sending.value = false;
+    activeOtpRequest.value = null;
 
     switch (outcome.kind) {
       case "sent":
-        codeMayBeAvailable.value = false;
         requestedPhone.value = number;
         code.value = "";
-        step.value = "otp";
         imposeCooldown(number, outcome.retryAfterSeconds);
         locallyIssuedCode = {
           rejectedAttempts: 0,
@@ -209,15 +193,13 @@ export function useAuthEntry() {
 
         return;
       case "rate-limited":
-        codeMayBeAvailable.value = true;
+        actionError.value = AUTH_MESSAGES.rateLimited;
 
         if (
           outcome.retryAfterSeconds !== null &&
           outcome.retryAfterSeconds > 0
         ) {
           imposeCooldown(number, outcome.retryAfterSeconds);
-        } else {
-          sendNotice.value = { type: "info", message: AUTH_MESSAGES.cooldown };
         }
 
         return;
@@ -227,12 +209,8 @@ export function useAuthEntry() {
 
         return;
       case "uncertain":
-        codeMayBeAvailable.value = true;
         locallyIssuedCode = null;
-        sendNotice.value = {
-          type: "info",
-          message: AUTH_MESSAGES.sendUncertain,
-        };
+        actionError.value = AUTH_MESSAGES.sendUncertain;
 
         return;
       case "cancelled":
@@ -245,16 +223,14 @@ export function useAuthEntry() {
   }
 
   function rejectCode() {
-    if (locallyIssuedCode === null) {
-      step.value = "invalid-code";
+    const issuedCode = locallyIssuedCode;
 
-      return;
+    if (issuedCode !== null) {
+      issuedCode.rejectedAttempts += 1;
     }
 
-    locallyIssuedCode.rejectedAttempts += 1;
-
-    if (locallyIssuedCode.rejectedAttempts < OTP_MAX_ATTEMPTS) {
-      step.value = "invalid-code";
+    if (issuedCode === null || issuedCode.rejectedAttempts < OTP_MAX_ATTEMPTS) {
+      codeInvalid.value = true;
 
       return;
     }
@@ -262,14 +238,12 @@ export function useAuthEntry() {
     const number = requestedPhone.value;
 
     // Снимаем ожидание выдачи этого кода, сохраняя более поздний Retry-After.
-    if (retryDeadlines.get(number) === locallyIssuedCode.retryDeadline) {
+    if (retryDeadlines.get(number) === issuedCode.retryDeadline) {
       retryDeadlines.delete(number);
     }
 
-    code.value = "";
-    codeMayBeAvailable.value = false;
-    locallyIssuedCode = null;
-    step.value = "exhausted";
+    resetEntry();
+    actionError.value = AUTH_MESSAGES.codeExhausted;
   }
 
   async function confirmCode() {
@@ -278,12 +252,8 @@ export function useAuthEntry() {
     }
 
     notice.clear("auth");
-    sendNotice.value = null;
-
-    if (step.value === "invalid-code") {
-      step.value = "otp";
-    }
-
+    actionError.value = "";
+    codeInvalid.value = false;
     pending.value = true;
 
     const outcome = await session.establish(requestedPhone.value, code.value);
@@ -310,18 +280,16 @@ export function useAuthEntry() {
 
         return;
       case "expired-code":
-        code.value = "";
-        codeMayBeAvailable.value = false;
-        locallyIssuedCode = null;
-        step.value = "expired";
+        resetEntry();
+        actionError.value = AUTH_MESSAGES.codeExpired;
 
         return;
       case "unavailable":
-        reportError(AUTH_MESSAGES.verifyUnavailable);
+        actionError.value = AUTH_MESSAGES.verifyUnavailable;
 
         return;
       case "uncertain":
-        step.value = "uncertain";
+        code.value = "";
 
         return;
       case "anonymous":
@@ -339,12 +307,11 @@ export function useAuthEntry() {
   }
 
   function resetEntry() {
-    step.value = "phone";
     code.value = "";
     requestedPhone.value = "";
     phoneInvalid.value = false;
-    codeMayBeAvailable.value = false;
-    sendNotice.value = null;
+    codeInvalid.value = false;
+    actionError.value = "";
     locallyIssuedCode = null;
   }
 
@@ -367,7 +334,7 @@ export function useAuthEntry() {
 
       // Смена номера допустима только после подтверждённого logout204.
       if (!ended) {
-        reportError(AUTH_MESSAGES.logoutFailure);
+        actionError.value = AUTH_MESSAGES.logoutFailure;
 
         return;
       }
@@ -395,27 +362,26 @@ export function useAuthEntry() {
 
   onScopeDispose(() => {
     disposed = true;
-    activeOtpRequest?.abort();
+    activeOtpRequest.value?.abort();
     clearInterval(cooldownTimer);
   });
 
   return {
-    step: readonly(step),
+    isPhoneEntry,
     visiblePhone,
     code: readonly(code),
     phoneInvalid: readonly(phoneInvalid),
-    phoneError,
-    sendNotice: readonly(sendNotice),
-    offersExistingCode,
+    codeInvalid: readonly(codeInvalid),
+    phoneAccessError,
+    entryError,
+    verificationUncertain,
     pending: readonly(pending),
-    sending: readonly(sending),
+    sending,
     resendSeconds,
     canSend,
     canConfirm,
     setPhone,
     setCode,
-    rejectPhone,
-    enterExistingCode,
     sendCode,
     confirmCode,
     changeNumber,

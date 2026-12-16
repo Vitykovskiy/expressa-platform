@@ -7,12 +7,11 @@
       v-if="account || $slots.actions"
       class="operations-page-header__actions"
     >
-      <OperationsButton
+      <OperationsAccountControl
         v-if="account"
-        class="operations-page-header__account account-trigger"
-        label="Аккаунт"
-        kind="ghost"
-        @click="account.showAccount"
+        class="operations-page-header__account"
+        :name="account.name"
+        @open="account.showAccount"
       />
       <slot name="actions" />
     </div>
@@ -21,7 +20,7 @@
 
 <script setup lang="ts">
 import { inject, useTemplateRef } from "vue";
-import OperationsButton from "./OperationsButton.vue";
+import OperationsAccountControl from "./OperationsAccountControl.vue";
 import { OPERATIONS_PAGE_ACCOUNT_ACTIONS } from "./OperationsPageHeader.constants";
 import type {
   OperationsPageHeaderHandle,
@@ -64,7 +63,7 @@ defineExpose<OperationsPageHeaderHandle>({ focusHeading });
   align-items: center;
   justify-content: flex-end;
 }
-.operations-page-header__account {
+.operations-page-header__actions > .operations-page-header__account {
   display: none;
 }
 @media (max-width: 767px) {
@@ -75,22 +74,21 @@ defineExpose<OperationsPageHeaderHandle>({ focusHeading });
     background: var(--color-surface);
   }
   .operations-page-header__title {
+    flex-shrink: 0;
+    max-width: 50%;
     font-size: 18px;
     font-weight: 600;
     line-height: 28px;
   }
   .operations-page-header__actions {
     flex-shrink: 1;
-    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
     margin-inline-end: -8px;
   }
-  .operations-page-header__account {
-    display: inline-flex;
-    min-height: 44px;
-    padding: 0 8px;
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 16px;
+  .operations-page-header__actions > .operations-page-header__account {
+    display: flex;
+    max-width: 168px;
   }
 }
 </style>

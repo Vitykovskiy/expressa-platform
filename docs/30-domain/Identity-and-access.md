@@ -57,8 +57,9 @@ OTP нормализует российский телефон в E.164, при�
 не создаёт challenge, не закрывает предыдущий и учитывается только в лимите
 источника. Если после обращения к провайдеру неизвестно, принята ли отправка,
 выдача учитывается в лимитах, а полученный код можно подтвердить до истечения
-challenge. Блокировка выбранного аккаунта даёт обычный отказ проверки OTP без
-раскрытия наличия или статуса аккаунта.
+challenge. Staff-аккаунт с блокировкой получает обычный отказ проверки OTP без
+раскрытия наличия или статуса аккаунта. Ограничение заказов клиента сохраняет
+доступ к входу.
 
 ## Контекст и политики
 
@@ -73,7 +74,7 @@ challenge. Блокировка выбранного аккаунта даёт �
 Access JWT сохраняет `aud/iss/sub/sid/iat/exp`, где `sub=users.id`,
 `sid=sessions.id`; доверенной роли или выбираемых клиентом capabilities нет.
 SessionGuard проверяет соответствие subject/session, срок, отзыв, глобальную
-блокировку и читает актуальные участия/рабочий доступ из БД. Контекст не
+блокировку staff-аккаунта и читает актуальные участия/рабочий доступ из БД. Контекст не
 перевычисляется. Обязательные политики после этой проверки:
 
 | Политика               | Условие                                                                                                     |
@@ -113,10 +114,17 @@ HTTP-контрактом.
 только STAFF push-привязки цели. Enrollment также отзывает все существующие
 STAFF-сессии и удаляет STAFF push-привязки этого аккаунта в той же транзакции.
 
-Account block остаётся отдельной опубликованной users-командой. Она отзывает
-все сессии и удаляет все push-привязки выбранного аккаунта. Разблокировка
-возвращает право нового входа. Рабочая кнопка «Блокировать» использует команду
-изменения рабочего доступа. `accountBlocked` отражает блокировку аккаунта.
+The published users block command revokes sessions and removes push
+associations when it blocks a staff account. Unblocking permits a fresh staff
+sign-in. The employee work-access command remains separate.
+
+For a customer account, the same command restricts only admission of new
+orders. Customers keep sign-in, registration, session refresh, existing order
+access and notifications. Previously revoked sessions and deleted associations
+stay revoked or deleted. A new customer block requires a trimmed nonblank
+reason under the target lock. Each real block or unblock writes one audit event
+with actor and time. Only the administrator customer detail projects that
+history. A separate employee account on the same phone is unaffected.
 Повтор команды с уже сохранённым значением роли сотрудника, рабочего доступа
 или блокировки аккаунта не создаёт запись аудита и не повторяет отзыв.
 
@@ -143,13 +151,12 @@ context/activity. Бизнес-запись, аудит и отзыв фикси
 Контекст привязки выводится из проверенной сессии, не принимается как grant
 из запроса. В существующей push-транзакции заново проверяются account/session
 и текущее employee-участие. Customer-контекст для v2 inspect/association/delete
-требует действующую незаблокированную сессию, НЕ завершённую регистрацию.
+требует действующую сессию. Регистрация и доступ к новым заказам на push не влияют.
 Успех push не регистрирует клиента, не добавляет его в «Клиенты» и не разрешает
 заказы. В staff-контексте достаточно включённого рабочего доступа баристы или администратора.
 В customer-контексте сотрудник может получать уведомления о своих покупках.
 
-`findForUser` выбирает только customer-привязки аккаунта без global block и без
-требования регистрации. `findForStaff` — только staff-привязки сотрудников с включённым доступом
+`findForUser` выбирает customer-привязки владельца заказа. `findForStaff` — только staff-привязки сотрудников с включённым доступом
 незаблокированных аккаунтов. Контекст входит в hydration/snapshot. Цель
 уведомления не выводится из другого участия владельца.
 

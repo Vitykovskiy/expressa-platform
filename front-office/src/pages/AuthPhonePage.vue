@@ -20,6 +20,7 @@ import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
+import { sessionMessages } from "@/entities/customer/model/session.store.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
@@ -50,7 +51,7 @@ watch(
     route.query.reason === expiredOtpQueryReason,
   (isOtpExpired) => {
     if (isOtpExpired) {
-      notify("Срок действия кода истёк. Запросите новый код.");
+      notify(sessionMessages.expiredOtpCode);
     }
   },
   { immediate: true },

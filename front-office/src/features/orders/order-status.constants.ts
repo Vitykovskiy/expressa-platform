@@ -14,7 +14,7 @@ export const orderCreationDateFormatter = new Intl.DateTimeFormat("ru-RU", {
 });
 
 export const orderStageLabels = {
-  CREATED: "Оформлен",
+  CREATED: "Создан",
   ACCEPTED: "Заказ принят бариста",
   PREPARING: "Готовим заказ",
   READY: "Заказ готов к выдаче",

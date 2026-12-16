@@ -32,6 +32,7 @@ COPY --chown=nonroot:nonroot --from=build /app/dist/scripts ./dist/scripts
 COPY --chown=nonroot:nonroot --from=build /app/dist/package.json ./dist/package.json
 COPY --chown=nonroot:nonroot schema.sql migration-ledger.sql migration-preservation.sql ./
 COPY --chown=nonroot:nonroot migrations ./migrations
+COPY --chown=nonroot:nonroot schema-only ./schema-only
 
 USER nonroot
 

@@ -100,7 +100,7 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
 
   async findForUser(userId: string): Promise<readonly PushSubscription[]> {
     return this.find(
-      "WHERE user_id = $1 AND push_subscriptions.context = 'customer' AND users.blocked_at IS NULL",
+      "WHERE user_id = $1 AND push_subscriptions.context = 'customer'",
       [userId],
     );
   }
@@ -152,12 +152,16 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     );
     const account = accounts.rows.find((row) => row.id === actor.userId);
 
-    if (account === undefined || account.blocked === true) {
+    if (account === undefined) {
       throw new PushAssociationUnauthorizedError();
     }
 
-    if (account.blocked !== false) {
+    if (typeof account.blocked !== "boolean") {
       throw new Error("Invalid push account block metadata");
+    }
+
+    if (actor.context === "staff" && account.blocked) {
+      throw new PushAssociationUnauthorizedError();
     }
 
     const memberships = await client.query<DatabaseRow>(

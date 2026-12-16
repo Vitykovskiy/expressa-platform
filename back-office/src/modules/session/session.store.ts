@@ -163,7 +163,7 @@ export const useSessionStore = defineStore("session", () => {
     accessToken: string,
     expiresAt: number,
   ): SessionOutcome {
-    const { id, context, employee } = identity;
+    const { id, name, context, employee } = identity;
 
     if (context !== "staff" || employee === null || !employee.accessEnabled) {
       state.value = { kind: "denied" };
@@ -180,7 +180,7 @@ export const useSessionStore = defineStore("session", () => {
     state.value = {
       kind: "staff",
       session: {
-        identity: { id, employee: { role: employee.role } },
+        identity: { id, name, employee: { role: employee.role } },
         accessToken,
         accessTokenExpiresAt: expiresAt,
       },

@@ -8,4 +8,8 @@ export const USERS_MESSAGES = {
   roleChanged: "Роль назначена.",
   accessRevoked: "Рабочий доступ закрыт.",
   accessRestored: "Рабочий доступ восстановлен.",
+  customerBlockUnconfirmed:
+    "Не удалось подтвердить изменение. Проверьте статус клиента.",
+  customerBlocked: "Заказы для клиента заблокированы.",
+  customerUnblocked: "Заказы для клиента разрешены.",
 } as const;

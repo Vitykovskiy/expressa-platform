@@ -66,4 +66,5 @@ export interface CustomerPresentation {
   readonly name: string;
   readonly phone: string;
   readonly initials: string;
+  readonly blocked: boolean;
 }

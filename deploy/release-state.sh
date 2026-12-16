@@ -64,7 +64,12 @@ capture_schema_assets() {
   docker cp "$schema_container:/app/migration-ledger.sql" "$work/ledger.sql"
   docker cp "$schema_container:/app/migration-preservation.sql" "$work/preservation.sql"
   docker cp "$schema_container:/app/migrations" "$work/migrations"
-  (cd "$work" && LC_ALL=C sha256sum schema.sql ledger.sql preservation.sql migrations/*.sql) > "$work/assets.sha256"
+  local -a additional_assets=()
+  if [[ "$target" == production ]]; then
+    docker cp "$schema_container:/app/schema-only" "$work/schema-only"
+    additional_assets=(schema-only/0002-close-order-intake.sql)
+  fi
+  (cd "$work" && LC_ALL=C sha256sum schema.sql ledger.sql preservation.sql migrations/*.sql "${additional_assets[@]}") > "$work/assets.sha256"
 }
 
 owners_of_alias() {

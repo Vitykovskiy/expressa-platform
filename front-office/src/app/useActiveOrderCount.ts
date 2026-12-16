@@ -101,5 +101,5 @@ export function useActiveOrderCount() {
     }
   }
 
-  return count;
+  return { count, requestRefresh };
 }

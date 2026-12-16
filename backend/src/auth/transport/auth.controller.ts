@@ -16,6 +16,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
+import { isIP } from "node:net";
 import {
   ApiCookieAuth,
   ApiBody,
@@ -305,30 +306,13 @@ export class AuthController {
 }
 
 function getOtpRequestSource(request: Request | undefined): string {
-  const peer = request?.socket.remoteAddress;
+  const source = request?.ip;
 
-  if (peer === undefined) {
-    return "unknown";
+  if (source !== undefined && isIP(source) !== 0) {
+    return source;
   }
 
-  // Переданный адрес клиента принимается только от прокси в частной сети.
-  // Прямое подключение из публичной сети не позволяет выбрать ключ ограничения запросов через XFF.
-  if (isPrivateProxyPeer(peer) && request?.ip !== undefined) {
-    return request.ip;
-  }
-
-  return peer;
-}
-
-function isPrivateProxyPeer(address: string): boolean {
-  return (
-    address === "::1" ||
-    address.startsWith("127.") ||
-    address.startsWith("::ffff:127.") ||
-    address.startsWith("10.") ||
-    address.startsWith("192.168.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(address)
-  );
+  return request?.socket.remoteAddress ?? "unknown";
 }
 
 function assertRequestOtpBody(body: RequestOtpDto): void {

@@ -35,11 +35,14 @@
           <li v-for="order in props.orders" :key="order.id">
             <OrderCard
               :order="order"
+              :customer-id="props.customerId"
               :stage-label="orderStageLabels[order.stage]"
+              :cancel-disabled="props.unconfirmedCancellations?.has(order.id)"
               :repeat-pending="props.pendingRepeatId === order.id"
               :repeat-disabled="props.pendingRepeatId !== null"
               :repeat-failed="props.failedRepeatId === order.id"
               @repeat="(orderId, trigger) => emit('repeat', orderId, trigger)"
+              @cancel="(...args) => emit('cancel', ...args)"
             />
           </li>
         </ul>

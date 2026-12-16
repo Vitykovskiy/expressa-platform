@@ -1,3 +1,4 @@
+import { displayMaskedPhone } from "../../../shared/ui/phone/phone";
 import { ORDER_MESSAGES, ORDER_STAGE_LABELS } from "../orders.constants";
 import { ORDER_STAGE_LABELS as ORDER_CARD_STAGE_LABELS } from "./OrderCard.constants";
 import type {
@@ -12,25 +13,36 @@ import type {
 } from "./OrderCard.types";
 import {
   SOURCE_ORDER_STAGES,
+  ORDER_DATE_FORMAT,
   ORDER_TIME_FORMAT,
   STAFF_PHONE_LABEL,
 } from "./orders.presenter.constants";
 
 /** Получает проверенную модель заказа и его сохранённый состав. */
-export function toOrderCard(order: OrderRecord): OrderCardModel {
+export function toOrderCard(
+  order: OrderRecord,
+  options: {
+    readonly showCreatedDate: boolean;
+    readonly canOpenCustomer: boolean;
+  },
+): OrderCardModel {
   const rejection = order.rejection;
+  const creation = options.showCreatedDate
+    ? `Создан ${ORDER_DATE_FORMAT.format(new Date(order.createdAt))}`
+    : "Создан";
 
   return {
     id: order.id,
     number: `#${order.number}`,
     stage: rejection === null ? SOURCE_ORDER_STAGES[order.stage] : "rejected",
-    createdLabel: statusAt("Создан", order.createdAt),
+    createdLabel: statusAt(creation, order.createdAt),
     pickupLabel: formatPickupLabel(order),
+    customerId: options.canOpenCustomer ? order.customerId : null,
     customerName:
       order.customerName === null
         ? ORDER_MESSAGES.missingName
         : order.customerName,
-    customerPhone: order.customerPhone,
+    customerPhone: displayMaskedPhone(order.customerPhone),
     totalLabel: `${order.total} ₽`,
     // Позиции и события снимка неизменяемы: индекс сохраняет исходную идентичность.
     lines: order.items.map((item, index) =>

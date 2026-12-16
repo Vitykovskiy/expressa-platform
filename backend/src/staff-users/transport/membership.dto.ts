@@ -26,11 +26,31 @@ export class CustomerDto {
   @ApiProperty({ minLength: 1 }) name!: string;
   @ApiProperty({ pattern: "^\\+7[0-9]{10}$" }) phoneE164!: string;
   @ApiProperty({ format: "date-time" }) registeredAt!: string;
+  @ApiProperty() blocked!: boolean;
 }
 
 export class CustomersResponseDto {
   @ApiProperty({ type: () => CustomerDto, isArray: true })
   customers!: CustomerDto[];
+}
+
+export class CustomerModerationEventDto {
+  @ApiProperty({ enum: ["blocked", "unblocked"] }) action!:
+    "blocked" | "unblocked";
+  @ApiProperty({ format: "date-time" }) occurredAt!: string;
+  @ApiProperty({ type: String, nullable: true }) actorName!: string | null;
+  @ApiProperty({ pattern: "^\\+7[0-9]{10}$" }) actorPhoneE164!: string;
+  @ApiProperty({ type: String, nullable: true }) reason!: string | null;
+  @ApiProperty({
+    description: "Whether this event represents the account's current block.",
+  })
+  currentBlock!: boolean;
+}
+
+export class CustomerDetailsDto extends CustomerDto {
+  @ApiProperty({ type: String, nullable: true }) blockReason!: string | null;
+  @ApiProperty({ type: () => CustomerModerationEventDto, isArray: true })
+  history!: CustomerModerationEventDto[];
 }
 
 export class EnrollEmployeeDto {

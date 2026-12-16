@@ -33,6 +33,28 @@ scope: system
 терминальные метаданные с точной причиной, автором и временем. Повторная
 отмена, дальнейшие переходы отменённого заказа и отмена после выдачи недоступны.
 
+## Отмена покупателем
+
+Покупатель может отменить свой заказ на стадии `CREATED` до принятия
+сотрудником. Проверка владения, стадии и отсутствия отмены проходит под
+блокировкой заказа. При отмене сохраняются достигнутая стадия, состав и
+события. Автор, время, причина «Заказ отменён клиентом» и запись аудита
+сохраняются атомарно. Push об отклонении сотрудником не отправляется.
+[Контракт команды](../50-interfaces/Orders-API.md#покупатель).
+
+## Admission of new customer orders
+
+Customer ordering restrictions apply to new checkout and direct repeat.
+The order transaction resolves the idempotency key first, then locks the
+customer account before accessing the catalog, allocating a pickup window or
+inserting an order. The staff moderation command changes the same locked
+account. If blocking wins, the new order is refused and leaves no record or
+capacity use. If creation wins, it remains a normal existing order after the
+block. Matching retries still return the original order. Customers can read
+and cancel eligible existing orders while ordering is restricted.
+
+## Действия сотрудника и вместимость
+
 Команда `ready` из `ACCEPTED` атомарно сохраняет оба законных перехода с одним
 автором и временем, из `PREPARING` — один. Получателю отправляется одно
 итоговое best-effort push-уведомление после commit.

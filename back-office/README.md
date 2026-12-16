@@ -76,6 +76,19 @@ npm run dev
 отправку. Локальный OTP задаётся окружением backend; клиент не содержит
 фиксированного кода или имитации ответа.
 
+### Запуск с dev-бэкендом
+
+После установки зависимостей командой `npm ci --ignore-scripts` в `back-office`
+запустите из корня репозитория:
+
+```bash
+npm --prefix back-office run dev:dev-backend
+```
+
+Откройте <http://[::1]:5176/>. Vite передаёт `/api` в
+[бэкенд development](../docs/70-deployment/Environments.md#среды-поставки).
+Для запуска не требуется `.env`. Чтобы остановить Vite, нажмите `Ctrl+C`.
+
 ## Нетестовые проверки
 
 Команды из `package.json`, рабочий каталог — `back-office`:
@@ -121,9 +134,10 @@ browser notification registry после настоящего заказа. По
 docker build -t expressa-back-office:local back-office
 ```
 
-Сборка принимает `VITE_API_BASE_URL` (по умолчанию `/`); значение
-используется HTTP-транспортом клиента. Отдельного переключателя окружения
-`VITE_APP_ENV` у back-office нет.
+`VITE_API_BASE_URL` задаёт адрес для HTTP-транспорта клиента и по умолчанию
+равен `/`. `VITE_APP_ENV` по умолчанию равен `local`. Для development и staging
+он задаёт название на вкладке и в manifest PWA по
+[правилам выпуска](../docs/70-deployment/Release-and-version-compatibility.md).
 
 Образ слушает непривилегированный порт `8080`, проверяет `/health`,
 обслуживает SPA и проксирует `/api` к сервису `backend:3000` без переписывания

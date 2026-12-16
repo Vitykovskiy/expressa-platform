@@ -10,6 +10,7 @@ import type {
   Employee,
   EmployeeFilter,
   Customer,
+  CustomerDetails,
 } from "../domain/staff-user.types";
 import type {
   ChangeStaffUserBlockCommand,
@@ -39,6 +40,16 @@ export class ManageStaffUsersUseCase {
 
   listCustomers(search?: string): Promise<Customer[]> {
     return this.reader.listCustomers(search);
+  }
+
+  async getCustomer(userId: string): Promise<CustomerDetails> {
+    const customer = await this.reader.findCustomer(userId);
+
+    if (customer === null) {
+      throw new StaffUserError("USER_NOT_FOUND");
+    }
+
+    return customer;
   }
 
   create(command: CreateStaffUserCommand): Promise<StaffUser> {
@@ -161,6 +172,14 @@ export class ManageStaffUsersUseCase {
         return before;
       }
 
+      const customerBlock =
+        command.blocked && before.accountContext === "customer";
+      const reason = customerBlock ? command.reason?.trim() : undefined;
+
+      if (customerBlock && !reason) {
+        throw new StaffUserError("CUSTOMER_BLOCK_REASON_REQUIRED");
+      }
+
       assertAccessChange(
         before,
         command.actorId,
@@ -174,15 +193,17 @@ export class ManageStaffUsersUseCase {
         command.actorId,
       );
 
-      if (command.blocked) {
-        await repository.revokeAccess(before.id);
+      if (command.blocked && before.accountContext === "staff") {
+        await repository.revokeAccess(before.id, "staff");
       }
 
       await repository.writeAudit({
-        ...command,
+        actorId: command.actorId,
+        requestId: command.requestId,
         action: command.blocked ? "USER_BLOCKED" : "USER_UNBLOCKED",
         before,
         after,
+        reason,
       });
 
       return after;

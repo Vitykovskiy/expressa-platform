@@ -29,7 +29,7 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
       const result = await this.getPool().query<CustomerRegistrationRow>(
         `SELECT users.id, users.phone_e164, users.name, sessions.context, ${accountMembershipColumns}
          FROM users JOIN sessions ON sessions.user_id = users.id ${accountMembershipJoins}
-         WHERE sessions.id = $1 AND users.blocked_at IS NULL
+         WHERE sessions.id = $1 AND (sessions.context = 'customer' OR users.blocked_at IS NULL)
            AND sessions.revoked_at IS NULL AND sessions.expires_at > $2`,
         [sessionId, now],
       );
@@ -55,12 +55,16 @@ export class PostgresCustomerRegistrationRepository implements CustomerRegistrat
       lease.throwIfConnectionFailed();
       // Блокировка аккаунта упорядочивает параллельные регистрации и изменения клиентского доступа.
       const account = await client.query<CustomerRegistrationRow>(
-        "SELECT id, name, blocked_at FROM users WHERE id = $1 FOR UPDATE",
+        "SELECT id, name, account_context, blocked_at FROM users WHERE id = $1 FOR UPDATE",
         [command.userId],
       );
       const row = account.rows[0];
 
-      if (row === undefined || row.blocked_at !== null) {
+      if (
+        row === undefined ||
+        (readAuthContext(row.account_context) === "staff" &&
+          row.blocked_at !== null)
+      ) {
         throw new AccessDeniedError();
       }
 

@@ -11,6 +11,7 @@ import type {
   EmployeeDetails,
   EmployeeFilter,
   Customer,
+  CustomerDetails,
 } from "../domain/staff-user.types";
 
 export type UserCommandTarget =
@@ -34,6 +35,7 @@ export type ChangeEmployeeAccessCommand = UserCommandContext & {
 export type ChangeStaffUserBlockCommand = UserCommandContext & {
   userId: string;
   blocked: boolean;
+  reason?: string;
 };
 export type StaffUserAudit = {
   actorId: string;
@@ -49,12 +51,14 @@ export type StaffUserAudit = {
     | "EMPLOYEE_ACCESS_ENABLED";
   before: StaffUser | null;
   after: StaffUser;
+  reason?: string;
 };
 export type OperationsUserCreation = { created: boolean; user: StaffUser };
 export interface StaffUsersReader {
   list(filter: StaffUserFilter): Promise<StaffUser[]>;
   listEmployees(filter: EmployeeFilter): Promise<Employee[]>;
   listCustomers(search?: string): Promise<Customer[]>;
+  findCustomer(userId: string): Promise<CustomerDetails | null>;
 }
 
 export interface StaffUsersTransaction {
@@ -85,7 +89,7 @@ export interface StaffUsersTransaction {
     blocked: boolean,
     actorId: string,
   ): Promise<StaffUser>;
-  revokeAccess(userId: string, context?: "staff"): Promise<void>;
+  revokeAccess(userId: string, context: "staff"): Promise<void>;
   writeAudit(event: StaffUserAudit): Promise<void>;
 }
 

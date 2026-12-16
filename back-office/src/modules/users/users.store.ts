@@ -2,13 +2,13 @@ import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
 import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
-import { readEmployees, readCustomers, sendEmployeeCommand } from "./users.api";
+import { readEmployees, readCustomers, sendUsersCommand } from "./users.api";
 import { DEFAULT_EMPLOYEE_ROLE } from "./users.constants";
 import { validateEmployeeDraft } from "./users.validation";
 import type {
   Employee,
-  EmployeeCommand,
   EmployeeRole,
+  EmployeeCommand,
   UsersContext,
   UsersTab,
 } from "./users.types";
@@ -290,7 +290,7 @@ export const useUsersStore = defineStore("staff-users", () => {
       return;
     }
 
-    // Открытый диалог принадлежит вкладке сотрудников.
+    // Диалог и его черновик принадлежат текущей вкладке.
     if (busy.value) {
       return;
     }
@@ -385,6 +385,22 @@ export const useUsersStore = defineStore("staff-users", () => {
     dialog.value = null;
   }
 
+  function reconcileCustomerStatus(id: string, blocked: boolean) {
+    const directory = customerDirectory.value;
+    const customer = directory.records.find((record) => record.id === id);
+
+    if (customer === undefined || customer.blocked === blocked) {
+      return;
+    }
+
+    customerDirectory.value = {
+      ...directory,
+      records: directory.records.map((record) =>
+        record.id === id ? { ...record, blocked } : record,
+      ),
+    };
+  }
+
   function updateDraft(draft: CreateUserInput) {
     if (dialog.value?.kind === "create" && !submitting.value) {
       dialog.value = { kind: "create", draft: { ...draft } };
@@ -410,7 +426,7 @@ export const useUsersStore = defineStore("staff-users", () => {
 
     commandController.value = controller;
     notice.clear("users");
-    const outcome = await sendEmployeeCommand(
+    const outcome = await sendUsersCommand(
       requestContext.accessToken,
       command,
       controller.signal,
@@ -495,6 +511,7 @@ export const useUsersStore = defineStore("staff-users", () => {
     selectFilter,
     openCreate,
     openUser,
+    reconcileCustomerStatus,
     closeDialog,
     updateDraft,
     selectRole,

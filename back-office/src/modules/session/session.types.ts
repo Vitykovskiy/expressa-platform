@@ -5,6 +5,7 @@ export interface EmployeeMembership {
 
 export interface SessionIdentity {
   readonly id: string;
+  readonly name: string | null;
   readonly context: "customer" | "staff";
   readonly employee: EmployeeMembership | null;
 }
@@ -12,6 +13,7 @@ export interface SessionIdentity {
 export interface StaffSession {
   readonly identity: {
     readonly id: string;
+    readonly name: string | null;
     readonly employee: Pick<EmployeeMembership, "role">;
   };
   readonly accessToken: string;

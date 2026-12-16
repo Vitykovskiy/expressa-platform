@@ -4,6 +4,7 @@
     :administrator="administrator"
     :section="section"
     :navigation="navigation"
+    :staff-name="props.session.identity.name"
     @show-account="showAccount"
   >
     <OperationsModal
@@ -87,6 +88,17 @@
         />
       </template>
     </OperationsModal>
+    <CustomerModerationPanel
+      v-if="customerPanel && administrator"
+      :key="customerPanel.customerId"
+      ref="moderationPanel"
+      :customer-id="customerPanel.customerId"
+      v-bind="{ accessToken: props.session.accessToken }"
+      :notice-scope="section === 'orders' ? 'orders' : 'users'"
+      @close="closeCustomer"
+      @status-read="users.reconcileCustomerStatus"
+      @session-expired="emit('sessionExpired')"
+    />
     <div ref="content" class="staff-content" tabindex="-1">
       <RouterView v-slot="{ Component }">
         <KeepAlive include="CatalogPage" :max="1">
@@ -127,6 +139,7 @@ import {
 } from "vue";
 import AppLayout from "../layouts/AppLayout.vue";
 import { ADMIN_APP_NAME } from "../shared/app-name.constants";
+import { formatAppDocumentTitle } from "../shared/app-document-title";
 import OperationsScreenState from "../shared/ui/operations/OperationsScreenState.vue";
 import OperationsPageHeader from "../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsButton from "../shared/ui/operations/OperationsButton.vue";
@@ -134,9 +147,15 @@ import OperationsModal from "../shared/ui/operations/OperationsModal.vue";
 import { APP_NAVIGATION } from "../layouts/AppNavigation.constants";
 import { useCatalogStore } from "../modules/catalog/catalog.store";
 import { useSettingsStore } from "../modules/settings/settings.store";
+import CustomerModerationPanel from "../modules/users/components/CustomerModerationPanel.vue";
+import { useUsersStore } from "../modules/users/users.store";
 import type { AppSection } from "../shared/navigation.types";
 import type { AppLayoutHandle } from "../layouts/AppLayout.types";
-import type { AppContentProps, AppContentEmits } from "./AppContent.types";
+import type {
+  AppContentProps,
+  AppContentEmits,
+  CustomerPanelOpening,
+} from "./AppContent.types";
 
 const props = defineProps<AppContentProps>();
 const emit = defineEmits<AppContentEmits>();
@@ -145,12 +164,15 @@ const route = useRoute();
 const router = useRouter();
 const catalog = useCatalogStore();
 const settings = useSettingsStore();
+const users = useUsersStore();
 const notifications = useNotificationsStore();
 const layout = useTemplateRef<AppLayoutHandle>("layout");
 const content = useTemplateRef<globalThis.HTMLDivElement>("content");
+const moderationPanel = useTemplateRef("moderationPanel");
 
 const appVersion = import.meta.env.APP_VERSION;
 const accountDialog = shallowRef<"settings" | "logout" | null>(null);
+const customerPanel = shallowRef<CustomerPanelOpening | null>(null);
 let accountTrigger: globalThis.HTMLButtonElement | null = null;
 
 const accountDialogTitle = computed(() =>
@@ -203,7 +225,11 @@ const navigation = computed(() =>
 // Здесь только подготавливаются данные страницы; компонент выбирает совпавшая запись маршрута.
 const pageProps = computed(() => {
   const byName = {
-    orders: { context: context.value, query: route.query },
+    orders: {
+      context: context.value,
+      query: route.query,
+      canOpenCustomer: administrator.value,
+    },
     availability: { context: context.value },
     catalog: { context: context.value },
     users: { session: props.session },
@@ -214,11 +240,38 @@ const pageProps = computed(() => {
 });
 const pageEvents = computed(() => {
   if (section.value === "orders" || section.value === "users") {
-    return { sessionExpired: () => emit("sessionExpired") };
+    return {
+      sessionExpired: () => emit("sessionExpired"),
+      openCustomer,
+    };
   }
 
   return {};
 });
+
+function openCustomer(
+  customerId: string,
+  trigger: globalThis.HTMLButtonElement,
+) {
+  if (administrator.value && customerPanel.value === null) {
+    customerPanel.value = { customerId, trigger };
+  }
+}
+
+async function closeCustomer() {
+  const trigger = customerPanel.value?.trigger;
+
+  customerPanel.value = null;
+  await nextTick();
+  trigger?.focus({ preventScroll: true });
+
+  if (
+    trigger === undefined ||
+    trigger.ownerDocument.activeElement !== trigger
+  ) {
+    content.value?.focus({ preventScroll: true });
+  }
+}
 
 function showAccount(event: MouseEvent) {
   if (
@@ -256,9 +309,7 @@ async function activateSection() {
   const selected = section.value;
 
   activateSectionOwners();
-  globalThis.document.title = route.meta.title
-    ? `${title.value} — ${ADMIN_APP_NAME}`
-    : ADMIN_APP_NAME;
+  globalThis.document.title = formatAppDocumentTitle(route.meta.title);
   await focusSectionAfterRender(selected);
 }
 
@@ -293,11 +344,23 @@ async function focusSectionAfterRender(selected: typeof route.name) {
   content.value?.focus();
 }
 
+const removeModerationGuard = router.beforeResolve(
+  () => !moderationPanel.value?.saving,
+);
+
 watch([section, () => props.session], activateSection, { immediate: true });
+watch(
+  [() => route.fullPath, () => props.session],
+  () => {
+    customerPanel.value = null;
+  },
+  { flush: "sync" },
+);
 onMounted(() => {
   void notifications.offerOnFirstEntry();
 });
 onScopeDispose(() => {
+  removeModerationGuard();
   settings.deactivate();
   catalog.deactivate();
 });

@@ -20,4 +20,11 @@ export const ORDER_TIME_FORMAT = new Intl.DateTimeFormat("ru-RU", {
   timeZone: serviceTimeZone,
 });
 
+export const ORDER_DATE_FORMAT = new Intl.DateTimeFormat("ru-RU", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: serviceTimeZone,
+});
+
 export const STAFF_PHONE_LABEL = /^\+7\d{10}$/u;

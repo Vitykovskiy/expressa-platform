@@ -9,6 +9,9 @@ export type OrderFilter = "all" | "created" | "confirmed" | "ready";
 export interface OrdersPageProps {
   readonly orders: readonly OrderCardModel[];
   readonly filter: OrderFilter;
+  readonly today: string;
+  readonly selectedDate: string;
+  readonly numberSearch: string | null;
   readonly phase: "loading" | "ready" | "error";
   readonly foregroundLoading: boolean;
   readonly readFailure: OperationsReadFailure | null;
@@ -22,6 +25,7 @@ export interface OrdersPageProps {
 
 export interface OrdersPageEmits extends OrderCardEmits {
   selectFilter: [filter: OrderFilter];
+  selectDate: [date: string | null];
   refresh: [];
   returnToQueue: [];
 }

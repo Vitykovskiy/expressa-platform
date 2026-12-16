@@ -1,29 +1,38 @@
-import { toOrderV3ItemDto } from "./order-response.mapper";
+import {
+  throwOrderCommandHttpError,
+  toOrderV3ItemDto,
+} from "./order-response.mapper";
 import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case";
 import { GetActiveOrderCountUseCase } from "../application/get-active-order-count.use-case";
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
+import type { RequestWithId } from "../../platform/observability/request-observability.middleware.types";
+import { clockPort } from "../../auth/application/clock.constants";
+import type { Clock } from "../../auth/application/clock.types";
+import { CancelCustomerOrderUseCase } from "../application/cancel-customer-order.use-case";
 import { toOrderMetadataDto } from "./order-metadata.mapper";
-import type {
-  CustomerOrder,
-  CustomerOrdersCursor,
-} from "../application/order-lifecycle.types";
+import type { CustomerOrder } from "../application/order-lifecycle.types";
 import {
   Body,
   Controller,
   Get,
   Headers,
   Header,
+  HttpCode,
   HttpException,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Query,
+  Req,
   UseGuards,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiHeader,
+  ApiOperation,
+  ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -38,6 +47,7 @@ import { GetOrdersUseCase } from "../application/get-orders.use-case";
 import type { StoredOrder } from "../application/order-unit-of-work.types";
 import { minimumOrderItemQuantity } from "../domain/order.constants";
 import {
+  CustomerOrderBlockedError,
   IdempotencyKeyReusedError,
   OrderCapacityUnavailableError,
   PickupSlotUnavailableError,
@@ -62,7 +72,13 @@ import type {
   CustomerOrdersV3PageDto,
   OrderV3Dto,
 } from "./order-v3.dto.types";
-import { isOrderRequestObject, isOrderUuid } from "./order-request.validation";
+import {
+  encodeCustomerOrdersCursor,
+  isCanonicalTimestamp,
+  isOrderRequestObject,
+  isOrderUuid,
+  readCustomerOrdersCursor,
+} from "./order-request.validation";
 
 @ApiTags("orders-v3")
 @Controller("api/v3/orders")
@@ -75,6 +91,8 @@ export class OrdersV3Controller {
     private readonly getOrders: GetOrdersUseCase,
     private readonly getActiveOrderCount: GetActiveOrderCountUseCase,
     private readonly getPickupSlots: GetPickupSlotsUseCase,
+    private readonly cancelCustomerOrder: CancelCustomerOrderUseCase,
+    @Inject(clockPort) private readonly clock: Clock,
   ) {}
 
   @Get()
@@ -97,11 +115,75 @@ export class OrdersV3Controller {
 
     return {
       orders: page.orders.map(toCustomerDto),
-      nextCursor:
-        page.nextCursor === null
-          ? null
-          : Buffer.from(JSON.stringify(page.nextCursor)).toString("base64url"),
+      nextCursor: encodeCustomerOrdersCursor(page.nextCursor),
     };
+  }
+
+  @Post(":orderId/cancel")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Cancel the customer's own order before acceptance",
+    description:
+      "Cancels an owned CREATED order. The response preserves its stage and includes terminal rejection metadata.",
+  })
+  @ApiParam({ name: "orderId", format: "uuid" })
+  @ApiResponse({ status: 200, type: CustomerOrderV3ResponseDto })
+  @ApiResponse({
+    status: 400,
+    type: ApiHttpErrorDto,
+    description: "VALIDATION_ERROR",
+  })
+  @ApiResponse({ status: 401, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 403, type: ApiHttpErrorDto })
+  @ApiResponse({
+    status: 404,
+    type: ApiHttpErrorDto,
+    description: "ORDER_NOT_FOUND",
+  })
+  @ApiResponse({
+    status: 409,
+    type: ApiHttpErrorDto,
+    description: "ORDER_STAGE_CONFLICT",
+  })
+  async cancel(
+    @Param("orderId") orderId: string,
+    @Body() body: unknown,
+    @CurrentAuth() auth: CurrentAuthData,
+    @Req() request: RequestWithId,
+  ): Promise<CustomerOrderV3Dto> {
+    if (
+      !isOrderUuid(orderId) ||
+      (body !== undefined &&
+        (!isOrderRequestObject(body) || Object.keys(body).length !== 0))
+    ) {
+      throw new HttpException(
+        {
+          code: "VALIDATION_ERROR",
+          message: "Параметры отмены заказа недопустимы.",
+          details: null,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const requestId = request.requestId;
+
+    if (requestId === undefined) {
+      throw new Error("Missing request identity");
+    }
+
+    try {
+      const order = await this.cancelCustomerOrder.execute({
+        customerId: auth.userId,
+        orderId,
+        occurredAt: this.clock.now(),
+        requestId,
+      });
+
+      return toCustomerDto(order);
+    } catch (error) {
+      throwOrderCommandHttpError(error);
+    }
   }
 
   @Get("active-count")
@@ -148,6 +230,11 @@ export class OrdersV3Controller {
   })
   @ApiResponse({ status: 201, type: OrderV3ResponseDto })
   @ApiResponse({
+    status: 403,
+    type: ApiHttpErrorDto,
+    description: "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+  })
+  @ApiResponse({
     status: 409,
     type: ApiHttpErrorDto,
     description:
@@ -171,6 +258,11 @@ export class OrdersV3Controller {
     schema: { type: "string", format: "uuid" },
   })
   @ApiResponse({ status: 201, type: OrderV3ResponseDto })
+  @ApiResponse({
+    status: 403,
+    type: ApiHttpErrorDto,
+    description: "ACCESS_DENIED or CUSTOMER_ORDER_BLOCKED for a new order.",
+  })
   @ApiResponse({
     status: 409,
     type: ApiHttpErrorDto,
@@ -296,61 +388,6 @@ function assertBody(body: unknown): asserts body is CreateOrderV3Body {
   }
 }
 
-function isCanonicalTimestamp(value: unknown): value is string {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-  ) {
-    return false;
-  }
-
-  const parsed = Date.parse(value);
-
-  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
-}
-
-function readCustomerOrdersCursor(value: unknown): CustomerOrdersCursor | null {
-  if (value === undefined) {
-    return null;
-  }
-
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(value)) {
-    throwInvalidCursor();
-  }
-
-  let decoded: unknown;
-
-  try {
-    decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
-  } catch {
-    throwInvalidCursor();
-  }
-
-  if (
-    !isOrderRequestObject(decoded) ||
-    !isOrderUuid(decoded.id) ||
-    typeof decoded.createdAt !== "string" ||
-    decoded.createdAt.startsWith("0000-") ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(decoded.createdAt) ||
-    !isCanonicalTimestamp(decoded.createdAt.slice(0, -4) + "Z")
-  ) {
-    throwInvalidCursor();
-  }
-
-  return { id: decoded.id, createdAt: decoded.createdAt };
-}
-
-function throwInvalidCursor(): never {
-  throw new HttpException(
-    {
-      code: "VALIDATION_ERROR",
-      message: "Не удалось продолжить загрузку истории заказов.",
-      details: null,
-    },
-    HttpStatus.BAD_REQUEST,
-  );
-}
-
 function isItem(value: unknown): boolean {
   if (!isOrderRequestObject(value)) {
     return false;
@@ -411,6 +448,13 @@ function throwOrderError(error: unknown): never {
         details: { itemId: error.itemId },
       },
       HttpStatus.BAD_REQUEST,
+    );
+  }
+
+  if (error instanceof CustomerOrderBlockedError) {
+    throw new HttpException(
+      { code: error.code, message: error.message, details: null },
+      HttpStatus.FORBIDDEN,
     );
   }
 

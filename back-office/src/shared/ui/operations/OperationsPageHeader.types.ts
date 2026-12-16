@@ -7,5 +7,6 @@ export interface OperationsPageHeaderHandle {
 }
 
 export interface OperationsPageAccountActions {
+  readonly name: string | null;
   readonly showAccount: (event: MouseEvent) => void;
 }

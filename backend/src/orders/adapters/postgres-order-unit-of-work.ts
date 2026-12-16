@@ -14,6 +14,7 @@ import { checkoutPostgresClient } from "../../platform/database/postgres-client-
 import { createOrderFingerprint } from "../domain/order-fingerprint";
 import { revalidateOrder } from "../domain/order-revalidation";
 import {
+  CustomerOrderBlockedError,
   OrderCapacityUnavailableError,
   IdempotencyKeyReusedError,
   PickupSlotUnavailableError,
@@ -154,6 +155,7 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
       return { order: existingOrder.order, replayed: true };
     }
 
+    await lockCustomerOrderAdmission(client, command.customerId);
     await client.query(publicMenuAdvisoryLockSql, [catalogAdvisoryLockKey]);
     const catalog = await readCurrentCatalog(
       client,
@@ -213,6 +215,27 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
       pickupSlot: { startsAt: selected.startsAt, endsAt: selected.endsAt },
       serviceDay: candidates.serviceDay,
     };
+  }
+}
+
+async function lockCustomerOrderAdmission(
+  client: TransactionClient,
+  customerId: string,
+): Promise<void> {
+  // Модерация блокирует ту же строку; удерживаем её до фиксации заказа.
+  const result = await client.query<OrderRow>(
+    `SELECT blocked_at IS NOT NULL AS blocked FROM users
+     WHERE id = $1 AND account_context = 'customer' FOR UPDATE`,
+    [customerId],
+  );
+  const blocked = result.rows[0]?.blocked;
+
+  if (typeof blocked !== "boolean") {
+    throw new Error("Missing customer order admission state.");
+  }
+
+  if (blocked) {
+    throw new CustomerOrderBlockedError();
   }
 }
 

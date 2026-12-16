@@ -8,3 +8,8 @@ export interface AppContentEmits {
   logout: [];
   sessionExpired: [];
 }
+
+export interface CustomerPanelOpening {
+  readonly customerId: string;
+  readonly trigger: globalThis.HTMLButtonElement;
+}
