@@ -79,7 +79,8 @@ approve only the deployment job for that commit.
 ### Private first launch
 
 Prepare and verify the [schema-only database](Production-environment-requirements.md#schema-only-initialization)
-before dispatch. Keep `EXPRESSA_PRODUCTION_ENABLED` unset. Cancel any ordinary
+before dispatch. Set both [production origins](Production-environment-requirements.md#production-hosts-and-sms)
+in `runtime.env`. Keep `EXPRESSA_PRODUCTION_ENABLED` unset. Cancel any ordinary
 push run waiting for approval before starting the private run. In **Production
 delivery**, select branch `production` and mode `private-first-fleet`. Verify the
 run's commit and approve the `Production / private-first-fleet` job in the
@@ -93,7 +94,7 @@ the key or sending an SMS, and provisions only the two approved administrator
 accounts in one transaction. An exact existing pair can be accepted on retry.
 
 The job checks both office roots inside the containers and sends
-`Host: admin.eksapressa.ru` to the private admin endpoint. This does not verify
+`Host: admin.ekspressa.ru` to the private admin endpoint. This does not verify
 browser HTTPS for that hostname. If startup fails, it attempts to remove only
 the application services and their outbound bridge. Inspect these resources
 before retrying an interrupted run.
