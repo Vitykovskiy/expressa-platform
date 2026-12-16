@@ -165,6 +165,9 @@ verify_database "$postgres_id"
 if [[ "$mode" == private-first-fleet ]]; then
   [[ "$COMPOSE_PROJECT_NAME" == expressa-production && "$APP_NETWORK" == expressa-production-app ]] ||
     fail 'private first fleet requires the canonical production project and application network'
+  for origin in https://ekspressa.ru https://admin.ekspressa.ru; do
+    [[ ",${CORS_ORIGINS:-}," == *",$origin,"* ]] || fail "private first fleet requires CORS origin $origin"
+  done
   for record in "$state/pending-release" "$state/application-project"; do
     [[ ! -e "$record" && ! -L "$record" ]] || fail 'private first fleet requires an unused release target'
   done
@@ -232,7 +235,7 @@ SQL
       fail 'private first-fleet service has unexpected network or port bindings'
   done
   compose exec -T front wget -q --tries=1 --timeout=5 -O /dev/null http://127.0.0.1:8080/
-  compose exec -T back wget -q --tries=1 --timeout=5 --header='Host: admin.eksapressa.ru' \
+  compose exec -T back wget -q --tries=1 --timeout=5 --header='Host: admin.ekspressa.ru' \
     -O /dev/null http://127.0.0.1:8080/
   # HEAD over verified TLS checks egress without the API key or an SMS request.
   compose exec -T backend /nodejs/bin/node -e '

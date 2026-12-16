@@ -41,14 +41,14 @@ until the domain, TLS, security prerequisites and first release are approved.
 The shared `provision` path inserts the catalog and hours included in the
 migrations. For an empty application use the schema-only path below.
 
-## Admin host and SMS
+## Production hosts and SMS
 
-Configure the private HTTPS route for `admin.eksapressa.ru`. The browser origin
-is `https://admin.eksapressa.ru`; include this exact value in `CORS_ORIGINS`.
-Forward the admin office and its relative `/api` requests through the same
-HTTPS origin. Use an isolated route to verify that hostname and browser origin
-before opening public traffic. DNS and certificate readiness need separate
-verification on the assigned VPS.
+Set `CORS_ORIGINS` to `https://ekspressa.ru,https://admin.ekspressa.ru`. The first
+origin serves the customer office and the second serves the admin office.
+Forward each office and its relative `/api` requests through its own HTTPS
+origin. Use an isolated route to verify hostnames and browser origins before
+opening public traffic. Verify DNS and certificate readiness separately on the
+assigned VPS.
 
 Production uses SMSPilot with `AUTH_SMS_PROVIDER=smspilot` and a current
 production `SMS_PILOT_API_KEY` from protected storage. Supply an approved staff
