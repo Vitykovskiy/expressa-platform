@@ -1,4 +1,10 @@
-import { menuAddons, menuCategories } from "./seed-catalog.constants";
+import {
+  menuAddons,
+  menuCategories,
+  menuCategoryOptionGroups,
+  menuSugarGroupId,
+  menuSugarOptions,
+} from "./seed-catalog.constants";
 import type { CatalogSeed } from "./seed.types";
 
 function menuId(id: number): string {
@@ -59,26 +65,54 @@ function buildCatalogSeed(): CatalogSeed {
     })),
     products,
     productPriceChoices,
-    modifierGroups: menuAddons.map(([id, , name]) => ({
-      id: menuId(id),
-      name,
-      selectionType: "single",
-      minSelect: 0,
-      maxSelect: 1,
-      isActive: true,
-    })),
-    modifierOptions: menuAddons.map(
-      ([groupId, id, groupName, priceDelta, optionName = groupName]) => ({
+    modifierGroups: [
+      ...menuAddons.map(([id, , name]) => ({
         id: menuId(id),
-        groupId: menuId(groupId),
-        name: optionName,
-        priceDelta,
-        sortOrder: 0,
-        isDefault: true,
+        name,
+        selectionType: "single" as const,
+        minSelect: 0,
+        maxSelect: 1,
+        isActive: true,
+      })),
+      {
+        id: menuId(menuSugarGroupId),
+        name: "Сахар",
+        selectionType: "single",
+        minSelect: 1,
+        maxSelect: 1,
+        isActive: true,
+      },
+    ],
+    modifierOptions: [
+      ...menuAddons.map(
+        ([groupId, id, groupName, priceDelta, optionName = groupName]) => ({
+          id: menuId(id),
+          groupId: menuId(groupId),
+          name: optionName,
+          priceDelta,
+          sortOrder: 0,
+          isDefault: true,
+          isAvailable: true,
+        }),
+      ),
+      ...menuSugarOptions.map(([id, name], sortOrder) => ({
+        id: menuId(id),
+        groupId: menuId(menuSugarGroupId),
+        name,
+        priceDelta: 0,
+        sortOrder,
+        isDefault: sortOrder === 0,
         isAvailable: true,
-      }),
+      })),
+    ],
+    categoryModifierGroups: menuCategoryOptionGroups.flatMap(
+      ([categoryId, groupIds]) =>
+        groupIds.map((groupId, sortOrder) => ({
+          categoryId: menuId(categoryId),
+          groupId: menuId(groupId),
+          sortOrder,
+        })),
     ),
-    categoryModifierGroups: [],
   };
 }
 

@@ -9,7 +9,7 @@
     @send-code="requestOtp"
     @update-phone="updatePhone"
   >
-    <template v-if="isProfileAuth" #footer>
+    <template v-if="isProfileAuth && showVersions" #footer>
       <p class="auth-app-version">Версия приложения {{ appVersion }}</p>
     </template>
   </AuthScreen>
@@ -41,6 +41,7 @@ const router = useRouter();
 const sessionStore = useSessionStore();
 const isProfileAuth = inject(profileAuthDialogKey, false);
 const appVersion = import.meta.env.APP_VERSION;
+const showVersions = import.meta.env.VITE_APP_ENV !== "production";
 const phone = shallowRef(sessionStore.pendingPhone ?? "");
 const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);

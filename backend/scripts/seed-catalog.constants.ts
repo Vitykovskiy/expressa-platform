@@ -111,3 +111,17 @@ export const menuAddons = [
   [205, 305, "Налить воды", 40, "Налить воды (горячей или холодной)"],
   [206, 306, "Доп. шот эспрессо", 70],
 ] as const;
+
+export const menuSugarGroupId = 207;
+
+export const menuSugarOptions = [
+  [307, "С сахаром"],
+  [308, "Без сахара"],
+] as const;
+
+export const menuCategoryOptionGroups = [
+  [1, [201, 204]],
+  [2, [menuSugarGroupId]],
+  [5, [menuSugarGroupId, 201, 202, 203, 206]],
+  [6, [menuSugarGroupId, 201, 202, 203, 206]],
+] as const;
