@@ -68,7 +68,7 @@ npm run staff -- upsert --phone +79991234567 --role administrator
 
 `npm run db:init` применяется только к пустой одноразовой базе и завершается
 ошибкой для базы с прикладными таблицами. Он не обновляет и не сохраняет данные.
-Для local/test используется отдельный seed. В development/staging обновление выполняет [поставка](../docs/70-deployment/Operations-runbook.md) через версионные [миграции](migrations/0002-common-seed.sql). Она использует общий исходный каталог и список предустановленных сотрудников.
+Для local/test команда `npm run seed` загружает меню правой створки. Постоянные базы обновляет [поставка](../docs/70-deployment/Operations-runbook.md). Правила загрузки меню для каждой среды описаны в [документации миграций](docs/40-data/PostgreSQL-and-migrations.md#загрузка-меню).
 
 Допустимые роли: `barista`, `administrator`, `customer` (последняя безопасно
 понижает сотрудника). Формат телефона —
