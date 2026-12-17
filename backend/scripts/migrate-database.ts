@@ -193,9 +193,10 @@ async function migrate(
   if (
     mode === "provision-schema" &&
     (process.argv[3] !== undefined ||
-      revisions.length !== schemaOnlyCanonicalPair.length ||
-      !schemaOnlyCanonicalPair.every((revision, index) =>
-        sameRevision(revision, revisions[index]!),
+      !schemaOnlyCanonicalPair.every(
+        (revision, index) =>
+          revisions[index] !== undefined &&
+          sameRevision(revision, revisions[index]),
       ))
   ) {
     throw new MigrationCommandError(
@@ -205,8 +206,18 @@ async function migrate(
 
   const history = await prepareTarget(client, mode);
   const schemaOnlyHistory = history[1]?.name === schemaOnlyRevisionName;
+  // Production reference databases replay the same branch as the live ledger.
+  const productionSchemaReference =
+    process.env.NODE_ENV === "production" &&
+    mode === "provision" &&
+    client.database === "expressa_schema_reference" &&
+    process.argv[3] !== undefined;
 
-  if (mode === "provision-schema" || schemaOnlyHistory) {
+  if (
+    mode === "provision-schema" ||
+    schemaOnlyHistory ||
+    productionSchemaReference
+  ) {
     if (process.env.NODE_ENV !== "production") {
       throw new MigrationCommandError(
         "Schema-only migration history is production-only",
@@ -232,7 +243,10 @@ async function migrate(
     return;
   }
 
-  let limit = revisions.length;
+  let limit =
+    mode === "provision-schema"
+      ? schemaOnlyCanonicalPair.length
+      : revisions.length;
 
   if (process.argv[3] !== undefined) {
     limit = Number(process.argv[3]);
@@ -273,12 +287,14 @@ async function configureMigration(
 ): Promise<void> {
   await client.query(
     `SELECT set_config('expressa.origin', $1, true), set_config('expressa.roster', $2, true),
-            set_config('expressa.incumbent_ids', $3, true), set_config('expressa.new_admin_slots', $4, true)`,
+            set_config('expressa.incumbent_ids', $3, true), set_config('expressa.new_admin_slots', $4, true),
+            set_config('expressa.target', $5, true)`,
     [
       mode === "adopt" ? process.env.NODE_ENV : mode,
       JSON.stringify(getBootstrapAdministrators(process.env)),
       process.env.ADOPTION_STAFF_IDS ?? "",
       process.env.ADOPTION_NEW_ADMIN_SLOTS ?? "",
+      process.env.NODE_ENV,
     ],
   );
   await client.query(await readFile("migration-preservation.sql", "utf8"));

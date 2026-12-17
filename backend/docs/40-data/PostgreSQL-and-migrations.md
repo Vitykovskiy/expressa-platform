@@ -8,6 +8,9 @@ sources:
   - ../../scripts/initialize-database.ts
   - ../../scripts/reset-test-database.ts
   - ../../scripts/seed.ts
+  - ../../migrations/0003-right-shutter-menu.sql
+  - ../../migrations/0004-development-right-shutter-menu.sql
+  - ../../migrations/0005-reset-business-baseline.sql
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
@@ -22,8 +25,8 @@ Production schema-only initialization records the actual name and SHA-256
 of [the order-intake revision](../../schema-only/0002-close-order-intake.sql)
 at ordinal two. Production deployment and inspection recognize that entry
 and validate later ordinals against their canonical SQL files. The initializer
-requires the two reviewed canonical inputs before it can select this alternate
-history. See the [schema-only procedure](../../../docs/70-deployment/Production-environment-requirements.md#schema-only-initialization).
+verifies the two reviewed canonical inputs and executes only the two schema-only
+revisions. See the [schema-only procedure](../../../docs/70-deployment/Production-environment-requirements.md#schema-only-initialization).
 
 Для применённого префикса поставка собирает эталонную схему из неизменяемых ревизий. Сверка охватывает [определение журнала](../../migration-ledger.sql). Внутри транзакции каждой новой ревизии [правила сохранения](../../migration-preservation.sql) фиксируют прежний набор столбцов и строки. Добавление поля допускается, переименование сохраняет связь представления с колонкой. Для согласованного изменения представления данных ревизия явно задаёт эквивалентность через `pg_temp.after_<таблица>` или преобразует только затронутые значения `pg_temp.before_<таблица>`. Для изменения типа или удаления столбца сначала снимите зависимость временного представления, затем восстановите прежнюю проекцию через новые значения. Проверка с `EXCEPT ALL` до фиксации сохраняет в том числе кратность записей. У версии 0002 разрешённый эффект ограничен полем `archived_at` точно распознанного исходного меню.
 
@@ -31,7 +34,16 @@ history. See the [schema-only procedure](../../../docs/70-deployment/Production-
 фиксируются в собственных транзакционных границах. [Catalog runner](../../src/catalog/adapters/postgres-catalog-command.runner.ts),
 [Order unit of work](../../src/orders/adapters/postgres-order-unit-of-work.ts).
 
-Ревизия 0002 устанавливает каноничное клиентское меню и начальных сотрудников один раз. Дальнейшие изменения каталога, ролей и блокировок сохраняются при повторной поставке.
+## Загрузка меню
+
+- Local/test получают меню правой створки через `npm run seed` после инициализации пустой базы.
+- В staging [ревизия 0003](../../migrations/0003-right-shutter-menu.sql) архивирует прежний опубликованный каталог и устанавливает меню правой створки. История заказов и отдельные черновики сохраняются.
+- В production ревизия 0003 загружает меню при пустом каталоге, выключенном приёме заказов и наличии `0002-close-order-intake.sql` в журнале. Ревизия применяется в составе согласованного выпуска.
+- В development [ревизия 0004](../../migrations/0004-development-right-shutter-menu.sql) архивирует прежнее опубликованное меню и загружает тот же каталог, что и в staging. История заказов и отдельные черновики сохраняются. В staging и production ревизия 0004 фиксируется в журнале без изменения каталога.
+
+В новом меню шесть платных дополнений. Администратор назначает их категориям, чтобы они появились при заказе. Повторная поставка пропускает применённые ревизии и сохраняет последующие ручные правки.
+
+[Ревизия 0005](../../migrations/0005-reset-business-baseline.sql) выполняет согласованный одноразовый сброс во всех трёх средах после резервного копирования и проверки восстановления штатной поставкой. Она загружает меню правой створки, восстанавливает двух заданных администраторов и очищает прежний каталог, клиентские учётные записи, заказы, историю и сессии. Значения настроек среды сохраняются. При отсутствии расписания устанавливается исходное. Повторная поставка пропускает ревизию по журналу.
 
 В `product_price_choices.portion_label` хранится непустая текстовая подпись до
 120 символов. Частичный уникальный индекс исключает совпадение нормализованных
