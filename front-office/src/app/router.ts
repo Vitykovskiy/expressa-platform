@@ -119,6 +119,7 @@ const customerNavigationGuard: NavigationGuard = async (to) => {
       getSessionDependencies().now(),
       to.query.returnTo,
       window.location.origin,
+      sessionStore.otpDeliveryUnconfirmed,
     );
 
     if (redirect !== null) {

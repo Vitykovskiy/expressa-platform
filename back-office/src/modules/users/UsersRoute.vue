@@ -18,7 +18,7 @@
       @open-create="users.openCreate"
       @open-role="openRole"
       @open-access="openAccess"
-      @customer-block="(id, trigger) => emit('openCustomer', id, trigger)"
+      @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
       @close-dialog="users.closeDialog"
       @submit="users.submit"
       @update-draft="users.updateDraft"

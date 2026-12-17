@@ -81,7 +81,7 @@
           v-for="customer in props.customers"
           :key="customer.id"
           :customer="customer"
-          @block="(id, trigger) => emit('customerBlock', id, trigger)"
+          @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
         />
       </ul>
       <OperationsScreenState

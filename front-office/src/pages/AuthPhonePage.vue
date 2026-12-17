@@ -61,7 +61,7 @@ let pageActive = true;
 const { sampledAt, refreshClock } = useOtpClock();
 const contextDescription = computed(getContextDescription);
 const canResumeOtp = computed(() =>
-  sessionStore.hasUsableOtp(phone.value, sampledAt.value),
+  sessionStore.canEnterOtp(phone.value, sampledAt.value),
 );
 const resendRemainingSeconds = computed(() =>
   sessionStore.otpResendSeconds(phone.value, sampledAt.value),
@@ -98,18 +98,22 @@ async function requestOtp(): Promise<void> {
       isLoading.value = true;
       await sessionStore.requestOtp(phone.value);
     }
-
+  } catch (error) {
     if (!pageActive || sessionStore.generation !== generation) {
       return;
     }
 
-    await openCodePage();
-  } catch (error) {
-    if (pageActive && sessionStore.generation === generation) {
+    if (!sessionStore.resumeOtp(phone.value)) {
       notify(getOtpRequestErrorMessage(error));
+
+      return;
     }
   } finally {
     isLoading.value = false;
+  }
+
+  if (pageActive && sessionStore.generation === generation) {
+    await openCodePage();
   }
 }
 
