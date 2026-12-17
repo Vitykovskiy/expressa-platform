@@ -10,6 +10,7 @@ sources:
   - ../../scripts/seed.ts
   - ../../migrations/0003-right-shutter-menu.sql
   - ../../migrations/0004-development-right-shutter-menu.sql
+  - ../../migrations/0005-reset-business-baseline.sql
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
@@ -42,7 +43,7 @@ revisions. See the [schema-only procedure](../../../docs/70-deployment/Productio
 
 В новом меню шесть платных дополнений. Администратор назначает их категориям, чтобы они появились при заказе. Повторная поставка пропускает применённые ревизии и сохраняет последующие ручные правки.
 
-Прежний путь production `provision` с `0002-common-seed.sql` сохраняет исходное меню и расписание из этой ревизии.
+[Ревизия 0005](../../migrations/0005-reset-business-baseline.sql) выполняет согласованный одноразовый сброс во всех трёх средах после резервного копирования и проверки восстановления штатной поставкой. Она загружает меню правой створки, восстанавливает двух заданных администраторов и очищает прежний каталог, клиентские учётные записи, заказы, историю и сессии. Значения настроек среды сохраняются. При отсутствии расписания устанавливается исходное. Повторная поставка пропускает ревизию по журналу.
 
 В `product_price_choices.portion_label` хранится непустая текстовая подпись до
 120 символов. Частичный уникальный индекс исключает совпадение нормализованных
