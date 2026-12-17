@@ -87,6 +87,7 @@
 </template>
 
 <script setup lang="ts">
+import type { AccessTokenSource } from "../../../shared/api/request.types";
 import {
   computed,
   nextTick,
@@ -104,7 +105,7 @@ import type { CustomerOrder } from "../users.types";
 
 const props = defineProps<{
   readonly customerId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }>();
 const emit = defineEmits<{ sessionExpired: [] }>();
 const controller = new AbortController();

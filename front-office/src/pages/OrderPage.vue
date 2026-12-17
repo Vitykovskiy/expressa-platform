@@ -300,7 +300,6 @@ async function loadOrder(mode: OrderReadMode): Promise<void> {
     const nextOrder = await sessionStore.readProtected(
       (accessToken) => ordersApi.getOrder(accessToken, orderId),
       ownsRead,
-      clearOrderForSessionBoundary,
     );
 
     if (!ownsRead()) {

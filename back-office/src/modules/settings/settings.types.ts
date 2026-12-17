@@ -1,3 +1,5 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export interface DailyHours {
   readonly opensAt: string;
   readonly closesAt: string;
@@ -15,7 +17,7 @@ export interface SettingsDraft {
 
 export interface SettingsContext {
   readonly identityId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }
 
 export type SettingsReadOutcome =

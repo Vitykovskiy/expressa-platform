@@ -1,3 +1,5 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export interface PushProof {
   readonly endpoint: string;
   readonly keys: { readonly p256dh: string; readonly auth: string };
@@ -23,7 +25,7 @@ export type PushOutcome<T> =
 
 export interface PushContext {
   readonly identityId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }
 
 export interface PushCommand {

@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import { isStaffAccessDenied } from "../../shared/api/http-error";
 import { PUSH_ENDPOINT, PUSH_UUID } from "./notifications.constants";
@@ -9,7 +10,7 @@ import type {
 } from "./notifications.types";
 
 export async function readPushKey(
-  accessToken: string,
+  accessToken: AccessTokenSource,
 ): Promise<PushOutcome<string>> {
   const result = await requestApi(`${PUSH_ENDPOINT}/public-key`, {
     method: "GET",
@@ -39,7 +40,7 @@ export async function readPushKey(
 }
 
 export async function inspectPush(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   proof: PushProof,
 ): Promise<PushOutcome<PushInspection>> {
   const result = await requestApi(`${PUSH_ENDPOINT}/subscriptions/inspect`, {
@@ -99,7 +100,7 @@ function parsePushInspection(body: unknown): PushInspection | null {
 }
 
 export async function changePush(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   command: PushCommand,
 ): Promise<PushOutcome<PushInspection>> {
   const body = {

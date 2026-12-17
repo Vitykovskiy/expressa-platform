@@ -1,13 +1,11 @@
-import type { ApiClient } from "@/shared/api/client";
 import type { OrderNotificationsDependencies } from "./order-notifications.store.types";
 
 let dependencies: OrderNotificationsDependencies | undefined;
 
 export function configureOrderNotificationsDependencies(
-  apiClient: ApiClient,
-  readProtected: OrderNotificationsDependencies["readProtected"],
+  next: OrderNotificationsDependencies,
 ): void {
-  dependencies = { apiClient, readProtected };
+  dependencies = next;
 }
 
 export function getOrderNotificationsDependencies(): OrderNotificationsDependencies {

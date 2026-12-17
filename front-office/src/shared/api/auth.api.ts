@@ -17,25 +17,31 @@ export function createAuthApi(client: ApiRequestClient): AuthApi {
         expectedStatus: authStatuses.requestOtp,
       }),
     verifyOtp: (phone, code) =>
-      client.request(authPaths.verifyOtp, isAccessSession, {
-        body: { phone, code, context: "customer" },
-        credentials: "include",
-        method: "POST",
-        expectedStatus: authStatuses.success,
-      }),
+      withRefreshCookie(() =>
+        client.request(authPaths.verifyOtp, isAccessSession, {
+          body: { phone, code, context: "customer" },
+          credentials: "include",
+          method: "POST",
+          expectedStatus: authStatuses.success,
+        }),
+      ),
     refresh: () =>
-      client.request(authPaths.refresh, isAccessSession, {
-        credentials: "include",
-        method: "POST",
-        expectedStatus: authStatuses.success,
-      }),
+      withRefreshCookie(() =>
+        client.request(authPaths.refresh, isAccessSession, {
+          credentials: "include",
+          method: "POST",
+          expectedStatus: authStatuses.success,
+        }),
+      ),
     logout: (pushSubscription) =>
-      client.request(authPaths.logout, isEmptyResponse, {
-        body: { pushSubscription },
-        credentials: "include",
-        method: "POST",
-        expectedStatus: authStatuses.logout,
-      }),
+      withRefreshCookie(() =>
+        client.request(authPaths.logout, isEmptyResponse, {
+          body: { pushSubscription },
+          credentials: "include",
+          method: "POST",
+          expectedStatus: authStatuses.logout,
+        }),
+      ),
     getCurrentUser: (accessToken) =>
       client.request(authPaths.currentUser, isCurrentUserProfile, {
         headers: bearerHeaders(accessToken),
@@ -43,6 +49,15 @@ export function createAuthApi(client: ApiRequestClient): AuthApi {
         expectedStatus: authStatuses.success,
       }),
   };
+}
+
+// Ротация cookie и выход должны дождаться записи cookie другой вкладки.
+function withRefreshCookie<T>(request: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+
+  return locks
+    ? locks.request("expressa-customer-refresh-cookie", request)
+    : request();
 }
 
 function isAccessSession(value: unknown): value is AccessSession {

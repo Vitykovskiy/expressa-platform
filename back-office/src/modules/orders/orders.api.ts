@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import {
   isStaffAccessDenied,
@@ -20,7 +21,7 @@ import type {
 } from "./orders.types";
 
 export async function readOrders(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   query: OrdersQuery,
   signal: AbortSignal,
 ): Promise<OrdersReadOutcome> {
@@ -76,7 +77,7 @@ export async function readOrders(
 }
 
 export async function readOrder(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   id: string,
   signal: AbortSignal,
 ): Promise<OrderReadOutcome> {
@@ -112,7 +113,7 @@ export async function readOrder(
 }
 
 export async function sendOrderCommand(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   order: OrderRecord,
   action: OrderAction,
   reason: string,
