@@ -53,8 +53,9 @@ export function getOtpCodeEntryRedirect(
   observedAt: number,
   returnTo: unknown,
   origin: string,
+  deliveryUnconfirmed = false,
 ) {
-  if (expiresAt !== null && observedAt < expiresAt) {
+  if (deliveryUnconfirmed || (expiresAt !== null && observedAt < expiresAt)) {
     return null;
   }
 

@@ -15,7 +15,7 @@
     @create="openCreate"
     @role="openRole"
     @access="openAccess"
-    @customer-block="(id, trigger) => emit('customerBlock', id, trigger)"
+    @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
     @retry="emit('retry')"
   />
   <AddUserDialog

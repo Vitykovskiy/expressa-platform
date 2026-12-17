@@ -146,6 +146,10 @@ the current block. Missing legacy proof gives null. Unknown, unregistered or
 staff UUIDs return `404 USER_NOT_FOUND`. The administrator read excludes raw
 audit, unrelated actions and request IDs.
 
+`blockReason` и `history` возвращаются только в этой административной
+проекции. Клиентские API не должны включать эти данные ни в успешные
+ответы, ни в ошибки. См. [доменное правило доступа](../30-domain/Identity-and-access.md#рабочий-доступ-и-глобальная-блокировка).
+
 Enrollment использует staff-аккаунт с указанным телефоном или создаёт новый.
 Отличающееся имя staff-аккаунта даёт `409 USER_NAME_CONFLICT`.
 Существующий employee, в том числе отключённый, даёт `409 USER_PHONE_CONFLICT`.

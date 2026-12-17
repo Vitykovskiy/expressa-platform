@@ -5,6 +5,7 @@ export type SessionStatus = "unknown" | "anonymous" | "authenticated";
 export interface OtpRequestState {
   expiresAt: number | null;
   cooldownUntil: number;
+  deliveryUnconfirmed: boolean;
 }
 
 export interface CustomerSessionProfile {

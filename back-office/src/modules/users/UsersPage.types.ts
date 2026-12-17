@@ -18,7 +18,7 @@ export interface UsersPageProps
 
 export interface UsersPageEmits extends Pick<
   UsersContentEmits,
-  "update:tab" | "update:query" | "update:filter" | "customerBlock" | "retry"
+  "update:tab" | "update:query" | "update:filter" | "openCustomer" | "retry"
 > {
   submit: [];
   openCreate: [];

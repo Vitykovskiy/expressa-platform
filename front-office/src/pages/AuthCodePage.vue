@@ -3,6 +3,11 @@
     :state="authState"
     :is-loading="isLoading"
     :is-resending="isResending"
+    :context-description="
+      sessionStore.otpDeliveryUnconfirmed
+        ? sessionMessages.otpDeliveryUnconfirmed
+        : undefined
+    "
     :otp="otp"
     :resend-remaining-seconds="resendRemainingSeconds"
     @back-to-phone="backToPhone"
@@ -57,6 +62,7 @@ const entryRedirect = getOtpCodeEntryRedirect(
   refreshClock(),
   route.query.returnTo,
   window.location.origin,
+  sessionStore.otpDeliveryUnconfirmed,
 );
 
 if (entryRedirect !== null) {
