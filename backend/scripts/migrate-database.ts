@@ -269,7 +269,17 @@ async function migrate(
     if (mode === "provision-schema") {
       await client.query(revision.sql);
     } else {
-      await migratePreservingData(client, revision, mode);
+      const closesReferenceOrderIntake =
+        productionSchemaReference &&
+        revision.version === 2 &&
+        revision.name === schemaOnlyRevisionName;
+
+      await migratePreservingData(
+        client,
+        revision,
+        mode,
+        closesReferenceOrderIntake,
+      );
     }
 
     await client.query(
@@ -304,10 +314,19 @@ async function migratePreservingData(
   client: Client,
   revision: MigrationRevision,
   mode: MigrationMode,
+  closesReferenceOrderIntake: boolean,
 ): Promise<void> {
   await client.query("SELECT pg_temp.capture_records()");
   if (!(revision.version === 1 && mode === "adopt")) {
     await client.query(revision.sql);
+  }
+
+  if (closesReferenceOrderIntake) {
+    await client.query(`
+      UPDATE pg_temp.before_service_settings
+      SET value = false
+      WHERE key = 'accepts_new_orders' AND value IS TRUE
+    `);
   }
 
   await client.query("SELECT pg_temp.confirm_records()");
