@@ -1,3 +1,5 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export interface EmployeeMembership {
   readonly role: "barista" | "administrator";
   readonly accessEnabled: boolean;
@@ -16,8 +18,7 @@ export interface StaffSession {
     readonly name: string | null;
     readonly employee: Pick<EmployeeMembership, "role">;
   };
-  readonly accessToken: string;
-  readonly accessTokenExpiresAt: number;
+  readonly accessToken: AccessTokenSource;
 }
 
 export type SessionState =
@@ -45,3 +46,12 @@ export interface LogoutPushProof {
 export type LogoutProofSupplier = (
   signal: AbortSignal,
 ) => Promise<LogoutPushProof | null>;
+
+export type StaffAuthorization =
+  | {
+      readonly kind: "staff";
+      readonly identity: StaffSession["identity"];
+      readonly accessToken: string;
+      readonly expiresAt: number;
+    }
+  | Exclude<SessionOutcome, { kind: "staff" }>;

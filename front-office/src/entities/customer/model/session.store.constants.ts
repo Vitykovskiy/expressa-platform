@@ -29,6 +29,7 @@ export const sessionErrorCodes = {
 
 export const initialSessionState: SessionState = {
   accessToken: null,
+  accessTokenExpiresAt: 0,
   generation: 0,
   currentUser: null,
   errorMessage: null,

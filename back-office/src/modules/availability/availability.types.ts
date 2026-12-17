@@ -1,5 +1,7 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export interface AvailabilityContext {
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
   readonly identityId: string;
 }
 

@@ -1,3 +1,5 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export type OrderStage =
   "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
 export type OrdersView = "all" | "new" | "confirmed" | "ready";
@@ -7,7 +9,7 @@ export type OrderPickupMode = "scheduled" | "asap";
 
 export interface OrdersContext {
   readonly identityId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }
 
 export type QueueReadMode = "foreground" | "background" | "recover-dialog";

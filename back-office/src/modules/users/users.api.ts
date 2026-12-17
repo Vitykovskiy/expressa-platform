@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import {
   isStaffAccessDenied,
@@ -34,7 +35,7 @@ import type {
 } from "./users.types";
 
 export async function readEmployees(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   query: EmployeesQuery,
   signal: AbortSignal,
 ): Promise<EmployeesReadOutcome> {
@@ -73,7 +74,7 @@ export async function readEmployees(
 }
 
 export async function readCustomers(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   search: string,
   signal: AbortSignal,
 ): Promise<CustomersReadOutcome> {
@@ -102,7 +103,7 @@ export async function readCustomers(
 }
 
 export async function readCustomerDetails(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   customerId: string,
   signal: AbortSignal,
 ): Promise<CustomerDetailsOutcome> {
@@ -141,7 +142,7 @@ export async function readCustomerDetails(
 }
 
 export async function readCustomerOrders(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   customerId: string,
   cursor: string | null,
   signal: AbortSignal,
@@ -171,7 +172,7 @@ export async function readCustomerOrders(
 async function requestDirectory(
   endpoint: string,
   parameters: URLSearchParams,
-  accessToken: string,
+  accessToken: AccessTokenSource,
   signal: AbortSignal,
 ): Promise<DirectoryReadResponse> {
   const path = parameters.size === 0 ? endpoint : `${endpoint}?${parameters}`;
@@ -195,7 +196,7 @@ async function requestDirectory(
 }
 
 export async function sendUsersCommand(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   command: UsersCommand,
   signal: AbortSignal,
 ): Promise<UsersCommandOutcome> {

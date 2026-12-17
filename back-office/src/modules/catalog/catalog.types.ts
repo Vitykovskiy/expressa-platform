@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import type { CatalogPricedChoice } from "./catalog-pricing.types";
 
 export interface CatalogCategory {
@@ -52,7 +53,7 @@ export interface CatalogData {
 
 export interface CatalogContext {
   readonly identityId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }
 
 export type CatalogTarget =

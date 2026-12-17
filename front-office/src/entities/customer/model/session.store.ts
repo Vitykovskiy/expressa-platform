@@ -24,7 +24,6 @@ import type {
   CustomerSessionProfile,
   OtpRequestState,
   ProtectedReadLiveness,
-  ProtectedReadRecoveryStart,
   SessionState,
 } from "./session.store.types";
 
@@ -62,16 +61,15 @@ export const useSessionStore = defineStore("session", {
     async completeRegistration(
       name: string,
       complete: CompleteCustomerRegistration,
-      onSessionRejected: () => void,
+      isLive: ProtectedReadLiveness,
     ): Promise<boolean> {
       if (this.registrationPending || logoutPromises.has(this)) {
         return false;
       }
 
       const user = this.currentProfile;
-      const accessToken = this.accessToken;
 
-      if (user === null || accessToken === null) {
+      if (user === null || this.accessToken === null) {
         throw new Error(sessionMessages.completeRegistration);
       }
 
@@ -82,13 +80,17 @@ export const useSessionStore = defineStore("session", {
       const generation = this.generation;
 
       this.registrationPending = true;
+      let accessToken: string | null = null;
+
       try {
+        accessToken = await this.requireAccessToken();
+        if (!isLive() || !this.ownsProtectedRead(generation, user.id)) {
+          return false;
+        }
+
         const registered = await complete(accessToken, name);
 
-        if (
-          !this.ownsProtectedRead(generation, user.id) ||
-          this.accessToken !== accessToken
-        ) {
+        if (!this.ownsProtectedRead(generation, user.id)) {
           return false;
         }
 
@@ -109,18 +111,15 @@ export const useSessionStore = defineStore("session", {
         return true;
       } catch (error) {
         if (
-          !this.ownsProtectedRead(generation, user.id) ||
-          this.accessToken !== accessToken
+          accessToken !== null &&
+          isUnauthorized(error) &&
+          this.ownsProtectedRead(generation, user.id)
         ) {
-          return false;
-        }
-
-        if (
-          error instanceof ApiError &&
-          (error.status === 401 || error.status === 403)
-        ) {
-          this.clear();
-          onSessionRejected();
+          try {
+            await this.requireAccessToken(accessToken);
+          } catch {
+            // Ошибка сохранения уже обрабатывается формой.
+          }
         }
 
         throw error;
@@ -259,6 +258,7 @@ export const useSessionStore = defineStore("session", {
 
       this.registrationPending = false;
       this.accessToken = null;
+      this.accessTokenExpiresAt = 0;
       this.currentUser = null;
       this.status = sessionStatuses.anonymous;
 
@@ -267,7 +267,7 @@ export const useSessionStore = defineStore("session", {
           getSessionDependencies().authApi.verifyOtp(phone, code),
         );
 
-        await this.authenticate(accessSession.accessToken, generation);
+        await this.authenticate(accessSession, generation);
         if (this.generation !== generation) {
           return;
         }
@@ -338,10 +338,8 @@ export const useSessionStore = defineStore("session", {
         return;
       }
 
-      const generation = ++this.generation;
+      const generation = this.generation;
 
-      this.registrationPending = false;
-      this.status = sessionStatuses.unknown;
       this.errorMessage = null;
 
       try {
@@ -349,7 +347,7 @@ export const useSessionStore = defineStore("session", {
           getSessionDependencies().authApi.refresh(),
         );
 
-        await this.authenticate(accessSession.accessToken, generation);
+        await this.authenticate(accessSession, generation);
       } catch (error) {
         if (this.generation !== generation) {
           return;
@@ -364,25 +362,43 @@ export const useSessionStore = defineStore("session", {
         this.errorMessage = getErrorMessage("restore", error);
       }
     },
-    async authenticate(accessToken: string, generation: number): Promise<void> {
+    async authenticate(
+      session: AccessSession,
+      generation: number,
+    ): Promise<void> {
       if (logoutPromises.has(this)) {
         return;
       }
 
-      const currentUser =
-        await getSessionDependencies().authApi.getCurrentUser(accessToken);
+      const { authApi, now } = getSessionDependencies();
+      const expiresAt = now() + session.expiresInSeconds * 1000;
+      const previous = this.currentUser;
+      const currentUser = await authApi.getCurrentUser(session.accessToken);
 
       if (this.generation !== generation) {
         return;
       }
 
-      if (currentUser.context !== "customer") {
+      const activeProfile = this.currentUser;
+
+      if (
+        currentUser.context !== "customer" ||
+        (activeProfile !== null && activeProfile.id !== currentUser.id)
+      ) {
         this.clear();
         throw new Error(sessionMessages.contextRejected);
       }
 
-      this.accessToken = accessToken;
-      this.currentUser = toCustomerSessionProfile(currentUser);
+      this.accessToken = session.accessToken;
+      this.accessTokenExpiresAt = expiresAt;
+      // Сохранение имени могло завершиться после начала чтения /me.
+      const completedDuringRefresh =
+        activeProfile !== previous && activeProfile?.registered === true;
+
+      if (currentUser.customer !== null || !completedDuringRefresh) {
+        this.currentUser = toCustomerSessionProfile(currentUser);
+      }
+
       this.status = sessionStatuses.authenticated;
     },
     async requestAccessSession(
@@ -404,93 +420,81 @@ export const useSessionStore = defineStore("session", {
         }
       }
     },
-    async readProtected<T>(
-      read: (accessToken: string) => Promise<T>,
-      isLive: ProtectedReadLiveness = () => true,
-      onRecoveryStart: ProtectedReadRecoveryStart = () => {
-        // Consumer без отдельного loading-состояния не требует побочного действия.
-      },
-    ): Promise<T> {
-      const accessToken = this.accessToken;
+    async requireAccessToken(rejectedToken?: string): Promise<string> {
       const accountId = this.currentUser?.id ?? null;
       const generation = this.generation;
 
-      if (accessToken === null) {
-        throw new Error(sessionMessages.operationFailed);
+      if (
+        accountId === null ||
+        !this.ownsProtectedRead(generation, accountId)
+      ) {
+        throw new Error(sessionMessages.restore);
       }
 
+      if (rejectedToken !== undefined && this.accessToken === rejectedToken) {
+        this.accessTokenExpiresAt = 0;
+      }
+
+      const { now } = getSessionDependencies();
+
+      if (this.restorePromise !== null || this.accessTokenExpiresAt <= now()) {
+        await this.bootstrap();
+      }
+
+      if (
+        !this.ownsProtectedRead(generation, accountId) ||
+        this.accessToken === null ||
+        this.accessTokenExpiresAt <= now()
+      ) {
+        throw new Error(sessionMessages.restore);
+      }
+
+      return this.accessToken;
+    },
+    async readProtected<T>(
+      read: (accessToken: string) => Promise<T>,
+      isLive: ProtectedReadLiveness = () => true,
+    ): Promise<T> {
+      const accountId = this.currentUser?.id ?? null;
+      const generation = this.generation;
+      const ownsRead = () =>
+        isLive() && this.ownsProtectedRead(generation, accountId);
+
+      const accessToken = await this.requireAccessToken();
+
+      if (!ownsRead()) {
+        throw new Error(sessionMessages.restore);
+      }
+
+      let result: T;
+
       try {
-        const result = await read(accessToken);
-
-        if (!isLive() || !this.ownsProtectedRead(generation, accountId)) {
-          throw new Error(sessionMessages.restore);
-        }
-
-        return result;
+        result = await read(accessToken);
       } catch (error) {
-        if (!isUnauthorized(error)) {
+        if (!isUnauthorized(error) || !ownsRead()) {
           throw error;
         }
+
+        const refreshedToken = await this.requireAccessToken(accessToken);
+
+        if (!ownsRead()) {
+          throw new Error(sessionMessages.restore, { cause: error });
+        }
+
+        result = await read(refreshedToken);
       }
 
-      const sharesInFlightRefresh =
-        this.restorePromise !== null &&
-        this.accessToken === accessToken &&
-        (this.currentUser?.id ?? null) === accountId;
-
-      if (
-        !isLive() ||
-        (!this.ownsProtectedRead(generation, accountId) &&
-          !sharesInFlightRefresh)
-      ) {
+      if (!ownsRead()) {
         throw new Error(sessionMessages.restore);
       }
 
-      onRecoveryStart();
-      await this.bootstrap();
-      const refreshedAccessToken = this.accessToken;
-
-      if (
-        this.status !== sessionStatuses.authenticated ||
-        refreshedAccessToken === null ||
-        (this.currentUser?.id ?? null) !== accountId ||
-        (this.generation !== generation && this.generation !== generation + 1)
-      ) {
-        throw new Error(sessionMessages.restore);
-      }
-
-      const refreshedGeneration = this.generation;
-
-      try {
-        if (!isLive()) {
-          throw new Error(sessionMessages.restore);
-        }
-
-        const result = await read(refreshedAccessToken);
-
-        if (
-          !isLive() ||
-          !this.ownsProtectedRead(refreshedGeneration, accountId)
-        ) {
-          throw new Error(sessionMessages.restore);
-        }
-
-        return result;
-      } catch (error) {
-        if (
-          isUnauthorized(error) &&
-          this.ownsProtectedRead(refreshedGeneration, accountId)
-        ) {
-          this.clear();
-        }
-
-        throw error;
-      }
+      return result;
     },
     ownsProtectedRead(generation: number, accountId: string | null): boolean {
       return (
         this.generation === generation &&
-        (this.currentUser?.id ?? null) === accountId
+        (this.currentUser?.id ?? null) === accountId &&
+        !logoutPromises.has(this)
       );
     },
     clearOtpRequest(): void {

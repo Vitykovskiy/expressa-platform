@@ -43,7 +43,7 @@ export function useApplicationDomains(
         return;
       }
 
-      // Роль и token отзывают прежний контекст, даже если ID сотрудника не изменился.
+      // Новый владелец доступа завершает прежний рабочий контекст.
       clearProtectedDomains();
     },
     { flush: "sync" },

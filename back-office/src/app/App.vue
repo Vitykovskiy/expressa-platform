@@ -97,7 +97,6 @@ let selectedIntentConsumption: Promise<boolean> | null = null;
 let bindingEpoch = 0;
 let receptionEpoch = 0;
 let disposed = false;
-let recoveringStaffSession = false;
 
 const staffSession = computed(() =>
   session.state.kind === "staff" ? session.state.session : null,
@@ -139,7 +138,7 @@ const sessionKey = computed(() => {
   }
 
   // Тот же ключ завершает работу нативных обработчиков и уничтожает сохранённые рабочие страницы.
-  return `${current.identity.id}:${current.identity.employee.role}:${current.accessToken}`;
+  return `${current.identity.id}:${current.identity.employee.role}`;
 });
 
 const navigationBusy = computed(
@@ -456,27 +455,10 @@ async function openNotification(noticeId: string | number) {
 }
 
 function recoverStaffSession() {
-  if (session.state.kind !== "staff") {
-    return;
-  }
-
-  recoveringStaffSession = true;
-
-  // Не обновляем cookie в фоне из-за истёкшего токена в запросе раздела.
-  if (globalThis.document.visibilityState === "visible") {
-    void restoreSession();
-  }
-}
-
-function resumeStaffSession() {
   const current = staffSession.value;
 
-  if (current === null) {
-    return;
-  }
-
-  if (recoveringStaffSession || current.accessTokenExpiresAt <= Date.now()) {
-    recoverStaffSession();
+  if (current !== null && globalThis.document.visibilityState === "visible") {
+    void current.accessToken();
   }
 }
 
@@ -530,15 +512,6 @@ async function restoreSession() {
   }
 
   restorePhase.value = "settled";
-
-  if (
-    recoveringStaffSession &&
-    (outcome.kind === "anonymous" || outcome.kind === "denied")
-  ) {
-    notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
-  }
-
-  recoveringStaffSession = false;
 }
 
 watch(
@@ -546,6 +519,10 @@ watch(
   (kind, previous) => {
     if (kind === "staff" || previous === "staff") {
       notice.clear();
+    }
+
+    if (previous === "staff" && (kind === "anonymous" || kind === "denied")) {
+      notice.show("error", STAFF_SESSION_EXPIRED_MESSAGE, "auth");
     }
 
     if (kind !== "staff") {
@@ -604,8 +581,8 @@ if ("serviceWorker" in globalThis.navigator) {
 }
 
 onMounted(() => {
-  globalThis.document.addEventListener("visibilitychange", resumeStaffSession);
-  globalThis.addEventListener("pageshow", resumeStaffSession);
+  globalThis.document.addEventListener("visibilitychange", recoverStaffSession);
+  globalThis.addEventListener("pageshow", recoverStaffSession);
   void restoreSession();
 });
 
@@ -616,9 +593,9 @@ onScopeDispose(() => {
   removeNavigationComplete();
   globalThis.document.removeEventListener(
     "visibilitychange",
-    resumeStaffSession,
+    recoverStaffSession,
   );
-  globalThis.removeEventListener("pageshow", resumeStaffSession);
+  globalThis.removeEventListener("pageshow", recoverStaffSession);
   notice.clear();
 
   if ("serviceWorker" in globalThis.navigator) {

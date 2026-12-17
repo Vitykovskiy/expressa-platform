@@ -2,7 +2,6 @@ import type { OrderNotificationsState } from "./order-notifications.store.types"
 
 export const initialOrderNotificationsState: OrderNotificationsState = {
   accountId: null,
-  accessToken: null,
   generation: 0,
   association: null,
   operation: null,

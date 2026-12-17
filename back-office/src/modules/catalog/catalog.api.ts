@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import {
   isStaffAccessDenied,
@@ -31,7 +32,7 @@ import type {
 } from "./catalog.api.types";
 
 export async function readCatalog(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   signal: AbortSignal,
 ): Promise<CatalogReadOutcome> {
   const result = await requestApi(CATALOG_ENDPOINT, {
@@ -58,7 +59,7 @@ export async function readCatalog(
 }
 
 export async function writeCatalog(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   command: CatalogCommand,
   signal: AbortSignal,
 ): Promise<CatalogWriteOutcome> {
@@ -108,7 +109,7 @@ export async function writeCatalog(
 }
 
 async function sendCatalogCommand(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   command: CatalogCommand,
   signal: AbortSignal,
 ): Promise<ApiResult> {

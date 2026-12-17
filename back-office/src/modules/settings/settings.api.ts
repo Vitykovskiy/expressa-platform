@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import {
   isStaffAccessDenied,
@@ -14,7 +15,7 @@ import type {
 } from "./settings.types";
 
 export async function readSettings(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   signal: AbortSignal,
 ): Promise<SettingsReadOutcome> {
   const result = await requestApi(SETTINGS_ENDPOINT, {
@@ -37,7 +38,7 @@ export async function readSettings(
 }
 
 export async function saveSettings(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   input: SettingsInput,
   signal: AbortSignal,
 ): Promise<SettingsSaveOutcome> {

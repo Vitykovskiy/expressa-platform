@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { requestApi } from "../../shared/api/request";
 import { isStaffAccessDenied } from "../../shared/api/http-error";
 import {
@@ -17,7 +18,7 @@ import type {
 } from "./availability.types";
 
 export async function readAvailability(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   signal: AbortSignal,
 ): Promise<AvailabilityReadOutcome> {
   const result = await requestApi(AVAILABILITY_ENDPOINT, {
@@ -44,7 +45,7 @@ export async function readAvailability(
 }
 
 export async function changeAvailability(
-  accessToken: string,
+  accessToken: AccessTokenSource,
   target: AvailabilityTarget,
   available: boolean,
   signal: AbortSignal,

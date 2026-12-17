@@ -26,7 +26,6 @@ type PushEnrollment = {
 
 export type OrderNotificationsState = {
   accountId: string | null;
-  accessToken: string | null;
   generation: number;
   association: PushSubscriptionAssociation | null;
   operation: NotificationOperation;
@@ -38,5 +37,6 @@ export type OrderNotificationsState = {
 
 export type OrderNotificationsDependencies = {
   apiClient: ApiClient;
+  requireAccessToken(): Promise<string>;
   readProtected<T>(read: (accessToken: string) => Promise<T>): Promise<T>;
 };
