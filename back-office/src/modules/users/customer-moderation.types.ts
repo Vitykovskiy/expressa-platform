@@ -1,8 +1,9 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import type { CustomerBlockCommand, CustomerDetails } from "./users.types";
 
 export interface CustomerModerationProps {
   readonly customerId: string;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
   readonly noticeScope: "orders" | "users";
 }
 

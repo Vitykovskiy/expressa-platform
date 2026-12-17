@@ -1,3 +1,4 @@
+import { isStaffAccessDenied } from "./http-error";
 import { DEFAULT_API_BASE_URL, HTTP_NO_CONTENT } from "./request.constants";
 import type { ApiRequestOptions, ApiResult } from "./request.types";
 
@@ -11,10 +12,68 @@ export async function requestApi(
     return { kind: "configuration-error" };
   }
 
+  if (options.signal?.aborted) {
+    return { kind: "aborted" };
+  }
+
+  const source = options.accessToken;
+
+  if (typeof source !== "function") {
+    return sendRequest(url, options, source);
+  }
+
+  const token = await source();
+
+  if (options.signal?.aborted) {
+    return { kind: "aborted" };
+  }
+
+  if (token === null) {
+    return { kind: "authorization-unavailable" };
+  }
+
+  const result = await sendRequest(url, options, token);
+
+  if (options.signal?.aborted) {
+    return { kind: "aborted" };
+  }
+
+  if (!isStaffAccessDenied(result)) {
+    return result;
+  }
+
+  const replacement = await source(token);
+
+  if (options.signal?.aborted) {
+    return { kind: "aborted" };
+  }
+
+  if (
+    options.method !== "GET" ||
+    replacement === null ||
+    replacement === token
+  ) {
+    return { kind: "authorization-unavailable" };
+  }
+
+  const retried = await sendRequest(url, options, replacement);
+
+  if (isStaffAccessDenied(retried) && !options.signal?.aborted) {
+    return { kind: "authorization-unavailable" };
+  }
+
+  return retried;
+}
+
+function sendRequest(
+  url: URL,
+  options: ApiRequestOptions,
+  accessToken: string | undefined,
+): Promise<ApiResult> {
   const headers = new Headers({ Accept: "application/json" });
 
-  if (options.accessToken !== undefined) {
-    headers.set("Authorization", `Bearer ${options.accessToken}`);
+  if (accessToken !== undefined) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
   if (options.body !== undefined) {

@@ -186,12 +186,11 @@ function resolveCancellationFocus(): HTMLElement | null {
 
 async function cancelOrder(): Promise<void> {
   const order = cancellationOrder.value;
-  const accessToken = sessionStore.accessToken;
 
   if (
     order === null ||
     cancellationPending.value ||
-    accessToken === null ||
+    sessionStore.accessToken === null ||
     ordersApi === undefined
   ) {
     return;
@@ -199,11 +198,22 @@ async function cancelOrder(): Promise<void> {
 
   const owner = protectedReadOwner;
   const accountId = sessionStore.currentUser?.id;
-  const ownsCancellation = () => ownsProtectedRead(owner, accountId);
+  const generation = sessionStore.generation;
+  const ownsCancellation = () =>
+    ownsProtectedRead(owner, accountId) &&
+    sessionStore.ownsProtectedRead(generation, accountId ?? null);
+  let submitted = false;
 
   cancellationPending.value = true;
 
   try {
+    const accessToken = await sessionStore.requireAccessToken();
+
+    if (!ownsCancellation()) {
+      return;
+    }
+
+    submitted = true;
     const current = await ordersApi
       .cancelOrder(accessToken, order.id)
       .catch(() =>
@@ -229,13 +239,18 @@ async function cancelOrder(): Promise<void> {
     }
   } catch {
     if (ownsCancellation()) {
-      unconfirmedCancellations.value.add(order.id);
+      if (submitted) {
+        unconfirmedCancellations.value.add(order.id);
+      }
+
       notify("Не удалось проверить статус заказа.");
     }
   } finally {
     if (ownsCancellation()) {
       cancellationPending.value = false;
-      dismissCancellation(false);
+      if (submitted) {
+        dismissCancellation(false);
+      }
     }
   }
 }
@@ -271,7 +286,6 @@ async function loadPage(cursor?: string): Promise<void> {
     const page = await sessionStore.readProtected(
       (accessToken) => ordersApi.listOrders(accessToken, cursor),
       ownsRead,
-      clearHistory,
     );
 
     if (!ownsRead()) {
@@ -381,7 +395,6 @@ async function refreshActiveOrders(): Promise<void> {
         sessionStore.readProtected(
           (accessToken) => ordersApi.getOrder(accessToken, order.id),
           ownsRead,
-          clearHistory,
         ),
       ),
     );

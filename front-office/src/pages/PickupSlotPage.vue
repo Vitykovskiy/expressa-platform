@@ -201,6 +201,9 @@ async function submit(): Promise<void> {
     return;
   }
 
+  const generation = session.generation;
+  const ownsCheckout = () =>
+    mounted && session.ownsProtectedRead(generation, owner.id);
   const isNewAttempt = !checkout.hasPendingAttemptFor(owner.id);
 
   if (
@@ -210,17 +213,23 @@ async function submit(): Promise<void> {
     preparationPending.value = true;
     try {
       if (checkout.sessionRefreshRequired) {
-        await session.bootstrap();
+        await session.requireAccessToken(session.accessToken ?? undefined);
       }
 
       if (isNewAttempt && mounted && session.currentUser?.id === owner.id) {
         await menu.load();
       }
+    } catch {
+      if (ownsCheckout()) {
+        notify(checkoutMessages.retryFailed, "error");
+      }
+
+      return;
     } finally {
       preparationPending.value = false;
     }
 
-    if (!mounted || session.currentUser?.id !== owner.id) {
+    if (!ownsCheckout()) {
       return;
     }
   }
@@ -265,10 +274,30 @@ async function submit(): Promise<void> {
     }
   }
 
+  let accessToken: string;
+
+  preparationPending.value = true;
+
+  try {
+    accessToken = await session.requireAccessToken();
+  } catch {
+    if (ownsCheckout()) {
+      notify(checkoutMessages.retryFailed, "error");
+    }
+
+    return;
+  } finally {
+    preparationPending.value = false;
+  }
+
+  if (!ownsCheckout() || !canSubmit.value) {
+    return;
+  }
+
   const requestedStart = selection.value;
 
   await checkout.submit({
-    accessToken: session.accessToken,
+    accessToken,
     customerId: owner.id,
     cartItems: cart.items,
     ...(requestedStart === automaticPickupSelection || requestedStart === null
@@ -276,7 +305,7 @@ async function submit(): Promise<void> {
       : { pickupSlotStart: requestedStart }),
   });
 
-  if (session.currentUser?.id !== owner.id) {
+  if (!session.ownsProtectedRead(generation, owner.id)) {
     return;
   }
 
@@ -288,7 +317,9 @@ async function submit(): Promise<void> {
     );
 
     checkout.finishConfirmedPurchase(durableCartCleared);
-    await router.push(`${routePaths.orders}/${purchase.orderId}`);
+    if (mounted) {
+      await router.push(`${routePaths.orders}/${purchase.orderId}`);
+    }
 
     return;
   }

@@ -134,10 +134,6 @@ const notificationStore = useOrderNotificationsStore();
 const apiClient = inject(apiClientKey);
 const route = useRoute();
 const router = useRouter();
-let rejectedRegistration: {
-  route: typeof router.currentRoute.value;
-  generation: number;
-} | null = null;
 
 if (apiClient !== undefined) {
   const completeRegistration = createCustomerRegistrationApi(apiClient);
@@ -147,33 +143,13 @@ if (apiClient !== undefined) {
     generation: computed(() => sessionStore.generation),
     phone: computed(() => sessionStore.currentUser?.phoneE164 ?? ""),
     pending: computed(() => sessionStore.registrationPending),
-    complete: (name, isPageMounted) => {
-      const registrationRoute = router.currentRoute.value;
-
-      return sessionStore.completeRegistration(
-        name,
-        completeRegistration,
-        () => {
-          if (
-            isPageMounted() &&
-            registrationRoute === router.currentRoute.value
-          ) {
-            rejectedRegistration = {
-              route: registrationRoute,
-              generation: sessionStore.generation,
-            };
-          }
-        },
-      );
-    },
+    complete: (name, isLive) =>
+      sessionStore.completeRegistration(name, completeRegistration, isLive),
     captureOperation: () => {
       const generation = sessionStore.generation;
       const accountId = sessionStore.currentUser?.id ?? null;
-      const accessToken = sessionStore.accessToken;
 
-      return () =>
-        sessionStore.ownsProtectedRead(generation, accountId) &&
-        sessionStore.accessToken === accessToken;
+      return () => sessionStore.ownsProtectedRead(generation, accountId);
     },
   });
 }
@@ -298,14 +274,9 @@ const activeDestination = computed<ShellNavigationDestination>(() => {
   return "menu";
 });
 const accountLabel = computed(() => sessionStore.currentUser?.phoneE164 ?? "");
-const notificationSession = computed(() => {
-  const profile = sessionStore.currentProfile;
-
-  return [
-    profile?.id ?? null,
-    profile === null ? null : sessionStore.accessToken,
-  ] as const;
-});
+const notificationAccount = computed(
+  () => sessionStore.currentUser?.id ?? null,
+);
 const selectedCategoryId = computed(() => {
   if (
     route.path !== routePaths.home ||
@@ -330,11 +301,7 @@ watch(
 
 watch(
   () => sessionStore.status,
-  async (status) => {
-    const rejection = rejectedRegistration;
-
-    rejectedRegistration = null;
-
+  async (status, previousStatus) => {
     if (
       !ready.value ||
       status !== "anonymous" ||
@@ -351,9 +318,8 @@ watch(
           : { returnTo: route.fullPath },
     };
     const registrationRejected =
-      rejection !== null &&
-      rejection.route === router.currentRoute.value &&
-      rejection.generation === sessionStore.generation;
+      previousStatus === "authenticated" && route.path === routePaths.authName;
+    const generation = sessionStore.generation;
     const failure = await router.replace(destination);
 
     if (!registrationRejected || failure) {
@@ -365,7 +331,7 @@ watch(
     // Сначала смена маршрута убирает уведомления предыдущего экрана.
     await nextTick();
     if (
-      sessionStore.generation === rejection.generation &&
+      sessionStore.generation === generation &&
       router.currentRoute.value === phoneRoute &&
       phoneRoute.fullPath === router.resolve(destination).fullPath
     ) {
@@ -380,9 +346,11 @@ onMounted(() => {
 
 async function initializeCustomer(): Promise<void> {
   if (apiClient !== undefined) {
-    configureOrderNotificationsDependencies(apiClient, (read) =>
-      sessionStore.readProtected(read),
-    );
+    configureOrderNotificationsDependencies({
+      apiClient,
+      readProtected: (read) => sessionStore.readProtected(read),
+      requireAccessToken: () => sessionStore.requireAccessToken(),
+    });
   }
 
   cartStore.restore();
@@ -398,7 +366,7 @@ async function initializeCustomer(): Promise<void> {
 
   // Восстановление сессии может завершиться после начального перехода маршрутизатора.
   await resumeRegistration();
-  notificationStore.setSession(...notificationSession.value);
+  notificationStore.setSession(notificationAccount.value);
   ready.value = true;
 }
 
@@ -406,14 +374,19 @@ watch(
   () => sessionStore.currentUser?.id ?? null,
   (accountId, previousAccountId) => {
     if (previousAccountId !== null && previousAccountId !== accountId) {
+      accountSettingsOpen.value = false;
       checkout.clearAttempt();
     }
   },
 );
 
-watch(notificationSession, ([accountId, accessToken]) => {
-  notificationStore.setSession(accountId, accessToken);
-});
+watch(
+  notificationAccount,
+  (accountId) => {
+    notificationStore.setSession(accountId);
+  },
+  { flush: "sync" },
+);
 
 async function logout(): Promise<void> {
   if (logoutPending.value) {

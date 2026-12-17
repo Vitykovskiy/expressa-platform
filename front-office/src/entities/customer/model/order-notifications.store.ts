@@ -15,24 +15,19 @@ const operationLocks = new WeakSet<object>();
 export const useOrderNotificationsStore = defineStore("order-notifications", {
   state: (): OrderNotificationsState => ({ ...initialOrderNotificationsState }),
   actions: {
-    setSession(accountId: string | null, accessToken: string | null): void {
-      if (this.accountId === accountId && this.accessToken === accessToken) {
+    setSession(accountId: string | null): void {
+      if (this.accountId === accountId) {
         return;
       }
 
-      const accountChanged = this.accountId !== accountId;
-
       this.generation += 1;
       this.accountId = accountId;
-      this.accessToken = accessToken;
       this.operation = null;
-      if (accountChanged) {
-        this.association = null;
-        this.enrollment = null;
-        this.version = null;
-        this.subscription = null;
-        this.state = "checking";
-      }
+      this.association = null;
+      this.enrollment = null;
+      this.version = null;
+      this.subscription = null;
+      this.state = "checking";
     },
     async inspect(): Promise<void> {
       if (this.operation !== null || operationLocks.has(this)) {
@@ -71,7 +66,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             return;
           }
 
-          if (snapshot.accessToken !== null && snapshot.accountId !== null) {
+          if (snapshot.accountId !== null) {
             if (
               registration?.active == null ||
               registration.pushManager === undefined ||
@@ -112,7 +107,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             return;
           }
 
-          if (snapshot.accessToken === null || snapshot.accountId === null) {
+          if (snapshot.accountId === null) {
             this.subscription = subscription;
             this.state = "anonymous_subscription";
 
@@ -161,9 +156,9 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
       }
 
       const snapshot = this.snapshot();
-      const { accessToken, enrollment } = snapshot;
+      const { enrollment } = snapshot;
 
-      if (accessToken === null || snapshot.accountId === null) {
+      if (snapshot.accountId === null) {
         return;
       }
 
@@ -215,13 +210,22 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             throw new Error("Push subscription changed before transfer.");
           }
 
-          const response = await createPushApi(
-            getOrderNotificationsDependencies().apiClient,
-          ).associateSubscription(accessToken, {
-            action,
-            expectedVersion: action === "transfer" ? snapshot.version : null,
-            subscription,
-          });
+          const { apiClient, requireAccessToken } =
+            getOrderNotificationsDependencies();
+          const accessToken = await requireAccessToken();
+
+          if (!this.owns(snapshot)) {
+            return;
+          }
+
+          const response = await createPushApi(apiClient).associateSubscription(
+            accessToken,
+            {
+              action,
+              expectedVersion: action === "transfer" ? snapshot.version : null,
+              subscription,
+            },
+          );
 
           if (!this.owns(snapshot)) {
             return;
@@ -309,12 +313,18 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         try {
           if (
             snapshot.association === "current" &&
-            snapshot.accessToken !== null &&
+            snapshot.accountId !== null &&
             snapshot.version !== null
           ) {
-            await createPushApi(
-              getOrderNotificationsDependencies().apiClient,
-            ).deleteAssociation(snapshot.accessToken, {
+            const { apiClient, requireAccessToken } =
+              getOrderNotificationsDependencies();
+            const accessToken = await requireAccessToken();
+
+            if (!this.owns(snapshot)) {
+              return;
+            }
+
+            await createPushApi(apiClient).deleteAssociation(accessToken, {
               expectedVersion: snapshot.version,
               subscription,
             });
@@ -327,6 +337,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
 
         try {
           const browserSubscription = await readBrowserPushSubscription();
+
+          if (!this.owns(snapshot)) {
+            return;
+          }
 
           if (browserSubscription === null) {
             localStopped = true;
@@ -369,7 +383,6 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
     snapshot() {
       return {
         accountId: this.accountId,
-        accessToken: this.accessToken,
         generation: this.generation,
         association: this.association,
         subscription: this.subscription,
@@ -378,14 +391,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
       };
     },
     owns(
-      snapshot: Pick<
-        OrderNotificationsState,
-        "accountId" | "accessToken" | "generation"
-      >,
+      snapshot: Pick<OrderNotificationsState, "accountId" | "generation">,
     ): boolean {
       return (
         this.accountId === snapshot.accountId &&
-        this.accessToken === snapshot.accessToken &&
         this.generation === snapshot.generation
       );
     },

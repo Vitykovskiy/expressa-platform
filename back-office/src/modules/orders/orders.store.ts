@@ -1,3 +1,4 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
 import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef, watch } from "vue";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
@@ -832,7 +833,7 @@ function canApplyOrderAction(
 function readDialogOrder(
   rows: readonly OrderDto[],
   id: string,
-  accessToken: string,
+  accessToken: AccessTokenSource,
   signal: AbortSignal,
 ): Promise<OrderReadOutcome> {
   const order = rows.find((row) => row.id === id);

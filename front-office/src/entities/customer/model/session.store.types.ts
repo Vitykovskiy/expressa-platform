@@ -17,6 +17,7 @@ export interface CustomerSessionProfile {
 
 export interface SessionState {
   accessToken: string | null;
+  accessTokenExpiresAt: number;
   generation: number;
   currentUser: CustomerSessionProfile | null;
   errorMessage: string | null;
@@ -34,4 +35,3 @@ export interface SessionDependencies {
 }
 
 export type ProtectedReadLiveness = () => boolean;
-export type ProtectedReadRecoveryStart = () => void;

@@ -1,3 +1,5 @@
+import type { AccessTokenSource } from "../../shared/api/request.types";
+
 export type EmployeeRole = "barista" | "administrator";
 
 export interface EmployeeDto {
@@ -29,7 +31,7 @@ export interface EmployeesQuery {
 export interface UsersContext {
   readonly identityId: string;
   readonly role: EmployeeRole;
-  readonly accessToken: string;
+  readonly accessToken: AccessTokenSource;
 }
 
 export type EmployeeCommand =
