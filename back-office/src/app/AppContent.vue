@@ -61,7 +61,7 @@
             kind="secondary"
             @click="requestLogout"
           />
-          <p class="account-settings__version">
+          <p v-if="showAppVersion" class="account-settings__version">
             Версия приложения {{ appVersion }}
           </p>
         </template>
@@ -171,6 +171,7 @@ const content = useTemplateRef<globalThis.HTMLDivElement>("content");
 const moderationPanel = useTemplateRef("moderationPanel");
 
 const appVersion = import.meta.env.APP_VERSION;
+const showAppVersion = import.meta.env.VITE_APP_ENV !== "production";
 const accountDialog = shallowRef<"settings" | "logout" | null>(null);
 const customerPanel = shallowRef<CustomerPanelOpening | null>(null);
 let accountTrigger: globalThis.HTMLButtonElement | null = null;

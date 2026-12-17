@@ -118,6 +118,7 @@
             <span>Выйти из аккаунта</span>
           </ui-btn>
           <AccountVersions
+            v-if="showVersions"
             :active="props.modelValue"
             :account-id="props.accountId"
           />
@@ -155,6 +156,7 @@ import type {
 const props = defineProps<AccountSettingsDialogProps>();
 const emit = defineEmits<AccountSettingsDialogEmits>();
 const notifications = useOrderNotificationsStore();
+const showVersions = import.meta.env.VITE_APP_ENV !== "production";
 const isBusy = computed(
   () => notifications.operation !== null || props.logoutPending,
 );
