@@ -34,22 +34,12 @@
           }}</span>
         </button>
       </h2>
-      <template v-else>
+      <div v-else class="order-card__customer-details">
         <h2 class="order-card__name">{{ props.order.customerName }}</h2>
         <p class="order-card__detail-copy">{{ props.order.customerPhone }}</p>
-      </template>
+      </div>
     </header>
     <section class="order-card__section" aria-label="Состав заказа">
-      <button
-        class="order-card__disclosure"
-        type="button"
-        :aria-expanded="compositionOpen"
-        :aria-controls="`${props.order.id}-composition`"
-        @click="compositionOpen = !compositionOpen"
-      >
-        Состав
-        <span class="order-card__chevron" aria-hidden="true" />
-      </button>
       <div :id="`${props.order.id}-composition`">
         <ul
           class="order-card__lines"
@@ -84,7 +74,48 @@
         </p>
       </div>
     </section>
-    <p class="order-card__total">{{ props.order.totalLabel }}</p>
+    <div class="order-card__summary">
+      <button
+        class="order-card__disclosure"
+        type="button"
+        :aria-expanded="compositionOpen"
+        :aria-controls="`${props.order.id}-composition`"
+        @click="compositionOpen = !compositionOpen"
+      >
+        Состав
+        <span class="order-card__chevron" aria-hidden="true" />
+      </button>
+      <button
+        class="order-card__disclosure"
+        type="button"
+        :aria-expanded="statusesOpen"
+        :aria-controls="`${props.order.id}-statuses`"
+        @click="statusesOpen = !statusesOpen"
+      >
+        Статусы
+        <span class="order-card__chevron" aria-hidden="true" />
+      </button>
+      <p class="order-card__total">{{ props.order.totalLabel }}</p>
+    </div>
+    <section
+      v-show="statusesOpen"
+      :id="`${props.order.id}-statuses`"
+      class="order-card__history"
+      aria-label="История заказа"
+    >
+      <ol class="order-card__lines order-card__history-events">
+        <li
+          v-for="event in props.order.statuses"
+          :key="event.key"
+          class="order-card__detail-copy"
+        >
+          {{ event.label }}
+        </li>
+      </ol>
+      <p v-if="props.order.rejectionReason" class="order-card__detail-copy">
+        Причина отмены — {{ props.order.rejectionReason }}
+      </p>
+    </section>
     <div v-if="actionable" class="order-card__actions">
       <OperationsButton
         v-if="props.order.stage === 'created'"
@@ -118,32 +149,6 @@
     <p v-if="props.pending" class="order-card__pending" role="status">
       Выполняем…
     </p>
-    <section class="order-card__section" aria-label="История заказа">
-      <button
-        class="order-card__disclosure"
-        type="button"
-        :aria-expanded="statusesOpen"
-        :aria-controls="`${props.order.id}-statuses`"
-        @click="statusesOpen = !statusesOpen"
-      >
-        Статусы
-        <span class="order-card__chevron" aria-hidden="true" />
-      </button>
-      <div v-show="statusesOpen" :id="`${props.order.id}-statuses`">
-        <ol class="order-card__lines">
-          <li
-            v-for="event in props.order.statuses"
-            :key="event.key"
-            class="order-card__detail-copy"
-          >
-            {{ event.label }}
-          </li>
-        </ol>
-        <p v-if="props.order.rejectionReason" class="order-card__detail-copy">
-          Причина отмены — {{ props.order.rejectionReason }}
-        </p>
-      </div>
-    </section>
   </article>
 </template>
 
@@ -206,7 +211,7 @@ function openCustomer(event: MouseEvent) {
 /* Локальная плотность карточки и её тень не имеют токенов продукта; цвета и радиус берём из темы. */
 .order-card {
   min-width: 0;
-  padding: 16px;
+  padding: 8px 12px;
   scroll-margin-block-start: 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
@@ -218,7 +223,7 @@ function openCustomer(event: MouseEvent) {
 /* Геометрия шапки, номер и строка получения сохраняют локальные размеры и интервалы. */
 .order-card__header {
   display: grid;
-  gap: 6px;
+  gap: 2px;
 }
 .order-card__identity {
   display: flex;
@@ -265,13 +270,17 @@ function openCustomer(event: MouseEvent) {
   line-height: 24px;
   overflow-wrap: anywhere;
 }
+.order-card__customer-details,
 .order-card__customer {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
   min-width: 0;
-  min-height: 44px;
-  justify-self: start;
-  align-content: center;
-  gap: 2px;
+  min-height: 36px;
+}
+.order-card__customer {
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -289,12 +298,13 @@ function openCustomer(event: MouseEvent) {
   outline-offset: 2px;
 }
 .order-card__total {
-  margin-top: 12px;
+  margin-inline-start: auto;
+  text-align: end;
 }
 .order-card__actions {
   display: flex;
   gap: 8px;
-  padding-top: 12px;
+  padding-top: 4px;
 }
 
 /* Кнопки делят ширину карточки; интервалы и подпись ожидания не задают общую сетку приложения. */
@@ -314,31 +324,49 @@ function openCustomer(event: MouseEvent) {
 
 /* Подробности сохраняют собственные отступы, списки и текстовые уровни без новых токенов темы. */
 .order-card__section {
-  margin-top: 12px;
-  border-top: 1px solid var(--color-border);
   overflow-wrap: anywhere;
+}
+.order-card__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+.order-card__history {
+  display: grid;
+  gap: 2px;
+  padding-block: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.order-card__history .order-card__history-events {
+  gap: 2px;
 }
 .order-card__disclosure {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
+  gap: 8px;
   min-height: 44px;
   padding: 0 3px 0 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
+.order-card__disclosure[aria-expanded="true"] {
+  color: var(--color-primary);
+}
 .order-card__chevron {
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
 .order-card__disclosure[aria-expanded="true"] .order-card__chevron {
@@ -353,21 +381,43 @@ function openCustomer(event: MouseEvent) {
 .order-card__lines {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.order-card__section .order-card__lines {
+  gap: 6px;
 }
 .order-card__line,
 .order-card__more {
   font-size: 14px;
   line-height: 20px;
 }
+.order-card__line > .order-card__detail-copy {
+  padding-inline-start: 12px;
+}
 .order-card__item {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  column-gap: 7px;
+  font-weight: 500;
+}
+.order-card__item::after {
+  order: 1;
+  flex: 1;
+  align-self: flex-start;
+  height: 2px;
+  margin-block-start: 9px;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-foreground-muted) 48%, transparent) 0.65px,
+    transparent 0.95px
+  );
+  background-position: center;
+  background-size: 5px 2px;
+  background-repeat: space no-repeat;
+  content: "";
 }
 .order-card__item-label {
   min-width: 0;
@@ -378,10 +428,11 @@ function openCustomer(event: MouseEvent) {
   white-space: nowrap;
 }
 .order-card__price {
+  order: 2;
   flex-shrink: 0;
   white-space: nowrap;
 }
 .order-card__more {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
 }
 </style>

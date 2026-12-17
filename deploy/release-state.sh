@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Подключается deploy.sh под блокировкой среды. Указатель хранится до доказанного исхода операции.
 declare receipt public_edge target postgres_id identity_sql work state app_project candidate_project
+declare production_sms_egress egress_id
 declare reference schema_container scratch_prefix scratch_label scratch_volume release_key
 
 pending_receipt() {
@@ -70,6 +71,44 @@ capture_schema_assets() {
     additional_assets=(schema-only/0002-close-order-intake.sql)
   fi
   (cd "$work" && LC_ALL=C sha256sum schema.sql ledger.sql preservation.sql migrations/*.sql "${additional_assets[@]}") > "$work/assets.sha256"
+}
+
+production_sms_egress_id() {
+  local network
+  network="$(docker network inspect --format '{{.Id}} {{.Driver}} {{.Scope}} {{.Internal}}' "$production_sms_egress")" || return 1
+  [[ "$network" =~ ^([a-f0-9]{64})\ bridge\ local\ false$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+verify_production_sms_egress() {
+  local backend=$1 members
+  [[ "$backend" =~ ^[a-f0-9]{64}$ ]] || return 1
+  members="$(network_ids "$egress_id")" || return 1
+  [[ "$members" == "$backend" ]]
+}
+
+attach_production_sms_egress() {
+  local backend=$1 members
+  [[ "$backend" =~ ^[a-f0-9]{64}$ ]] || return 1
+  members="$(network_ids "$egress_id")" || return 1
+  if [[ -z "$members" ]]; then
+    docker network connect --gw-priority 1 "$egress_id" "$backend" || return 1
+  fi
+  verify_production_sms_egress "$backend"
+}
+
+check_smspilot_https() {
+  # Verify TLS without the API key or an SMS request.
+  docker exec "$1" /nodejs/bin/node -e '
+    fetch("https://smspilot.ru/api.php", {
+      method: "HEAD",
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => {
+      console.error("SMSPilot HTTPS endpoint is unreachable");
+      process.exitCode = 1;
+    });
+  '
 }
 
 owners_of_alias() {
@@ -144,6 +183,9 @@ reconcile_incumbent_owner() {
   [[ -f "$receipt/previous-images" ]] || return 1
   if [[ -s "$receipt/previous-images" ]]; then visibility=public; fi
   verify_ingress "$visibility" || return 1
+  if [[ "$target" == production && "$visibility" == public ]]; then
+    verify_production_sms_egress "$(active_id backend)" || return 1
+  fi
   persist_application_project
 }
 
@@ -159,6 +201,10 @@ restore_incumbent() {
   while read -r service id image; do
     docker start "$id" >/dev/null || return 1
     wait_health "$id" || return 1
+    if [[ "$target" == production && "$service" == backend ]]; then
+      # An SMS provider outage must not prevent restoring the incumbent.
+      attach_production_sms_egress "$id" || return 1
+    fi
     present="$(aliases "$id")" || return 1
     if [[ -z "$present" ]]; then
       local -a flags=()
@@ -253,6 +299,14 @@ publish_candidate() {
     phase starting
     app_compose up -d --no-deps --force-recreate backend front back
     for service in backend front back; do wait_health "$(active_id "$service")"; done
+    if [[ "$target" == production ]]; then
+      backend="$(active_id backend)"
+      attach_production_sms_egress "$backend" || fail 'candidate does not exclusively own SMS egress'
+      # Publish the healthy UIs even when the external SMS provider is unavailable.
+      if ! check_smspilot_https "$backend"; then
+        printf '%s\n' 'SMSPilot HTTPS check failed. Verify TLS from the active backend after deployment.' >&2
+      fi
+    fi
     for service in front back; do
       docker exec "$(active_id "$service")" wget -q -O /dev/null http://127.0.0.1:8080/
       docker exec "$(active_id "$service")" wget -q -O /dev/null http://127.0.0.1:8080/api/v3/public/menu
@@ -264,6 +318,9 @@ publish_candidate() {
 
   validate_candidate_fleet
   backend="$(app_compose ps --all -q backend)"
+  if [[ "$target" == production ]]; then
+    verify_production_sms_egress "$backend" || fail 'candidate SMS egress owner changed'
+  fi
   # Все HTTP-команды записи идут через backend. Заморозка процесса действует и для прокси обоих офисов.
   if [[ "$(cat "$receipt/phase")" == publishing ]]; then
     if [[ "$(docker inspect --format '{{.State.Paused}}' "$backend")" != true ]]; then docker pause "$backend" >/dev/null; fi

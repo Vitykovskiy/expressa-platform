@@ -2,7 +2,9 @@
   <OrdersPage
     ref="page"
     :orders="cards"
-    :filter="filter"
+    :filter="orders.filter"
+    :page="orders.page"
+    :page-count="orders.pageCount"
     :today="orders.today"
     :selected-date="orders.selectedDate"
     :number-search="orders.numberSearch"
@@ -17,6 +19,7 @@
     :selected-order="selectedCardOutsideQueue"
     @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
     @select-filter="selectFilter"
+    @select-page="orders.selectPage"
     @select-date="orders.selectDate"
     @refresh="orders.refreshManually"
     @return-to-queue="returnToQueue"
@@ -73,7 +76,7 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useOrdersStore } from "./orders.store";
-import type { OrderNavigationRequest } from "./orders.types";
+import type { OrderFilter, OrderNavigationRequest } from "./orders.types";
 import { readOrdersIntent, ordersLocation } from "./orders-navigation";
 import { toOrderCard } from "./components/orders.presenter";
 import OrderActionDialog from "./components/OrderActionDialog.vue";
@@ -82,11 +85,7 @@ import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vu
 import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import { useOperationsReadState } from "../../shared/ui/operations/useOperationsReadState";
 import OrdersPage from "./OrdersPage.vue";
-import {
-  ORDER_FILTER_TO_VIEW,
-  ORDER_VIEW_TO_FILTER,
-} from "./OrdersRoute.constants";
-import type { OrdersPageHandle, OrderFilter } from "./OrdersPage.types";
+import type { OrdersPageHandle } from "./OrdersPage.types";
 import type { OrdersRouteProps, OrdersRouteEmits } from "./OrdersRoute.types";
 
 defineOptions({ inheritAttrs: false });
@@ -109,7 +108,6 @@ const cards = computed(() =>
     }),
   ),
 );
-const filter = computed(() => ORDER_VIEW_TO_FILTER[orders.view]);
 const readFailure = useOperationsReadState(
   () => orders.readFailed || orders.dialogNeedsRefresh,
   () => orders.readRevision,
@@ -192,7 +190,7 @@ function returnToQueue() {
 
 async function selectFilter(selected: OrderFilter) {
   const selectionContext = props.context;
-  const request = await orders.selectView(ORDER_FILTER_TO_VIEW[selected]);
+  const request = await orders.selectFilter(selected);
 
   // Завершение выбора прежнего сеанса не меняет адрес нового контекста.
   if (props.context === selectionContext) {
@@ -235,6 +233,18 @@ watch(
   syncRoute,
   {
     immediate: true,
+  },
+);
+
+watch(
+  [
+    () => orders.filter,
+    () => orders.selectedDate,
+    () => orders.numberSearch,
+    () => (orders.intent.kind === "valid" ? orders.intent.stage : null),
+  ],
+  () => {
+    page.value?.restoreScroll(0);
   },
 );
 
