@@ -12,11 +12,10 @@
     </div>
     <button
       class="customer-row__action"
-      :class="{ 'customer-row__action--unlock': props.customer.blocked }"
       type="button"
       :aria-label="`Открыть карточку клиента: ${props.customer.name}, ${props.customer.phone}`"
       aria-haspopup="dialog"
-      @click="requestBlock"
+      @click="openCustomer"
     >
       <svg
         width="20"
@@ -29,10 +28,8 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <rect x="5" y="10" width="14" height="11" rx="2" />
-        <path v-if="props.customer.blocked" d="M9 10V7a3 3 0 0 1 5.8-1" />
-        <path v-else d="M9 10V7a3 3 0 0 1 6 0v3" />
-        <path d="M12 14v3" />
+        <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+        <circle cx="12" cy="12" r="2.5" />
       </svg>
     </button>
   </li>
@@ -45,11 +42,11 @@ import type { CustomerRowEmits, CustomerRowProps } from "./CustomerRow.types";
 const props = defineProps<CustomerRowProps>();
 const emit = defineEmits<CustomerRowEmits>();
 
-function requestBlock(event: globalThis.MouseEvent) {
+function openCustomer(event: globalThis.MouseEvent) {
   const trigger = event.currentTarget;
 
   if (trigger instanceof globalThis.HTMLButtonElement) {
-    emit("block", props.customer.id, trigger);
+    emit("openCustomer", props.customer.id, trigger);
   }
 }
 </script>
@@ -114,11 +111,8 @@ function requestBlock(event: globalThis.MouseEvent) {
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--color-danger);
+  color: var(--color-foreground-muted);
   cursor: pointer;
-}
-.customer-row__action--unlock {
-  color: var(--operations-confirmed-foreground);
 }
 .customer-row__action:hover {
   background: var(--color-background);
