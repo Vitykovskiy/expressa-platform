@@ -9,6 +9,7 @@ sources:
   - ../../scripts/reset-test-database.ts
   - ../../scripts/seed.ts
   - ../../migrations/0003-right-shutter-menu.sql
+  - ../../migrations/0004-development-right-shutter-menu.sql
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
@@ -37,7 +38,7 @@ revisions. See the [schema-only procedure](../../../docs/70-deployment/Productio
 - Local/test получают меню правой створки через `npm run seed` после инициализации пустой базы.
 - В staging [ревизия 0003](../../migrations/0003-right-shutter-menu.sql) архивирует прежний опубликованный каталог и устанавливает меню правой створки. История заказов и отдельные черновики сохраняются.
 - В production ревизия 0003 загружает меню при пустом каталоге, выключенном приёме заказов и наличии `0002-close-order-intake.sql` в журнале. Ревизия применяется в составе согласованного выпуска.
-- В development ревизия 0003 только фиксируется в журнале. Ревизия 0002 задаёт прежнее исходное меню и создаёт отсутствующих начальных сотрудников.
+- В development [ревизия 0004](../../migrations/0004-development-right-shutter-menu.sql) архивирует прежнее опубликованное меню и загружает тот же каталог, что и в staging. История заказов и отдельные черновики сохраняются. В staging и production ревизия 0004 фиксируется в журнале без изменения каталога.
 
 В новом меню шесть платных дополнений. Администратор назначает их категориям, чтобы они появились при заказе. Повторная поставка пропускает применённые ревизии и сохраняет последующие ручные правки.
 
