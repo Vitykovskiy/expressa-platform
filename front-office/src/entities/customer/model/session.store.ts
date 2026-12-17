@@ -3,6 +3,8 @@ import { defineStore } from "pinia";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { ApiError } from "@/shared/api/client";
+import { networkErrorCode } from "@/shared/api/client.constants";
+import { authStatuses } from "@/shared/api/auth.api.constants";
 import { isCurrentUserProfile } from "@/shared/api/auth.api.profile";
 import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import type {
@@ -34,6 +36,12 @@ export const useSessionStore = defineStore("session", {
   getters: {
     otpExpiresAt(state): number | null {
       return getOtpRequest(state, state.pendingPhone ?? "")?.expiresAt ?? null;
+    },
+    otpDeliveryUnconfirmed(state): boolean {
+      return (
+        getOtpRequest(state, state.pendingPhone ?? "")?.deliveryUnconfirmed ===
+        true
+      );
     },
     needsCustomerRegistration(): boolean {
       return this.currentProfile?.registered === false;
@@ -155,10 +163,16 @@ export const useSessionStore = defineStore("session", {
 
       return expiresAt != null && now < expiresAt;
     },
+    canEnterOtp(phone: string, now: number): boolean {
+      return (
+        getOtpRequest(this, phone)?.deliveryUnconfirmed === true ||
+        this.hasUsableOtp(phone, now)
+      );
+    },
     resumeOtp(phone: string): boolean {
       const now = getSessionDependencies().now();
 
-      if (logoutPromises.has(this) || !this.hasUsableOtp(phone, now)) {
+      if (logoutPromises.has(this) || !this.canEnterOtp(phone, now)) {
         return false;
       }
 
@@ -194,12 +208,15 @@ export const useSessionStore = defineStore("session", {
           [phoneKey]: {
             expiresAt: requestedAt + metadata.expiresInSeconds * 1000,
             cooldownUntil: requestedAt + metadata.retryAfterSeconds * 1000,
+            deliveryUnconfirmed: false,
           },
         };
       } catch (error) {
         if (this.generation !== generation || this.otpRequestId !== requestId) {
           throw error;
         }
+
+        const previousRequest = this.otpRequests[phoneKey];
 
         if (
           error instanceof ApiError &&
@@ -211,8 +228,19 @@ export const useSessionStore = defineStore("session", {
           this.otpRequests = {
             ...this.otpRequests,
             [phoneKey]: {
-              expiresAt: this.otpRequests[phoneKey]?.expiresAt ?? null,
+              expiresAt: previousRequest?.expiresAt ?? null,
               cooldownUntil: requestedAt + error.retryAfterSeconds * 1000,
+              deliveryUnconfirmed:
+                previousRequest?.deliveryUnconfirmed ?? false,
+            },
+          };
+        } else if (isOtpDeliveryUnconfirmed(error)) {
+          this.otpRequests = {
+            ...this.otpRequests,
+            [phoneKey]: {
+              expiresAt: null,
+              cooldownUntil: previousRequest?.cooldownUntil ?? 0,
+              deliveryUnconfirmed: true,
             },
           };
         }
@@ -491,6 +519,15 @@ function getOtpRequest(
   const phoneKey = normalizeOtpPhone(phone);
 
   return phoneKey === null ? undefined : state.otpRequests[phoneKey];
+}
+
+function isOtpDeliveryUnconfirmed(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === networkErrorCode ||
+      error.status === authStatuses.requestOtp ||
+      (error.status !== null && error.status >= 500))
+  );
 }
 
 function isUnauthorized(error: unknown): boolean {
