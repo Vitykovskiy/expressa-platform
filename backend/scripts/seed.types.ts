@@ -62,3 +62,22 @@ export interface CatalogSeed {
   modifierOptions: readonly ModifierOptionSeed[];
   categoryModifierGroups: readonly CategoryModifierGroupSeed[];
 }
+
+type MenuPrice = readonly [portionLabel: string | null, price: number];
+type MenuSizedPrice = readonly [portionLabel: string, price: number];
+
+type MenuProductSeed =
+  | readonly [id: number, name: string, description: string, price: MenuPrice]
+  | readonly [
+      id: number,
+      name: string,
+      description: string,
+      small: MenuSizedPrice,
+      large: MenuSizedPrice,
+    ];
+
+export type MenuCategorySeed = readonly [
+  id: number,
+  name: string,
+  products: readonly MenuProductSeed[],
+];
