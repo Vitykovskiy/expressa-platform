@@ -31,7 +31,7 @@ const emit = defineEmits<OrderCardEmits>();
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 8px;
 }
 @media (min-width: 1024px) {
   .orders-queue {

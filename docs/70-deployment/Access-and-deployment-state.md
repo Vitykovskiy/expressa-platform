@@ -2,7 +2,7 @@
 title: "Доступы и состояние поставки"
 type: operations
 owner: root
-last_verified: 2026-12-16
+last_verified: 2026-12-17
 sources:
   - ../../.gitignore
   - ../../deploy/vps-access.env.example
@@ -11,7 +11,9 @@ sources:
   - ../../deploy/database.env.example
   - ../../deploy/deploy.sh
   - ../../deploy/run-remote.sh
+  - ../../deploy/production-edge/README.md
   - ../../.github/workflows/production-delivery.yml
+  - ../../.github/workflows/production-monitoring.yml
   - ../../.github/workflows/development-delivery.yml
 knowledge_role: operations
 scope: system
@@ -49,22 +51,35 @@ scope: system
 
 ## Статус production
 
-Срез от 2026-12-16. На `ex-pressa.fvds.ru` проверен SSH под
-`expressa-deploy`; ключ сервера сверён через VNC FirstVDS. Установлен
-rootless Docker. PostgreSQL работает во внутренней сети без опубликованного
-порта; схема пуста. Registry доступен только через loopback. Runtime и ключи
-подготовлены на VPS с ограниченными правами. Данные SMSPilot и обоих
-администраторов ещё не заполнены: нужны новый разрешённый ключ и подтверждённые
-имена и телефоны.
+Срез от 2026-12-17. На production работает выпуск
+[`5e838cbdf42275d2b5cc1326cec1f94557fe03d1`](https://github.com/Vitykovskiy/expressa-platform/commit/5e838cbdf42275d2b5cc1326cec1f94557fe03d1).
+[Защищённый запуск `private-first-fleet`](https://github.com/Vitykovskiy/expressa-platform/actions/runs/49908287934)
+завершился успешно. После отдельного переключения маршрутов
+[`ekspressa.ru`](https://ekspressa.ru/) и [`admin.ekspressa.ru`](https://admin.ekspressa.ru/)
+отвечают по HTTPS. На VPS работают rootless Docker, PostgreSQL без
+опубликованного порта и registry на loopback. Приём заказов выключен.
 
-Ветка `production` опубликована на
-[`b0b2ac0e9274423edf18836f089f1510436ff82a`](https://github.com/Vitykovskiy/expressa-platform/commit/b0b2ac0e9274423edf18836f089f1510436ff82a).
-[Workflow](../../.github/workflows/production-delivery.yml) совпадает с
-опубликованным файлом. Пять SSH secrets заданы в окружении `production`;
-флаг `EXPRESSA_PRODUCTION_ENABLED` не задан. После push GitHub показал ноль
-запусков и поставок для ветки и коммита. Приложение на VPS не развёрнуто;
-доставка SMS и публичный доступ не проверены. Для поставки нужны проверка
-первого запуска, заполнение runtime и отдельное разрешение на deployment.
+Зашифрованную копию PostgreSQL сохранили вне VPS и сверили с исходным
+шифротекстом после скачивания из приватного хранилища. Восстановление проверили
+в изолированном PostgreSQL. Подтверждена одна копия, регулярная выгрузка ещё
+не включена. Порядок восстановления описан
+в [регламенте резервного копирования](Backup-and-restore.md).
+
+Caddy работает с `Restart=no`. В Git подготовлены
+[конфигурация и порядок восстановления публичного маршрута](../../deploy/production-edge/README.md),
+включая настройку `Restart=on-failure`, и
+[внешний мониторинг HTTPS](../../.github/workflows/production-monitoring.yml).
+Установку настройки на VPS и работу регулярного мониторинга ещё предстоит
+подтвердить.
+
+Флаг `EXPRESSA_PRODUCTION_ENABLED` не задан. Первый штатный
+`deploy` с действующими публичными маршрутами ещё не выполнялся. Перед
+ним проверьте текущий выпуск и доступ backend к SMSPilot через исходящую
+сеть, затем согласуйте публикацию изменений и запуск точного коммита через
+защищённое окружение `production`. Проверьте обе страницы и API после
+поставки, сохранив приём заказов выключенным.
+[Условия поставки](CI-CD.md#production) и
+[восстановление при прерывании](Operations-runbook.md#прерывание).
 
 ## Обновление статуса
 
