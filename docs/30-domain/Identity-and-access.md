@@ -123,8 +123,14 @@ orders. Customers keep sign-in, registration, session refresh, existing order
 access and notifications. Previously revoked sessions and deleted associations
 stay revoked or deleted. A new customer block requires a trimmed nonblank
 reason under the target lock. Each real block or unblock writes one audit event
-with actor and time. Only the administrator customer detail projects that
-history. A separate employee account on the same phone is unaffected.
+with actor and time. A separate employee account on the same phone is unaffected.
+
+Причина ограничения заказов и история блокировок — внутренние данные.
+Они доступны только администратору в карточке клиента в back-office.
+Клиентские ответы API, сообщения интерфейса и уведомления не должны содержать
+причину или историю блокировок. При отказе в новом заказе клиенту доступно
+общее сообщение об ограничении.
+
 Повтор команды с уже сохранённым значением роли сотрудника, рабочего доступа
 или блокировки аккаунта не создаёт запись аудита и не повторяет отзыв.
 

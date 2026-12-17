@@ -5,5 +5,5 @@ export interface CustomerRowProps {
 }
 
 export interface CustomerRowEmits {
-  block: [id: string, trigger: globalThis.HTMLButtonElement];
+  openCustomer: [id: string, trigger: globalThis.HTMLButtonElement];
 }
