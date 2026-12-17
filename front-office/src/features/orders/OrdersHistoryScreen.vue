@@ -81,8 +81,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   display: flex;
   flex: 1;
   flex-direction: column;
-  width: 100%;
-  max-width: 55rem; /* Ширина 880px из принятого макета; отдельного токена нет. */
+  width: calc(100% - 2 * var(--customer-space-9));
+  max-width: 32rem;
+  margin-inline: auto;
   min-height: 0;
   color: var(--customer-text);
 }
@@ -92,8 +93,7 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--customer-space-9);
-  padding: var(--customer-space-13) var(--customer-space-9)
-    var(--customer-space-9);
+  padding-block: var(--customer-space-13) var(--customer-space-14);
 }
 .orders-history__body {
   display: flex;
@@ -124,7 +124,7 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--customer-space-6);
-  padding: 0;
+  padding: 0 0 var(--customer-space-17);
   margin: 0;
   list-style: none;
 }
@@ -143,18 +143,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
 }
-@media (max-width: 1023px) {
-  .orders-history__grid {
-    padding: 0 var(--customer-space-9) var(--customer-space-17);
-  }
-}
 @media (min-width: 1024px) {
   .orders-history__header {
-    padding-right: 0;
-    padding-left: 0;
-  }
-  .orders-history__grid {
-    padding-bottom: var(--customer-space-17);
+    padding-block-end: calc(var(--customer-space-13) + var(--customer-space-4));
   }
 }
 @media (max-height: 32rem) {
