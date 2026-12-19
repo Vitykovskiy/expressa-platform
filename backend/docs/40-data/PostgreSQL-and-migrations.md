@@ -14,6 +14,7 @@ sources:
   - ../../migrations/0007-product-images.sql
   - ../../migrations/0008-order-comments-and-option-lists.sql
   - ../../migrations/0009-development-product-images.sql
+  - ../../migrations/0010-development-syrup-prices.sql
   - ../../scripts/seed-images.ts
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
@@ -88,6 +89,12 @@ seed-фотографий выпускают отдельной ревизией
 вкусами в группе «Сиропы» с множественным выбором и режимом `picker`.
 Прежняя опция архивируется. Снимки заказов и созданные вручную группы
 остаются без изменений.
+
+[Ревизия 0010](../../migrations/0010-development-syrup-prices.sql) на development
+задаёт разные доплаты двум исходным опциям сиропа для проверки расчёта.
+Изменение ограничено ID, названием, группой и исходной ценой 30 ₽.
+В локальном [seed](../../scripts/seed-catalog.constants.ts) каждый вкус
+задаётся отдельно со своим ID, названием и ценой.
 
 ## Данные полного back-office
 

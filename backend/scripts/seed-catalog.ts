@@ -116,11 +116,11 @@ function buildCatalogSeed(): CatalogSeed {
           isAvailable: true,
         }),
       ),
-      ...syrupFlavours.map((name, sortOrder) => ({
-        id: menuId(320 + sortOrder),
+      ...syrupFlavours.map(([id, name, priceDelta], sortOrder) => ({
+        id: menuId(id),
         groupId: menuId(syrupGroupId),
         name,
-        priceDelta: 30,
+        priceDelta,
         sortOrder,
         isDefault: sortOrder === 0,
         isAvailable: true,

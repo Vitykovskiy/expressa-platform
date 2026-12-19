@@ -70,7 +70,6 @@
           :aria-label="group.name"
         >
           <ProductOptionPicker
-            v-slot="{ showPrices }"
             :group="group"
             :selected="getSelectedOptionIds(configuration, group.id)"
             :disabled="!canConfigure"
@@ -95,8 +94,15 @@
                 @click="toggleOption(group.id, option.id)"
               >
                 {{ option.name }}
-                <template v-if="showPrices && option.priceDelta > 0">
-                  · {{ formatRubles(option.priceDelta) }}
+                <template v-if="option.priceDelta > 0">
+                  <span
+                    v-if="group.displayMode === 'picker'"
+                    class="product-detail__choice-price"
+                    >+{{ formatRubles(option.priceDelta) }}</span
+                  >
+                  <template v-else>
+                    · {{ formatRubles(option.priceDelta) }}</template
+                  >
                 </template>
               </ui-btn>
             </div>
@@ -487,6 +493,12 @@ function createInitialConfiguration(product = props.product) {
   max-width: 100%;
   overflow-wrap: anywhere;
   padding: var(--customer-space-5) var(--customer-space-8);
+}
+.product-detail__choice-price {
+  margin-inline-start: var(--customer-space-4);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-semibold);
+  white-space: nowrap;
 }
 .product-detail__choice:active {
   transform: var(--customer-transform-press);
