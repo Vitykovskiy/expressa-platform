@@ -13,7 +13,10 @@
       type="button"
       @click="toggle"
     >
-      <span>{{ triggerLabel }}</span>
+      <span>{{ props.group.name }}</span>
+      <span v-if="!open && selectedTotal > 0" class="option-trigger__total">
+        +{{ formatRubles(selectedTotal) }}
+      </span>
       <ChevronDown aria-hidden="true" :size="16" />
     </ui-btn>
     <div v-show="open" :id="panelId" class="option-panel">
@@ -26,6 +29,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import { ChevronDown } from "lucide-vue-next";
+import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import type { ProductOptionPickerProps } from "./ProductOptionPicker.types";
 
@@ -40,21 +44,13 @@ const open = ref(false);
 const hasAvailableOptions = computed(() =>
   props.group.options.some((option) => option.isAvailable),
 );
-const triggerLabel = computed(() => {
-  if (open.value) {
-    return props.group.name;
-  }
-
-  const names = props.group.options
-    .filter((option) => props.selected.includes(option.id))
-    .map((option) => option.name);
-
-  if (names.length > 2) {
-    return props.group.name + " · выбрано " + names.length;
-  }
-
-  return [props.group.name, ...names].join(" · ");
-});
+const selectedTotal = computed(() =>
+  props.group.options.reduce(
+    (total, option) =>
+      props.selected.includes(option.id) ? total + option.priceDelta : total,
+    0,
+  ),
+);
 
 async function toggle(): Promise<void> {
   open.value = !open.value;
@@ -79,6 +75,9 @@ async function toggle(): Promise<void> {
   font-weight: var(--customer-font-weight-extrabold);
   overflow-wrap: anywhere;
   text-align: left;
+}
+.option-trigger__total {
+  white-space: nowrap;
 }
 .option-trigger svg {
   flex: none;
