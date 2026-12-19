@@ -137,7 +137,7 @@ export class ApiClient {
     };
   }
 
-  private createUrl(path: string): string {
+  createUrl(path: string): string {
     const normalizedPath = path.replace(/^\/+/, "");
 
     if (this.baseUrl === "/") {

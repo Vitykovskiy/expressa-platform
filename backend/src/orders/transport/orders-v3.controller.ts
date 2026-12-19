@@ -45,7 +45,10 @@ import { SessionGuard } from "../../auth/transport/session.guard";
 import { CreateOrderUseCase } from "../application/create-order.use-case";
 import { GetOrdersUseCase } from "../application/get-orders.use-case";
 import type { StoredOrder } from "../application/order-unit-of-work.types";
-import { minimumOrderItemQuantity } from "../domain/order.constants";
+import {
+  minimumOrderItemQuantity,
+  maximumOrderCommentLength,
+} from "../domain/order.constants";
 import {
   CustomerOrderBlockedError,
   IdempotencyKeyReusedError,
@@ -324,6 +327,7 @@ export class OrdersV3Controller {
         idempotencyKey,
         request: {
           total: body.expectedTotal,
+          comment: body.comment?.trim() || undefined,
           ...(body.pickupSlotStart === undefined
             ? {}
             : { pickupSlotStart: body.pickupSlotStart }),
@@ -369,6 +373,15 @@ function assertBody(body: unknown): asserts body is CreateOrderV3Body {
   if (
     "pickupSlotStart" in body &&
     !isCanonicalTimestamp(body.pickupSlotStart)
+  ) {
+    invalid();
+  }
+
+  if (
+    body.comment !== undefined &&
+    (typeof body.comment !== "string" ||
+      body.comment.includes("\u0000") ||
+      Array.from(body.comment).length > maximumOrderCommentLength)
   ) {
     invalid();
   }

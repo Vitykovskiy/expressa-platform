@@ -54,6 +54,7 @@ export interface OrderDto extends OrderCoreDto {
   readonly customer: OrderCoreDto["customer"] & {
     readonly name: string | null;
   };
+  readonly comment: string | null;
   readonly pickupSlot: {
     readonly startsAt: string;
     readonly endsAt: string;
@@ -76,6 +77,7 @@ export interface OrderRecord {
   readonly customerPhone: string;
   readonly items: readonly OrderSnapshotItem[];
   readonly events: readonly OrderHistoryEvent[];
+  readonly comment: string | null;
   readonly pickupSlot: OrderDto["pickupSlot"];
   readonly pickupMode: OrderDto["pickupMode"];
   readonly rejection: OrderDto["rejection"];

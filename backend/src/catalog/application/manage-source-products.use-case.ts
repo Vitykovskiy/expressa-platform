@@ -8,16 +8,27 @@ import type {
   V3ProductDetails,
 } from "../domain/product-admin.policy.types";
 import type { V3ProductsUnitOfWork } from "./products.repository.types";
-import type { SourceActor, SourceProductWrite } from "./source-menu.types";
+import type {
+  PrepareProductImage,
+  SourceActor,
+  SourceProductWrite,
+} from "./source-menu.types";
 
 export class ManageSourceProductsUseCase {
-  constructor(private readonly unitOfWork: V3ProductsUnitOfWork) {}
+  constructor(
+    private readonly unitOfWork: V3ProductsUnitOfWork,
+    private readonly prepareImage: PrepareProductImage,
+  ) {}
 
-  save(
+  async save(
     input: SourceProductWrite,
     actor: SourceActor,
     productId: string | null,
   ): Promise<V3AdminProduct> {
+    // Decode before acquiring the catalog lock shared by all menu writes.
+    const image =
+      input.image == null ? input.image : await this.prepareImage(input.image);
+
     return this.unitOfWork
       .runV3(
         async (repository) => {
@@ -51,8 +62,8 @@ export class ManageSourceProductsUseCase {
 
           const after =
             before === null
-              ? await repository.createV3(details)
-              : await repository.updateV3(before.id, details);
+              ? await repository.createV3(details, image)
+              : await repository.updateV3(before.id, details, image);
 
           return { before, after };
         },

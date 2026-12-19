@@ -3,6 +3,7 @@
     v-if="props.to"
     class="operations-button"
     :class="buttonClasses"
+    :aria-label="props.accessibleLabel"
     :to="props.to"
   >
     {{ props.label }}
@@ -11,6 +12,7 @@
     v-else
     class="operations-button"
     :class="buttonClasses"
+    :aria-label="props.accessibleLabel"
     :type="props.type"
     :form="props.form"
     :disabled="props.disabled"

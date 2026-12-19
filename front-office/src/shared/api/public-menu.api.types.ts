@@ -15,6 +15,7 @@ export type PublicMenuProduct = {
   id: string;
   name: string;
   description: string;
+  imageId?: string | null;
   price: number | null;
   portionLabel: string | null;
   isAvailable: boolean;
@@ -30,6 +31,7 @@ export type PublicMenuPriceChoice = {
 export type PublicMenuModifierGroup = {
   id: string;
   name: string;
+  displayMode?: "buttons" | "picker";
   selectionType: "single" | "multiple";
   minSelect: number;
   maxSelect: number;

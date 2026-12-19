@@ -2,6 +2,7 @@ import type { RouteLocationRaw } from "vue-router";
 
 export interface OperationsButtonProps {
   readonly label: string;
+  readonly accessibleLabel?: string;
   readonly kind?: "primary" | "secondary" | "destructive" | "ghost";
   readonly disabled?: boolean;
   readonly type?: "button" | "submit";

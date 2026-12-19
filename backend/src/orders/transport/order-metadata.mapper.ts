@@ -3,6 +3,7 @@ import type { OrderMetadataDto } from "./order-metadata.dto.types";
 
 export function toOrderMetadataDto(order: OrderMetadata): OrderMetadataDto {
   return {
+    comment: order.comment ?? null,
     pickupSlot:
       order.pickupSlot === null
         ? null

@@ -32,6 +32,7 @@ export type V3AdminPriceChoice = Required<PriceChoiceDetails> & {
 };
 export type V3AdminProduct = V3ProductDetails & {
   id: string;
+  imageId: string | null;
   archivedAt: Date | null;
   priceChoices: V3AdminPriceChoice[];
 };

@@ -1,4 +1,7 @@
-import type { CatalogModifierSelectionType } from "./catalog.types";
+import type {
+  CatalogModifierSelectionType,
+  ModifierDisplayMode,
+} from "./catalog.types";
 
 export type ModifierAdminErrorCode =
   | "MODIFIER_GROUP_NOT_FOUND"
@@ -9,6 +12,7 @@ export type ModifierAdminErrorCode =
   | "MODIFIER_REORDER_INVALID";
 export type ModifierGroupDetails = {
   name: string;
+  displayMode: ModifierDisplayMode;
   selectionType: CatalogModifierSelectionType;
   minSelect: number;
   maxSelect: number;

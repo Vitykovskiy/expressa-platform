@@ -17,6 +17,7 @@ export interface CatalogChoice {
 export interface CatalogProduct extends CatalogCategory {
   readonly categoryId: string;
   readonly description: string;
+  readonly imageId: string | null;
   readonly price: number | null;
   readonly priceChoices: readonly CatalogChoice[];
 }
@@ -29,7 +30,9 @@ export interface CatalogOption {
   readonly sortOrder: number;
 }
 
+export type CatalogDisplayMode = "buttons" | "picker";
 export interface CatalogModifierGroup {
+  readonly displayMode: CatalogDisplayMode;
   readonly id: string;
   readonly name: string;
   readonly selectionType: "single" | "multiple";
@@ -70,6 +73,9 @@ export interface CatalogProductValues {
   readonly name: string;
   readonly categoryId: string;
   readonly description?: string;
+  readonly image:
+    | { readonly kind: "keep" | "remove" }
+    | { readonly kind: "replace"; readonly file: File };
   readonly pricing:
     | { readonly kind: "fixed"; readonly amount: number }
     | {
@@ -94,6 +100,7 @@ export type CatalogCommand =
       readonly target: CatalogTarget & { readonly kind: "group" | "new-group" };
       readonly name: string;
       readonly singleSelection: boolean;
+      readonly displayMode: CatalogDisplayMode;
     }
   | {
       readonly action: "save-product";

@@ -47,6 +47,10 @@
           <strong>Причина отмены</strong>
           <p>{{ rejectionReason }}</p>
         </div>
+        <div v-if="props.order.comment" class="order-card__comment">
+          <strong>Комментарий к заказу</strong>
+          <p>{{ props.order.comment }}</p>
+        </div>
         <ul class="order-card__items" aria-label="Состав заказа">
           <li v-for="item in props.order.items" :key="orderItemKey(item)">
             <div class="order-card__item-line">
@@ -338,6 +342,14 @@ function requestCancellation(event: MouseEvent): void {
   white-space: pre-wrap;
 }
 
+.order-card__comment {
+  font-size: var(--customer-font-size-body);
+  overflow-wrap: anywhere;
+}
+.order-card__comment p {
+  white-space: pre-wrap;
+  margin: 0;
+}
 .order-card__items {
   display: grid;
   gap: var(--customer-space-5);

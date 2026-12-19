@@ -36,6 +36,7 @@ export class OrderV3ItemResponseDto implements OrderV3ItemDto {
 export class OrderV3ResponseDto implements OrderV3Dto {
   @ApiProperty() id!: string;
   @ApiProperty() number!: string;
+  @ApiProperty({ nullable: true, type: String }) comment!: string | null;
   @ApiProperty() stage!: string;
   @ApiProperty({
     nullable: true,

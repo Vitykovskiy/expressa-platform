@@ -15,6 +15,7 @@ import type {
 import type { PostgresCatalogCommandRunner } from "./postgres-catalog-command.runner";
 import {
   invalidCatalogRowField,
+  readModifierDisplayMode,
   readBoolean,
   readNullableDate,
   readString,
@@ -47,13 +48,14 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup> {
     const result = await this.client.query<CatalogRow>(
-      "INSERT INTO modifier_groups (name, selection_type, min_select, max_select, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+      "INSERT INTO modifier_groups (name, selection_type, min_select, max_select, is_active, display_mode) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
       [
         details.name,
         details.selectionType,
         details.minSelect,
         details.maxSelect,
         details.isActive,
+        details.displayMode,
       ],
     );
     const id = requiredId(result.rows[0]);
@@ -68,7 +70,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup> {
     await this.client.query(
-      "UPDATE modifier_groups SET name = $2, selection_type = $3, min_select = $4, max_select = $5, is_active = $6 WHERE id = $1 AND archived_at IS NULL",
+      "UPDATE modifier_groups SET name = $2, selection_type = $3, min_select = $4, max_select = $5, is_active = $6, display_mode = $7 WHERE id = $1 AND archived_at IS NULL",
       [
         id,
         details.name,
@@ -76,6 +78,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
         details.minSelect,
         details.maxSelect,
         details.isActive,
+        details.displayMode,
       ],
     );
     await this.syncOptions(id, options);
@@ -109,7 +112,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     values: unknown[],
   ): Promise<AdminModifierGroup[]> {
     const result = await this.client.query<CatalogRow>(
-      `SELECT id, name, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups ${where} ORDER BY id`,
+      `SELECT id, name, display_mode, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups ${where} ORDER BY id`,
       values,
     );
     const groups = result.rows.map(parseGroup);
@@ -227,6 +230,7 @@ function parseGroup(row: CatalogRow): AdminModifierGroup {
   return {
     id: readUuid(row, "id"),
     name: readNonBlankString(row, "name"),
+    displayMode: readModifierDisplayMode(row),
     selectionType,
     minSelect,
     maxSelect,

@@ -35,6 +35,31 @@
         class="cart-screen__checkout-footer"
         aria-label="Оформление заказа"
       >
+        <div class="cart-note">
+          <label :for="noteId" class="cart-note__label">
+            <MessageSquareText :size="18" aria-hidden="true" />
+            Комментарий к заказу
+          </label>
+          <textarea
+            :id="noteId"
+            v-model="comment"
+            class="cart-note__field"
+            placeholder="Напишите пожелание бариста"
+            :disabled="isEditingLocked"
+            rows="2"
+            :maxlength="maximumCommentLength"
+            :aria-describedby="
+              showCommentCounter ? `${noteId}-count` : undefined
+            "
+          />
+          <span
+            v-if="showCommentCounter"
+            :id="`${noteId}-count`"
+            class="cart-note__count"
+          >
+            {{ comment.length }} / {{ maximumCommentLength }}
+          </span>
+        </div>
         <div class="cart-screen__summary">
           <p class="cart-screen__total">
             <span>Итого</span
@@ -65,8 +90,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from "vue";
-import { ShoppingCart } from "lucide-vue-next";
+import { computed, onMounted, useId, useTemplateRef } from "vue";
+import { MessageSquareText, ShoppingCart } from "lucide-vue-next";
+import {
+  commentCounterThreshold,
+  maximumCommentLength,
+} from "./checkout.store.constants";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
@@ -74,6 +103,11 @@ import CartItem from "./CartItem.vue";
 import type { CartScreenEmits, CartScreenProps } from "./CartScreen.types";
 
 const props = defineProps<CartScreenProps>();
+const comment = defineModel<string>("comment", { default: "" });
+const noteId = useId();
+const showCommentCounter = computed(
+  () => comment.value.length > commentCounterThreshold,
+);
 const emit = defineEmits<CartScreenEmits>();
 const itemList = useTemplateRef<HTMLUListElement>("itemList");
 
@@ -194,15 +228,60 @@ function emitCheckout(): void {
   border-radius: var(--customer-radius-xl);
 }
 .cart-screen__checkout-footer {
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--customer-space-7);
   margin-top: auto;
   padding: var(--customer-space-9);
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
   border-radius: var(--customer-radius-xl);
+}
+.cart-note {
+  grid-column: 1 / -1;
+  padding-bottom: var(--customer-space-9);
+  border-bottom: 1px solid var(--customer-border-subtle-on-surface);
+}
+.cart-note__label {
+  display: flex;
+  align-items: center;
+  gap: var(--customer-space-5);
+  margin-bottom: var(--customer-space-7);
+  font-size: var(--customer-font-size-lg);
+  font-weight: var(--customer-font-weight-extrabold);
+}
+.cart-note__label svg {
+  color: var(--customer-background);
+}
+.cart-note__field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color-scheme: light;
+  resize: none;
+  background: var(--customer-surface-info);
+  color: var(--customer-text-on-surface);
+  border: 0;
+  border-radius: var(--customer-radius-md);
+  padding: var(--customer-space-7) var(--customer-space-8);
+  font: inherit;
+  font-size: var(--customer-font-size-lg);
+  font-weight: var(--customer-font-weight-semibold);
+  line-height: 1.375;
+}
+.cart-note__field::placeholder {
+  color: var(--customer-color-text-secondary-on-surface);
+}
+.cart-note__field:focus-visible {
+  outline: 2px solid var(--customer-background);
+}
+.cart-note__count {
+  display: block;
+  margin-top: var(--customer-space-3);
+  color: var(--customer-color-text-secondary-on-surface);
+  text-align: right;
+  font-size: var(--customer-font-size-xs);
 }
 .cart-screen__total {
   display: flex;
@@ -256,32 +335,45 @@ function emitCheckout(): void {
     border-radius: 0;
   }
   .cart-screen__checkout-footer {
-    flex-direction: row;
+    /* Блок действий занимает 292 px, как в макете для компьютера. */
+    grid-template-columns: minmax(0, 1fr) 18.25rem;
     align-items: center;
-    gap: var(--customer-space-13);
+    gap: var(--customer-space-9) var(--customer-space-13);
     margin: 0 var(--customer-space-13);
     padding: var(--customer-space-13) 0;
     border-top: 1px solid var(--customer-border-subtle-on-surface);
     border-radius: 0;
   }
-  .cart-screen__summary {
-    flex: 1;
-    min-width: 0;
-  }
-  .cart-screen__actions {
-    flex: 0 0 18.25rem; /* Ширина блока действий 292px из принятого макета; отдельного токена нет. */
-  }
   .cart-screen__total strong {
     font-size: var(--customer-font-size-3xl);
   }
 }
-@media (max-height: 32rem) {
+@media (max-height: 40rem) {
   .cart-screen {
     gap: var(--customer-space-7);
     padding-top: var(--customer-space-7);
   }
   .cart-screen__checkout-footer {
+    row-gap: var(--customer-space-5);
     padding-block: var(--customer-space-7);
+  }
+  .cart-note {
+    padding-bottom: var(--customer-space-5);
+  }
+  .cart-note__label {
+    margin-bottom: var(--customer-space-5);
+  }
+  .cart-note__field {
+    padding-block: var(--customer-space-5);
+  }
+}
+@media (max-height: 35rem) {
+  .cart-screen__content {
+    overflow-y: auto;
+  }
+  .cart-screen__items {
+    flex: none;
+    max-height: 45dvh;
   }
 }
 </style>

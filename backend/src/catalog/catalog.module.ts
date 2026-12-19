@@ -13,6 +13,7 @@ import { PostgresModifiersRepository } from "./adapters/postgres-modifiers.repos
 import { PostgresProductsRepository } from "./adapters/postgres-products.repository";
 import { PostgresSourceCategoriesRepository } from "./adapters/postgres-source-categories.repository";
 import { PostgresPublicMenuRepository } from "./adapters/postgres-public-menu.repository";
+import { prepareProductImage } from "./adapters/prepare-product-image";
 import { GetAdminCatalogUseCase } from "./application/get-admin-catalog.use-case";
 import { GetPublicMenuUseCase } from "./application/get-public-menu.use-case";
 import { ManageCategoriesUseCase } from "./application/manage-categories.use-case";
@@ -137,7 +138,7 @@ import { SourceMenuController } from "./transport/source-menu.controller";
       provide: ManageSourceProductsUseCase,
       inject: [productsUnitOfWorkPort],
       useFactory: (unitOfWork: V3ProductsUnitOfWork) =>
-        new ManageSourceProductsUseCase(unitOfWork),
+        new ManageSourceProductsUseCase(unitOfWork, prepareProductImage),
     },
     {
       provide: ManageSourceModifiersUseCase,

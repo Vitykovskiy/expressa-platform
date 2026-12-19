@@ -245,7 +245,7 @@ async function findOrderByIdempotencyKey(
   idempotencyKey: string,
 ): Promise<{ fingerprint: string; order: StoredOrder } | null> {
   const result = await client.query<OrderRow>(
-    `SELECT id, number, stage, total, request_fingerprint, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by
+    `SELECT id, number, stage, total, request_fingerprint, customer_comment, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by
      FROM orders
      WHERE customer_id = $1 AND idempotency_key = $2`,
     [customerId, idempotencyKey],
@@ -338,7 +338,7 @@ async function readCurrentCatalog(
       [productIds],
     ),
     client.query<OrderRow>(
-      `SELECT options.group_id, options.id, options.name, options.price_delta, options.is_default, options.is_available
+      `SELECT options.group_id, options.id, CASE WHEN groups.display_mode = 'picker' THEN groups.name || ' · ' || options.name ELSE options.name END AS name, options.price_delta, options.is_default, options.is_available
        FROM modifier_options options
        JOIN modifier_groups groups ON groups.id = options.group_id
        WHERE options.archived_at IS NULL AND groups.archived_at IS NULL AND groups.is_active
@@ -452,8 +452,8 @@ async function insertOrder(
     dailyNumber.toString().padStart(3, "0");
   const insertedOrder = await client.query<OrderRow>(
     `INSERT INTO orders (
-       number, customer_id, idempotency_key, request_fingerprint, total, order_day, daily_number, pickup_slot_start, pickup_slot_end
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       number, customer_id, idempotency_key, request_fingerprint, total, order_day, daily_number, pickup_slot_start, pickup_slot_end, customer_comment
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING id`,
     [
       number,
@@ -465,6 +465,7 @@ async function insertOrder(
       dailyNumber,
       pickupSlot.startsAt,
       pickupSlot.endsAt,
+      command.request.comment ?? null,
     ],
   );
   const row = requireSingleRow(insertedOrder.rows, "order insert");

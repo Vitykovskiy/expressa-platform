@@ -11,6 +11,7 @@ import type {
 import {
   readBoolean,
   readInteger,
+  readModifierDisplayMode,
   readModifierSelectionType,
   readNonNegativeInteger,
   readNullableDate,
@@ -61,6 +62,7 @@ export function parseAvailabilityPriceChoice(
 export function parseV3Product(row: CatalogRow): CatalogV3ProductCandidate {
   return {
     ...parseProduct(row),
+    imageId: readNullableString(row, "image_id"),
     portionLabel: readNullableString(row, "portion_label"),
   };
 }
@@ -71,6 +73,7 @@ export function parseModifierGroup(
   return {
     id: readString(row, "id"),
     name: readString(row, "name"),
+    displayMode: readModifierDisplayMode(row),
     selectionType: readModifierSelectionType(row),
     minSelect: readNonNegativeInteger(row, "min_select"),
     maxSelect: readNonNegativeInteger(row, "max_select"),

@@ -4,6 +4,10 @@ import {
   menuCategoryOptionGroups,
   menuSugarGroupId,
   menuSugarOptions,
+  temperatureGroupId,
+  temperatureOptions,
+  syrupGroupId,
+  syrupFlavours,
 } from "./seed-catalog.constants";
 import type { CatalogSeed } from "./seed.types";
 
@@ -75,6 +79,23 @@ function buildCatalogSeed(): CatalogSeed {
         isActive: true,
       })),
       {
+        id: menuId(syrupGroupId),
+        name: "Сиропы",
+        displayMode: "picker",
+        selectionType: "multiple",
+        minSelect: 0,
+        maxSelect: syrupFlavours.length,
+        isActive: true,
+      },
+      {
+        id: menuId(temperatureGroupId),
+        name: "Температура",
+        selectionType: "single",
+        minSelect: 0,
+        maxSelect: 1,
+        isActive: true,
+      },
+      {
         id: menuId(menuSugarGroupId),
         name: "Сахар",
         selectionType: "single",
@@ -95,6 +116,24 @@ function buildCatalogSeed(): CatalogSeed {
           isAvailable: true,
         }),
       ),
+      ...syrupFlavours.map((name, sortOrder) => ({
+        id: menuId(320 + sortOrder),
+        groupId: menuId(syrupGroupId),
+        name,
+        priceDelta: 30,
+        sortOrder,
+        isDefault: sortOrder === 0,
+        isAvailable: true,
+      })),
+      ...temperatureOptions.map((name, sortOrder) => ({
+        id: menuId(309 + sortOrder),
+        groupId: menuId(temperatureGroupId),
+        name,
+        priceDelta: 0,
+        sortOrder,
+        isDefault: sortOrder === 0,
+        isAvailable: true,
+      })),
       ...menuSugarOptions.map(([id, name], sortOrder) => ({
         id: menuId(id),
         groupId: menuId(menuSugarGroupId),

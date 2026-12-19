@@ -55,10 +55,11 @@ export const productPriceChoiceUpsertSql = `
 `;
 
 export const modifierGroupUpsertSql = `
-  INSERT INTO modifier_groups (id, name, selection_type, min_select, max_select, is_active, archived_at)
-  VALUES ($1, $2, $3, $4, $5, $6, NULL)
+  INSERT INTO modifier_groups (id, name, selection_type, min_select, max_select, is_active, display_mode, archived_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
   ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
+    display_mode = EXCLUDED.display_mode,
     selection_type = EXCLUDED.selection_type,
     min_select = EXCLUDED.min_select,
     max_select = EXCLUDED.max_select,

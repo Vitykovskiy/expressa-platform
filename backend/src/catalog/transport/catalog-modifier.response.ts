@@ -10,11 +10,20 @@ import type {
 export function modifierGroupResponse(
   group: AdminModifierGroup,
 ): ModifierGroupResponseDto {
-  const { id, name, selectionType, minSelect, maxSelect, isActive } = group;
+  const {
+    id,
+    name,
+    displayMode,
+    selectionType,
+    minSelect,
+    maxSelect,
+    isActive,
+  } = group;
 
   return {
     id,
     name,
+    displayMode,
     selectionType,
     minSelect,
     maxSelect,

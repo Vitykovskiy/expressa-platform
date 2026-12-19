@@ -3,6 +3,12 @@ import type { OrderMetadata } from "../domain/order-metadata.types";
 import type { OrderRow } from "./order-row.types";
 
 export function readOrderMetadata(row: OrderRow): OrderMetadata {
+  const comment = row.customer_comment;
+
+  if (comment !== null && typeof comment !== "string") {
+    throw new Error("Invalid stored order comment");
+  }
+
   const startsAt = nullableDate(row, "pickup_slot_start");
   const endsAt = nullableDate(row, "pickup_slot_end");
   const at = nullableDate(row, "rejected_at");
@@ -28,6 +34,7 @@ export function readOrderMetadata(row: OrderRow): OrderMetadata {
     }
 
     return {
+      comment,
       pickupSlot,
       rejection: null,
     };
@@ -42,6 +49,7 @@ export function readOrderMetadata(row: OrderRow): OrderMetadata {
   }
 
   return {
+    comment,
     pickupSlot,
     rejection: { reason: row.rejection_reason, at, actorId: row.rejected_by },
   };

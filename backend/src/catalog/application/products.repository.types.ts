@@ -12,8 +12,15 @@ export interface V3ProductsRepository {
   categoryExists(id: string): Promise<boolean>;
   findV3ById(id: string): Promise<V3AdminProduct | null>;
   findCurrentV3ByCategory(categoryId: string): Promise<V3AdminProduct[]>;
-  createV3(details: V3ProductDetails): Promise<V3AdminProduct>;
-  updateV3(id: string, details: V3ProductDetails): Promise<V3AdminProduct>;
+  createV3(
+    details: V3ProductDetails,
+    image?: Buffer | null,
+  ): Promise<V3AdminProduct>;
+  updateV3(
+    id: string,
+    details: V3ProductDetails,
+    image?: Buffer | null,
+  ): Promise<V3AdminProduct>;
   reorderV3(
     products: readonly V3AdminProduct[],
     productIds: readonly string[],

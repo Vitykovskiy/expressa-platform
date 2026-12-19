@@ -77,6 +77,10 @@ export class BackofficeOrdersV3Controller {
   ) {}
 
   @Get()
+  @ApiOperation({
+    summary: "List staff orders, newest first",
+    description: "Ordered by createdAt descending, then id ascending.",
+  })
   @ApiQuery({
     name: "stage",
     required: false,

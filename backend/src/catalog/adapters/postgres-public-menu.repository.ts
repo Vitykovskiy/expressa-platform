@@ -13,10 +13,15 @@ import {
   parseV3Product,
 } from "./catalog-candidate-row";
 import { readCatalogSnapshot } from "./catalog-row-transaction";
+import { readProductImage } from "./read-product-image";
 import type { CatalogRow } from "./catalog-row.types";
 
 export class PostgresPublicMenuRepository implements PublicMenuRepository {
   constructor(private readonly pool: Pool) {}
+
+  findImage(imageId: string): Promise<Buffer | null> {
+    return readProductImage(this.pool, imageId, "public");
+  }
 
   async findV3Candidates(): Promise<PublicMenuV3Candidates> {
     return readCatalogSnapshot(this.pool, async (client) => {
@@ -37,13 +42,16 @@ export class PostgresPublicMenuRepository implements PublicMenuRepository {
           "SELECT id, name, description, sort_order, is_active, archived_at FROM categories ORDER BY sort_order",
         ),
         client.query<CatalogRow>(
-          "SELECT id, category_id, name, description, portion_label, price, sort_order, is_active, is_available, archived_at FROM products ORDER BY sort_order",
+          `SELECT p.id, p.category_id, p.name, p.description, p.portion_label, p.price,
+                  p.sort_order, p.is_active, p.is_available, p.archived_at, i.id AS image_id
+             FROM products p LEFT JOIN product_images i ON i.product_id = p.id
+             ORDER BY p.sort_order`,
         ),
         client.query<CatalogRow>(
           "SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at FROM product_price_choices ORDER BY product_id, sort_order",
         ),
         client.query<CatalogRow>(
-          "SELECT id, name, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups",
+          "SELECT id, name, display_mode, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups",
         ),
         client.query<CatalogRow>(
           "SELECT id, group_id, name, price_delta, sort_order, is_default, is_available, archived_at FROM modifier_options ORDER BY sort_order, id",

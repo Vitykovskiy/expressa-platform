@@ -1,7 +1,10 @@
 import { defineStore } from "pinia";
 
 import { calculateCartLineTotal } from "@/entities/customer/model/cart-line-total";
-import { serializeCart } from "@/entities/customer/model/cart.store";
+import {
+  serializeCart,
+  useCartStore,
+} from "@/entities/customer/model/cart.store";
 import type { CartItem } from "@/entities/customer/model/customer.types";
 import { ApiError, isInteger, isRecord } from "@/shared/api/client";
 import type {
@@ -11,6 +14,7 @@ import type {
 import { isCanonicalUtcTimestamp } from "@/shared/lib/service-time";
 import {
   checkoutAttemptKeyPattern,
+  maximumCommentLength,
   checkoutAttemptStorageKey,
   checkoutErrorCodes,
   checkoutMessages,
@@ -60,12 +64,14 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         cartItems,
         stored.expectedTotal,
         stored.pickupSlotStart,
+        stored.comment,
       );
 
       if (request === null) {
         return;
       }
 
+      useCartStore().comment = request.comment ?? "";
       this.attempt = createAttempt(
         request,
         cartItems,
@@ -125,6 +131,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         submission.cartItems,
         expectedTotal,
         submission.pickupSlotStart,
+        submission.comment,
       );
 
       if (request === null) {
@@ -313,6 +320,7 @@ function createCheckoutRequest(
   cartItems: readonly CartItem[],
   expectedTotal?: number | null,
   pickupSlotStart?: string,
+  comment?: string,
 ): CreateOrderRequest | null {
   const items: CreateOrderItem[] = [];
 
@@ -334,6 +342,7 @@ function createCheckoutRequest(
 
   return {
     expectedTotal: total,
+    ...(comment?.trim() ? { comment: comment.trim() } : {}),
     items,
     ...(pickupSlotStart === undefined ? {} : { pickupSlotStart }),
   };
@@ -389,6 +398,7 @@ function persistAttempt(
     cartFingerprint,
     idempotencyKey: attempt.idempotencyKey,
     expectedTotal: attempt.request.expectedTotal,
+    comment: attempt.request.comment,
     pickupSlotStart: attempt.request.pickupSlotStart,
   };
 
@@ -432,6 +442,9 @@ function isStoredCheckoutAttempt(
     typeof value.idempotencyKey === "string" &&
     checkoutAttemptKeyPattern.test(value.idempotencyKey) &&
     isNonNegativeInteger(value.expectedTotal) &&
+    (value.comment === undefined ||
+      (typeof value.comment === "string" &&
+        Array.from(value.comment).length <= maximumCommentLength)) &&
     (value.pickupSlotStart === undefined ||
       isCanonicalUtcTimestamp(value.pickupSlotStart))
   );

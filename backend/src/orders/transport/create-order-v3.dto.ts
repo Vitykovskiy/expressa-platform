@@ -1,5 +1,8 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { minimumOrderItemQuantity } from "../domain/order.constants";
+import {
+  minimumOrderItemQuantity,
+  maximumOrderCommentLength,
+} from "../domain/order.constants";
 import type {
   CreateOrderV3Body,
   CreateOrderV3Item,
@@ -20,6 +23,13 @@ export class CreateOrderV3ItemDto implements CreateOrderV3Item {
 }
 
 export class CreateOrderV3Dto implements CreateOrderV3Body {
+  @ApiProperty({
+    required: false,
+    maxLength: maximumOrderCommentLength,
+    description:
+      "Комментарий ко всему заказу. Пробельная строка равна отсутствию комментария.",
+  })
+  comment?: string;
   @ApiProperty({
     type: "string",
     format: "date-time",

@@ -18,6 +18,12 @@ scope: system
 
 Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat` и `POST /api/v3/orders/{orderId}/cancel`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
 
+`POST /api/v3/orders` принимает необязательное поле `comment` для всего заказа.
+Допустима строка до 300 символов без нулевого символа. Сервер убирает
+пробелы по краям и считает пустую строку отсутствием комментария. Непустой
+текст входит в проверку идемпотентности. В ответах v3 с данными заказа
+покупатель и сотрудник получают сохранённый текст либо `null`.
+
 Checkout and direct repeat return `403 CUSTOMER_ORDER_BLOCKED` with
 `details: null` when the account cannot place a new order. No moderation reason
 is exposed. A matching idempotent retry still returns the original order and

@@ -5,83 +5,104 @@
         <ArrowLeft aria-hidden="true" :size="18" :stroke-width="2.5" />
       </ui-icon-btn>
     </div>
-    <header class="product-detail__header">
-      <p class="product-detail__eyebrow">
-        {{ category.name }}
-      </p>
-      <h1 id="product-detail-title" class="product-detail__title">
-        {{ product.name }}
-      </h1>
-      <p v-if="total !== null" class="product-detail__total" aria-live="polite">
-        {{ formatRubles(total) }}
-      </p>
-    </header>
-
-    <div class="product-detail__content">
-      <p v-if="description" class="product-detail__description">
-        {{ product.description }}
-      </p>
-      <p v-if="product.portionLabel" class="product-detail__description">
-        {{ product.portionLabel }}
-      </p>
-
-      <fieldset
-        v-if="product.priceChoices.length"
-        class="product-detail__options"
-        aria-label="Размер / порция"
-      >
-        <div class="product-detail__choices">
-          <ui-btn
-            v-for="choice in product.priceChoices"
-            :key="choice.id"
-            class="product-detail__choice product-detail__choice--size"
-            :class="{
-              'product-detail__choice--selected':
-                configuration.selectedPriceChoiceId === choice.id,
-              'product-detail__choice--unavailable': !choice.isAvailable,
-            }"
-            type="button"
-            :aria-pressed="configuration.selectedPriceChoiceId === choice.id"
-            :disabled="!canConfigure || !choice.isAvailable"
-            @click="selectPriceChoice(choice.id)"
+    <div class="product-detail__scroll-area">
+      <header class="product-detail__header">
+        <product-image
+          v-if="product.imageId"
+          :key="product.imageId"
+          :image-id="product.imageId"
+          class="product-detail__image"
+        />
+        <div class="product-detail__heading">
+          <p class="product-detail__eyebrow">
+            {{ category.name }}
+          </p>
+          <h1 id="product-detail-title" class="product-detail__title">
+            {{ product.name }}
+          </h1>
+          <p
+            v-if="total !== null"
+            class="product-detail__total"
+            aria-live="polite"
           >
-            {{ choice.portionLabel }} · {{ formatRubles(choice.price) }}
-          </ui-btn>
+            {{ formatRubles(total) }}
+          </p>
         </div>
-      </fieldset>
+      </header>
 
-      <fieldset
-        v-for="group in product.modifierGroups"
-        :key="group.id"
-        class="product-detail__options"
-        :aria-label="group.name"
-      >
-        <div class="product-detail__choices">
-          <ui-btn
-            v-for="option in group.options"
-            :key="option.id"
-            type="button"
-            :class="{
-              'product-detail__choice--selected': isOptionSelected(
-                group.id,
-                option.id,
-              ),
-            }"
-            class="product-detail__choice product-detail__choice--addon"
-            :aria-pressed="isOptionSelected(group.id, option.id)"
-            :disabled="
-              !canConfigure ||
-              isOptionDisabled(group.id, option.id, option.isAvailable)
-            "
-            @click="toggleOption(group.id, option.id)"
+      <div class="product-detail__content">
+        <p v-if="description" class="product-detail__description">
+          {{ product.description }}
+        </p>
+        <p v-if="product.portionLabel" class="product-detail__description">
+          {{ product.portionLabel }}
+        </p>
+
+        <fieldset
+          v-if="product.priceChoices.length"
+          class="product-detail__options"
+          aria-label="Размер / порция"
+        >
+          <div class="product-detail__choices">
+            <ui-btn
+              v-for="choice in product.priceChoices"
+              :key="choice.id"
+              class="product-detail__choice product-detail__choice--size"
+              :class="{
+                'product-detail__choice--selected':
+                  configuration.selectedPriceChoiceId === choice.id,
+                'product-detail__choice--unavailable': !choice.isAvailable,
+              }"
+              type="button"
+              :aria-pressed="configuration.selectedPriceChoiceId === choice.id"
+              :disabled="!canConfigure || !choice.isAvailable"
+              @click="selectPriceChoice(choice.id)"
+            >
+              {{ choice.portionLabel }} · {{ formatRubles(choice.price) }}
+            </ui-btn>
+          </div>
+        </fieldset>
+
+        <fieldset
+          v-for="group in product.modifierGroups"
+          :key="group.id"
+          class="product-detail__options"
+          :aria-label="group.name"
+        >
+          <ProductOptionPicker
+            v-slot="{ showPrices }"
+            :group="group"
+            :selected="getSelectedOptionIds(configuration, group.id)"
+            :disabled="!canConfigure"
           >
-            {{ option.name }}
-            <template v-if="option.priceDelta > 0">
-              · {{ formatRubles(option.priceDelta) }}
-            </template>
-          </ui-btn>
-        </div>
-      </fieldset>
+            <div class="product-detail__choices">
+              <ui-btn
+                v-for="option in group.options"
+                :key="option.id"
+                type="button"
+                :class="{
+                  'product-detail__choice--selected': isOptionSelected(
+                    group.id,
+                    option.id,
+                  ),
+                }"
+                class="product-detail__choice product-detail__choice--addon"
+                :aria-pressed="isOptionSelected(group.id, option.id)"
+                :disabled="
+                  !canConfigure ||
+                  isOptionDisabled(group.id, option.id, option.isAvailable)
+                "
+                @click="toggleOption(group.id, option.id)"
+              >
+                {{ option.name }}
+                <template v-if="showPrices && option.priceDelta > 0">
+                  · {{ formatRubles(option.priceDelta) }}
+                </template>
+              </ui-btn>
+            </div>
+          </ProductOptionPicker>
+        </fieldset>
+      </div>
     </div>
 
     <footer class="product-detail__footer">
@@ -130,6 +151,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, Minus, Plus, ShoppingCart } from "lucide-vue-next";
+import ProductOptionPicker from "./ProductOptionPicker.vue";
+import ProductImage from "./ProductImage.vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import { formatRubles } from "@/entities/customer/model/money";
@@ -287,12 +310,105 @@ function createInitialConfiguration(product = props.product) {
   min-height: 0;
   color: var(--customer-text);
 }
+.product-detail__scroll-area {
+  display: contents;
+}
+.product-detail__scroll-area:has(.product-detail__image) {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+
+  .product-detail__content {
+    overflow-y: visible;
+  }
+}
 .product-detail__header {
   flex: none;
-  padding: var(--customer-spacing-xl);
   margin: var(--customer-space-7) var(--customer-space-9) 0;
+  overflow: hidden;
+  border-radius: var(--customer-radius-xl);
+}
+.product-detail__heading {
+  padding: var(--customer-spacing-xl);
   background: var(--customer-color-surface-subtle);
   border-radius: var(--customer-radius-xl);
+}
+.product-detail__header:has(.product-detail__image) {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  container-type: inline-size;
+  background: var(--customer-color-blue-700);
+
+  &::before {
+    content: "";
+    grid-area: 1 / 1;
+    min-height: clamp(14rem, 78cqi, min(68svh, max(23rem, 65cqi)));
+  }
+
+  .product-detail__image {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    height: 100%;
+    max-height: none;
+    object-position: 50% 42%;
+  }
+
+  .product-detail__heading {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--customer-space-3) var(--customer-space-7);
+    padding: clamp(1rem, 5.6cqi, 1.625rem);
+    padding-top: 4.625rem;
+    margin-top: min(16cqi, 5rem);
+    border-radius: 0;
+    /* Затемнение растёт вместе с текстом, сохраняя фотографию сверху. */
+    background: linear-gradient(
+      to top,
+      #130d0bf2,
+      #21150dbd calc(100% - 4.625rem),
+      transparent
+    );
+  }
+
+  .product-detail__eyebrow {
+    display: block;
+    grid-column: 1/-1;
+    color: #fff3df;
+    font-size: 0.6875rem;
+    letter-spacing: 0.105em;
+    margin: 0;
+    font-weight: var(--customer-font-weight-extrabold);
+  }
+  .product-detail__title,
+  .product-detail__total {
+    margin: 0;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+    font-weight: var(--customer-font-weight-extrabold);
+  }
+  .product-detail__title {
+    font-size: clamp(1.4375rem, 8.65cqi, 2.25rem);
+    text-wrap: balance;
+  }
+  .product-detail__total {
+    font-size: clamp(1.25rem, 6.95cqi, 1.8125rem);
+    white-space: nowrap;
+    padding-bottom: 2px;
+  }
+  @media (max-height: 32rem) {
+    &::before {
+      min-height: clamp(11.875rem, 52cqi, 69svh);
+    }
+    .product-detail__heading {
+      margin-top: 1.5rem;
+    }
+  }
 }
 .product-detail__context-row {
   display: flex;
@@ -301,6 +417,7 @@ function createInitialConfiguration(product = props.product) {
   padding: var(--customer-space-7) var(--customer-space-9) 0;
 }
 .product-detail__eyebrow {
+  overflow-wrap: anywhere;
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-xs);
   font-weight: var(--customer-font-weight-bold);
@@ -339,6 +456,7 @@ function createInitialConfiguration(product = props.product) {
   line-height: var(--customer-line-height-relaxed);
 }
 .product-detail__options {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -366,6 +484,8 @@ function createInitialConfiguration(product = props.product) {
   padding: var(--customer-space-8) var(--customer-space-9);
 }
 .product-detail__choice--addon {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: var(--customer-space-5) var(--customer-space-8);
 }
 .product-detail__choice:active {
@@ -486,11 +606,13 @@ function createInitialConfiguration(product = props.product) {
     padding-top: var(--customer-space-5);
   }
   .product-detail__header {
+    margin-top: var(--customer-space-5);
+  }
+  .product-detail__heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--customer-space-7);
-    margin-top: var(--customer-space-5);
     padding: var(--customer-space-7) var(--customer-space-9);
   }
   .product-detail__eyebrow {

@@ -51,6 +51,7 @@ export type ServiceIntakeCommand = {
 export interface AdminCatalogRepository {
   findCandidates(): Promise<AdminCatalogCandidates>;
   findV3Candidates(): Promise<AdminCatalogV3Candidates>;
+  findImage(imageId: string): Promise<Buffer | null>;
 }
 export type AdminCatalogV3Candidates = CatalogV3Candidates;
 

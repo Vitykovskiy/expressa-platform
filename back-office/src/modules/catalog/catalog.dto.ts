@@ -141,6 +141,7 @@ function parseCatalogProduct(value: unknown): CatalogProduct {
     ...categoryFields,
     categoryId: catalogId(row.categoryId),
     description: text(row.description, true),
+    imageId: row.imageId == null ? null : catalogId(row.imageId),
     price,
     priceChoices,
   };
@@ -151,6 +152,12 @@ export function parseGroup(value: unknown): CatalogModifierGroup {
 
   if (row.selectionType !== "single" && row.selectionType !== "multiple") {
     throw new TypeError("Некорректный тип группы");
+  }
+
+  const displayMode = row.displayMode ?? "buttons";
+
+  if (displayMode !== "buttons" && displayMode !== "picker") {
+    throw new TypeError("Некорректный вид группы");
   }
 
   const minSelect = integer(row.minSelect);
@@ -168,6 +175,7 @@ export function parseGroup(value: unknown): CatalogModifierGroup {
   return {
     id: catalogId(row.id),
     name: text(row.name),
+    displayMode,
     selectionType: row.selectionType,
     minSelect,
     maxSelect,

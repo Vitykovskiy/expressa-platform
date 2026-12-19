@@ -51,6 +51,15 @@
         :disabled="props.pending"
         @update:model-value="emitDraftField('description', $event)"
       />
+      <CatalogProductImageField
+        v-if="!props.isOption"
+        :open="props.open"
+        :image="props.draft.image"
+        :pending="props.pending"
+        :read-image="props.readImage"
+        @update:image="emitDraftField('image', $event)"
+        @update:checking="imageChecking = $event"
+      />
       <OperationsInput
         v-if="!showParentBeforeName"
         :label="parentLabel"
@@ -175,7 +184,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, shallowRef, useId } from "vue";
 import { MAX_CATALOG_CHOICE_LABEL_LENGTH } from "../catalog.constants";
 import {
   createEmptyChoiceDraft,
@@ -189,6 +198,7 @@ import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
 import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
+import CatalogProductImageField from "./CatalogProductImageField.vue";
 import { CATALOG_DELETE_ICON } from "./CatalogEditor.constants";
 import type { CatalogProductDraft } from "../catalog-editor.types";
 import type {
@@ -199,6 +209,7 @@ import type {
 const props = defineProps<CatalogProductDialogProps>();
 const emit = defineEmits<CatalogProductDialogEmits>();
 const formId = useId();
+const imageChecking = shallowRef(false);
 
 const isEditing = computed(() => props.mode === "edit");
 
@@ -274,7 +285,9 @@ const saveLabel = computed(() => {
   return isEditing.value ? "Сохранить" : "Добавить";
 });
 
-const saveDisabled = computed(() => props.pending || !props.canSave);
+const saveDisabled = computed(
+  () => props.pending || imageChecking.value || !props.canSave,
+);
 
 const categoryOptions = computed(() => [
   { value: "", label: "Выберите категорию или группу", disabled: true },

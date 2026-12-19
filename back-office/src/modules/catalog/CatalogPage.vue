@@ -39,6 +39,7 @@
         :draft="productEditor.draft"
         :categories="editor.productOptions.value"
         :is-option="editor.productOption.value"
+        :read-image="readImage"
         @update:draft="editor.updateProduct"
         @save="editor.submit"
         @delete="editor.requestDelete"
@@ -84,6 +85,7 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
+import { readCatalogImage } from "./catalog.api";
 import { useCatalogStore } from "./catalog.store";
 import { countLabel, mapCatalogLists } from "./catalog.mapper";
 import { useCatalogEditor } from "./catalog-editor";
@@ -157,6 +159,10 @@ const productEditor = computed(() =>
 );
 
 const ordinaryDialogOpen = computed(() => editor.confirmation.value === null);
+
+function readImage(imageId: string, signal: AbortSignal) {
+  return readCatalogImage(props.context.accessToken, imageId, signal);
+}
 
 function closeEditor() {
   if (showEditor.value) {

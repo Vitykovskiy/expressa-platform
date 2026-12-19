@@ -9,8 +9,7 @@ import type { OrderFilter } from "./orders.types";
 export interface OrdersPageProps {
   readonly orders: readonly OrderCardModel[];
   readonly filter: OrderFilter;
-  readonly page: number;
-  readonly pageCount: number;
+  readonly dayTotal: number | null;
   readonly today: string;
   readonly selectedDate: string;
   readonly numberSearch: string | null;
@@ -27,7 +26,6 @@ export interface OrdersPageProps {
 
 export interface OrdersPageEmits extends OrderCardEmits {
   selectFilter: [filter: OrderFilter];
-  selectPage: [page: number];
   selectDate: [date: string | null];
   refresh: [];
   returnToQueue: [];

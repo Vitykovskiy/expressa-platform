@@ -375,6 +375,7 @@ watch(
   (accountId, previousAccountId) => {
     if (previousAccountId !== null && previousAccountId !== accountId) {
       accountSettingsOpen.value = false;
+      cartStore.comment = "";
       checkout.clearAttempt();
     }
   },

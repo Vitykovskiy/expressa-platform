@@ -44,6 +44,8 @@ export class V3ProductDto {
 
 export class V3ProductResponseDto extends V3ProductDto {
   @ApiProperty({ format: "uuid" }) id!: string;
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
+  imageId!: string | null;
 }
 
 export class V3ReorderProductsDto {

@@ -18,7 +18,7 @@ import type {
 const cartsWithUnconfirmedLogoutRemoval = new WeakSet<object>();
 
 export const useCartStore = defineStore(cartStoreId, {
-  state: (): CartState => ({ items: [] }),
+  state: (): CartState => ({ items: [], comment: "" }),
   getters: {
     itemCount: (state) => state.items.length,
     hasOversizedPosition: (state) =>
@@ -138,9 +138,13 @@ export const useCartStore = defineStore(cartStoreId, {
 
       persistCartItems(nextItems, storage);
       this.items = nextItems;
+      if (!nextItems.length) {
+        this.comment = "";
+      }
     },
     clearAfterLogout(): void {
       this.items = [];
+      this.comment = "";
 
       try {
         localStorage.removeItem(cartStorageKey);
@@ -156,6 +160,7 @@ export const useCartStore = defineStore(cartStoreId, {
     ): boolean {
       if (serializeCart(this.items) === checkedOutCart) {
         this.items = [];
+        this.comment = "";
       }
 
       try {
@@ -198,6 +203,7 @@ export const useCartStore = defineStore(cartStoreId, {
 
       persistCartItems(nextItems, storage);
       this.items = nextItems;
+      this.comment = "";
     },
   },
 });

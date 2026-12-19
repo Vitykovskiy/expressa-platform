@@ -19,6 +19,7 @@ export function sourceProductResponse(
 ): V3ProductResponseDto {
   return {
     id: value.id,
+    imageId: value.imageId,
     categoryId: value.categoryId,
     name: value.name,
     description: value.description,

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "pg";
+import { imageSeedRevision } from "./seed-images.constants";
+import { readSeedImages } from "./seed-images";
 import type {
   AppliedMigration,
   MigrationMode,
@@ -317,7 +319,11 @@ async function migratePreservingData(
   closesReferenceOrderIntake: boolean,
 ): Promise<void> {
   await client.query("SELECT pg_temp.capture_records()");
-  if (!(revision.version === 1 && mode === "adopt")) {
+  if (revision.name === imageSeedRevision) {
+    if (process.env.NODE_ENV === "development") {
+      await client.query(revision.sql, await readSeedImages());
+    }
+  } else if (!(revision.version === 1 && mode === "adopt")) {
     await client.query(revision.sql);
   }
 

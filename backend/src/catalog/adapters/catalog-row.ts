@@ -70,6 +70,16 @@ export function readNullableDate(row: CatalogRow, key: string): Date | null {
   return value;
 }
 
+export function readModifierDisplayMode(row: CatalogRow) {
+  const mode = readString(row, "display_mode");
+
+  if (mode !== "buttons" && mode !== "picker") {
+    throw invalidCatalogRowField("display_mode");
+  }
+
+  return mode;
+}
+
 export function readModifierSelectionType(
   row: CatalogRow,
 ): CatalogModifierSelectionType {

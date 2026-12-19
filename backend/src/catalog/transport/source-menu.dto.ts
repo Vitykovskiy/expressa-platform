@@ -36,6 +36,8 @@ export class SourceOptionDto extends SourceNameDto {
 }
 export class SourceGroupDto extends SourceNameDto {
   @ApiProperty({ type: Boolean }) singleSelection!: boolean;
+  @ApiProperty({ enum: ["buttons", "picker"], required: false }) displayMode?:
+    "buttons" | "picker";
 }
 export class SourcePriceChoiceDto {
   @ApiProperty({ type: String, format: "uuid", required: false }) id?: string;
@@ -73,4 +75,14 @@ export class SourceProductDto extends SourceNameDto {
       "Empty for fixed pricing; one or more real choices when price is null.",
   })
   priceChoices!: SourcePriceChoiceDto[];
+}
+
+export class SourceProductUpdateDto extends SourceProductDto {
+  @ApiProperty({
+    type: Boolean,
+    enum: [true],
+    required: false,
+    description: "Remove the current image. Omission preserves it.",
+  })
+  removeImage?: true;
 }

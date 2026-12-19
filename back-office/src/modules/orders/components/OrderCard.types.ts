@@ -25,6 +25,7 @@ export interface OrderCardModel {
   readonly totalLabel: string;
   readonly lines: readonly OrderCardLine[];
   readonly statuses: readonly OrderCardEvent[];
+  readonly comment: string | null;
   readonly rejectionReason: string | null;
 }
 

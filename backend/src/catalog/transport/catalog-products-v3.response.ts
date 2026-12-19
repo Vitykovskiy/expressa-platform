@@ -11,6 +11,7 @@ export function catalogV3ProductResponse(
 
   return {
     id: product.id,
+    imageId: product.imageId,
     categoryId: product.categoryId,
     name: product.name,
     description: product.description,

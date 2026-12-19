@@ -38,7 +38,10 @@ import {
   SourceGroupDto,
   SourceOptionDto,
   SourceProductDto,
+  SourceProductUpdateDto,
 } from "./source-menu.dto";
+import { ProductWrite } from "./source-product-upload";
+import type { SourceProductRequest } from "./source-product-upload.types";
 import {
   parseSourceCategory,
   parseSourceGroup,
@@ -127,7 +130,7 @@ export class SourceMenuController {
 
   @Post("option-groups")
   @ApiOperation({
-    summary: "Create empty option group with single-selection flag",
+    summary: "Create an empty option group with selection and display settings",
   })
   @ApiBody({ type: SourceGroupDto })
   @ApiResponse({ status: 201, type: ModifierGroupResponseDto })
@@ -149,7 +152,7 @@ export class SourceMenuController {
 
   @Patch("option-groups/:groupId")
   @ApiOperation({
-    summary: "Save group name and single-selection flag preserving options",
+    summary: "Update group and preserve its options",
   })
   @ApiParam({ name: "groupId", format: "uuid" })
   @ApiBody({ type: SourceGroupDto })
@@ -225,15 +228,16 @@ export class SourceMenuController {
   }
 
   @Post("products")
-  @ApiOperation({ summary: "Create source product using canonical v3 prices" })
-  @ApiBody({ type: SourceProductDto })
+  @ProductWrite(
+    "Create source product using canonical v3 prices",
+    SourceProductDto,
+  )
   @ApiResponse({ status: 201, type: V3ProductResponseDto })
   async createProduct(
-    @Body() body: unknown,
     @CurrentAuth() auth: Auth,
-    @Req() request: { requestId?: string },
+    @Req() request: SourceProductRequest,
   ): Promise<V3ProductResponseDto> {
-    const input = parseSourceProduct(body);
+    const input = parseSourceProduct(request, true);
     const actor = {
       actorId: auth.userId,
       requestId: parseSourceRequestId(request.requestId),
@@ -245,20 +249,19 @@ export class SourceMenuController {
   }
 
   @Patch("products/:productId")
-  @ApiOperation({
-    summary: "Save complete price branch preserving unexposed product fields",
-  })
+  @ProductWrite(
+    "Save complete price branch preserving unexposed product fields",
+    SourceProductUpdateDto,
+  )
   @ApiParam({ name: "productId", format: "uuid" })
-  @ApiBody({ type: SourceProductDto })
   @ApiResponse({ status: 200, type: V3ProductResponseDto })
   async updateProduct(
     @Param("productId") productId: string,
-    @Body() body: unknown,
     @CurrentAuth() auth: Auth,
-    @Req() request: { requestId?: string },
+    @Req() request: SourceProductRequest,
   ): Promise<V3ProductResponseDto> {
     const id = parseCatalogUuid(productId, "productId");
-    const input = parseSourceProduct(body);
+    const input = parseSourceProduct(request, false);
     const actor = {
       actorId: auth.userId,
       requestId: parseSourceRequestId(request.requestId),

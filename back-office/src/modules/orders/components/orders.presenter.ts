@@ -49,6 +49,7 @@ export function toOrderCard(
       toCardLine(item, `${order.id}:${index}`),
     ),
     statuses: toCardStatuses(order),
+    comment: order.comment,
     rejectionReason: order.rejection?.reason ?? null,
   };
 }

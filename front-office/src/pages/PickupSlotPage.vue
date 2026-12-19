@@ -300,6 +300,7 @@ async function submit(): Promise<void> {
     accessToken,
     customerId: owner.id,
     cartItems: cart.items,
+    comment: cart.comment,
     ...(requestedStart === automaticPickupSelection || requestedStart === null
       ? {}
       : { pickupSlotStart: requestedStart }),

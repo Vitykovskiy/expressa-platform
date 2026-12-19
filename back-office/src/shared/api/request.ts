@@ -70,13 +70,15 @@ function sendRequest(
   options: ApiRequestOptions,
   accessToken: string | undefined,
 ): Promise<ApiResult> {
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({
+    Accept: options.responseType === "webp" ? "image/webp" : "application/json",
+  });
 
   if (accessToken !== undefined) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
-  if (options.body !== undefined) {
+  if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -127,7 +129,12 @@ async function fetchApi(
       credentials: "include",
       ...(options.body === undefined
         ? {}
-        : { body: JSON.stringify(options.body) }),
+        : {
+            body:
+              options.body instanceof FormData
+                ? options.body
+                : JSON.stringify(options.body),
+          }),
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {
@@ -138,7 +145,7 @@ async function fetchApi(
     return { kind: "network-error" };
   }
 
-  return readApiResponse(response, options.signal);
+  return readApiResponse(response, options.signal, options.responseType);
 }
 
 function resolveApiUrl(path: string): URL | null {
@@ -163,6 +170,7 @@ function resolveApiUrl(path: string): URL | null {
 async function readApiResponse(
   response: Response,
   ownerSignal: AbortSignal | undefined,
+  responseType: ApiRequestOptions["responseType"],
 ): Promise<ApiResult> {
   const metadata = {
     status: response.status,
@@ -175,7 +183,12 @@ async function readApiResponse(
 
   // HTTP-статус и форму body оценивает предметный API, включая ответы 401/403.
   try {
-    const body: unknown = await response.json();
+    const body: unknown =
+      responseType === "webp" &&
+      response.ok &&
+      response.headers.get("Content-Type")?.split(";")[0] === "image/webp"
+        ? await response.blob()
+        : await response.json();
 
     return { kind: "http", ...metadata, body };
   } catch {

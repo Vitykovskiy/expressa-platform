@@ -38,8 +38,9 @@ export class ManageSourceModifiersUseCase {
           const options = normalizeModifierDefaults(before?.options ?? []);
           const details: ModifierGroupDetails = {
             name: input.name,
+            displayMode: input.displayMode ?? before?.displayMode ?? "buttons",
             selectionType: input.singleSelection ? "single" : "multiple",
-            minSelect: 0,
+            minSelect: before?.minSelect ?? 0,
             maxSelect: input.singleSelection ? 1 : options.length,
             isActive: before?.isActive ?? true,
           };

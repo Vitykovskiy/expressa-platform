@@ -8,6 +8,8 @@ export class ReorderModifierOptionsDto {
 export class ModifierGroupResponseDto {
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
+  @ApiProperty({ enum: ["buttons", "picker"] }) displayMode!:
+    "buttons" | "picker";
   @ApiProperty({ enum: ["single", "multiple"] })
   selectionType!: CatalogModifierSelectionType;
   @ApiProperty({ format: "int32", type: "integer" }) minSelect!: number;

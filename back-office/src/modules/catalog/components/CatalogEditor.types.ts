@@ -26,6 +26,10 @@ export interface CatalogCategoryDialogEmits {
 
 export interface CatalogProductDialogProps extends CatalogDialogState {
   readonly isOption: boolean;
+  readonly readImage: (
+    imageId: string,
+    signal: AbortSignal,
+  ) => Promise<Blob | null>;
   readonly draft: CatalogProductDraft;
   readonly categories: readonly CatalogSelectOption[];
 }

@@ -15,6 +15,7 @@ export function createOrderFingerprint(request: OrderRequest): string {
       .toSorted((left, right) =>
         compareCodeUnits(JSON.stringify(left), JSON.stringify(right)),
       ),
+    ...(request.comment ? { comment: request.comment } : {}),
     ...(request.pickupSlotStart === undefined
       ? {}
       : { pickupSlotStart: request.pickupSlotStart }),
@@ -67,10 +68,14 @@ function isOrderRequestFingerprint(
   }
 
   const { total, items } = value;
-  const keyCount = Object.hasOwn(value, "pickupSlotStart") ? 3 : 2;
+  const keyCount =
+    2 +
+    Number(Object.hasOwn(value, "pickupSlotStart")) +
+    Number(Object.hasOwn(value, "comment"));
 
   return (
     Object.keys(value).length === keyCount &&
+    (value.comment === undefined || typeof value.comment === "string") &&
     typeof total === "number" &&
     Number.isSafeInteger(total) &&
     total >= 0 &&

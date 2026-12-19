@@ -33,6 +33,7 @@ export interface ModifierGroupSeed {
   id: string;
   name: string;
   selectionType: ModifierSelectionType;
+  displayMode?: "buttons" | "picker";
   minSelect: number;
   maxSelect: number;
   isActive: boolean;

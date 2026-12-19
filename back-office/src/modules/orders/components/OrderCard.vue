@@ -39,6 +39,33 @@
         <p class="order-card__detail-copy">{{ props.order.customerPhone }}</p>
       </div>
     </header>
+    <details
+      v-if="props.order.comment"
+      :key="props.order.id"
+      class="order-card__comment"
+      open
+    >
+      <summary>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M6 3h9l6 6v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"
+          />
+          <path d="M14 3v5a2 2 0 0 0 2 2h5" />
+        </svg>
+        Пожелания
+        <span class="order-card__chevron" aria-hidden="true" />
+      </summary>
+      <p>{{ props.order.comment }}</p>
+    </details>
     <section class="order-card__section" aria-label="Состав заказа">
       <div :id="`${props.order.id}-composition`">
         <ul
@@ -326,6 +353,42 @@ function openCustomer(event: MouseEvent) {
 .order-card__section {
   overflow-wrap: anywhere;
 }
+.order-card__comment {
+  /* Тёплая подложка отличает пожелания от статусов и действий заказа. */
+  background: #fff4d9;
+  border-radius: var(--radius-control);
+  margin-block: 4px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.order-card__comment summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-inline: 12px 16px;
+  border-radius: inherit;
+  color: #835214;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.order-card__comment summary::-webkit-details-marker {
+  display: none;
+}
+.order-card__comment summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.order-card__comment .order-card__chevron {
+  margin-inline-start: auto;
+}
+.order-card__comment p {
+  white-space: pre-wrap;
+  margin: -4px 0 0;
+  padding: 0 12px 12px 40px;
+}
 .order-card__summary {
   display: flex;
   flex-wrap: wrap;
@@ -369,7 +432,8 @@ function openCustomer(event: MouseEvent) {
   border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
-.order-card__disclosure[aria-expanded="true"] .order-card__chevron {
+.order-card__disclosure[aria-expanded="true"] .order-card__chevron,
+.order-card__comment[open] .order-card__chevron {
   transform: rotate(225deg);
 }
 .order-card__detail-copy {

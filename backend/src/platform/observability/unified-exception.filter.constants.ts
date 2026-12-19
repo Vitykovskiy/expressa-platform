@@ -16,6 +16,7 @@ export const clientMessages: Record<number, string> = {
   [HttpStatus.FORBIDDEN]: "Forbidden",
   [HttpStatus.NOT_FOUND]: "Not found",
   [HttpStatus.CONFLICT]: "Conflict",
+  [HttpStatus.PAYLOAD_TOO_LARGE]: "Payload too large",
   [HttpStatus.TOO_MANY_REQUESTS]: "Too many requests",
   [HttpStatus.SERVICE_UNAVAILABLE]: "Service unavailable",
 };

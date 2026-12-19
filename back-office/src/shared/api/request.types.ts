@@ -5,6 +5,7 @@ export type AccessTokenSource = (
 export interface ApiRequestOptions {
   readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly body?: unknown;
+  readonly responseType?: "webp";
   readonly accessToken?: string | AccessTokenSource;
   readonly signal?: AbortSignal;
 }

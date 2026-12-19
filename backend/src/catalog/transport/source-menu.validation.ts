@@ -7,6 +7,8 @@ import type {
 import { isNonNegativeInt32 } from "../domain/catalog-integer";
 import { parseCatalogUuid } from "./catalog-command.validation";
 import { validationError } from "./catalog-validation-error";
+import { productImageMaxBytes } from "./source-product-upload.constants";
+import type { SourceProductRequest } from "./source-product-upload.types";
 
 export function parseSourceCategory(
   value: unknown,
@@ -40,9 +42,20 @@ export function parseSourceGroup(value: unknown): SourceGroupWrite {
     invalid("singleSelection", "Must be a boolean");
   }
 
+  const { displayMode } = body;
+
+  if (
+    displayMode !== undefined &&
+    displayMode !== "buttons" &&
+    displayMode !== "picker"
+  ) {
+    invalid("displayMode", "Unknown display mode");
+  }
+
   return {
     name: string(body.name, "name"),
     singleSelection: body.singleSelection,
+    displayMode,
   };
 }
 
@@ -55,8 +68,51 @@ export function parseSourceOption(value: unknown): SourceOptionWrite {
   };
 }
 
-export function parseSourceProduct(value: unknown): SourceProductWrite {
-  const body = object(value, "body");
+function parseMultipartProduct(value: unknown): Record<string, unknown> {
+  const { product } = object(value, "body");
+
+  if (typeof product !== "string") {
+    invalid("product", "Expected product JSON");
+  }
+
+  let data: unknown;
+
+  try {
+    data = JSON.parse(product);
+  } catch {
+    invalid("product", "Malformed product JSON");
+  }
+
+  return object(data, "product");
+}
+
+export function parseSourceProduct(
+  request: SourceProductRequest,
+  creating: boolean,
+): SourceProductWrite {
+  const multipart = request.is("multipart/form-data");
+  const body = multipart
+    ? parseMultipartProduct(request.body)
+    : object(request.body, "body");
+  const file = request.file?.buffer;
+
+  if (multipart && (!file?.length || file.length > productImageMaxBytes)) {
+    invalid("image", "Expected one image up to 8 MiB");
+  }
+
+  if (body.image !== undefined || body.imageId !== undefined) {
+    invalid("image", "Upload the image as a file");
+  }
+
+  if (
+    body.removeImage !== undefined &&
+    (body.removeImage !== true || creating || multipart)
+  ) {
+    invalid(
+      "removeImage",
+      "Only a JSON update can remove an image with removeImage=true",
+    );
+  }
 
   if (body.modifierGroupIds !== undefined) {
     invalid("modifierGroupIds", "Assign modifier groups to the category");
@@ -78,6 +134,7 @@ export function parseSourceProduct(value: unknown): SourceProductWrite {
   return {
     name: string(body.name, "name"),
     categoryId: parseCatalogUuid(body.categoryId, "categoryId"),
+    image: body.removeImage === true ? null : file,
     ...(description === undefined ? {} : { description }),
     price: body.price === null ? null : integer(body.price, "price"),
     priceChoices: body.priceChoices.map((value: unknown, index: number) => {

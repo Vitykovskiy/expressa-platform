@@ -4,6 +4,7 @@ import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-n
 import { useCatalogStore } from "./catalog.store";
 import type {
   CatalogCommand,
+  CatalogProductValues,
   CatalogItemIdentity,
   CatalogTarget,
 } from "./catalog.types";
@@ -169,6 +170,8 @@ export function useCatalogEditor() {
     const draft: CatalogCategoryDraft = {
       name: record?.name ?? "",
       isOptionGroup: group,
+      displayMode:
+        record && "displayMode" in record ? record.displayMode : "buttons",
       optionGroupIds: originalGroups,
       singleSelection:
         record !== undefined &&
@@ -198,6 +201,7 @@ export function useCatalogEditor() {
         categoryId: "",
         name: "",
         description: "",
+        image: null,
         hasSizes: false,
         price: "",
         choices: createChoiceDrafts([]),
@@ -226,6 +230,7 @@ export function useCatalogEditor() {
         categoryId: `category:${product.categoryId}`,
         name: product.name,
         description: product.description,
+        image: product.imageId,
         hasSizes: product.price === null,
         price: product.price === null ? "" : String(product.price),
         choices,
@@ -254,6 +259,7 @@ export function useCatalogEditor() {
         categoryId: `group:${option.groupId}`,
         name: option.name,
         description: "",
+        image: null,
         hasSizes: false,
         price: String(option.priceDelta),
         choices: createChoiceDrafts([]),
@@ -322,12 +328,13 @@ export function useCatalogEditor() {
   function buildCategorySave(
     current: Extract<CatalogEditor, { kind: "category" }>,
     name: string,
-  ): CatalogCommand {
+  ): CatalogCommand | null {
     const id = "id" in current.target ? current.target.id : null;
 
     if (current.draft.isOptionGroup) {
       return {
         action: "save-group",
+        displayMode: current.draft.displayMode,
         singleSelection: current.draft.singleSelection,
         target: id === null ? { kind: "new-group" } : { kind: "group", id },
         name,
@@ -386,10 +393,11 @@ export function useCatalogEditor() {
       id === null
         ? { kind: "new-product" as const }
         : { kind: "product" as const, id };
-    const { description } = current.draft;
+    const { description, image } = current.draft;
     const product = {
       name,
       categoryId: parentId,
+      image: getImageChange(image, current.initialDraft.image),
       ...(id === null || description !== current.initialDraft.description
         ? { description }
         : {}),
@@ -610,6 +618,17 @@ export function useCatalogEditor() {
   };
 }
 
+function getImageChange(
+  image: CatalogProductDraft["image"],
+  original: CatalogProductDraft["image"],
+): CatalogProductValues["image"] {
+  if (image instanceof File) {
+    return { kind: "replace", file: image };
+  }
+
+  return { kind: image === null && original !== null ? "remove" : "keep" };
+}
+
 function sameGroups(
   left: readonly string[],
   right: readonly string[],
@@ -637,7 +656,8 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
     }
 
     return draft.isOptionGroup
-      ? draft.singleSelection !== initialDraft.singleSelection
+      ? draft.singleSelection !== initialDraft.singleSelection ||
+          draft.displayMode !== initialDraft.displayMode
       : !sameGroups(draft.optionGroupIds, initialDraft.optionGroupIds);
   }
 
@@ -646,6 +666,8 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
   if (
     draft.categoryId !== initialDraft.categoryId ||
     draft.description !== initialDraft.description ||
+    (!draft.categoryId.startsWith("group:") &&
+      draft.image !== initialDraft.image) ||
     draft.hasSizes !== initialDraft.hasSizes
   ) {
     return true;

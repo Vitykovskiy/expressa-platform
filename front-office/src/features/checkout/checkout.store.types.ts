@@ -31,6 +31,7 @@ export type ConfirmedPurchase = Pick<
 };
 
 export type StoredCheckoutAttempt = {
+  comment?: string;
   customerId: string;
   cartFingerprint: string;
   idempotencyKey: string;
@@ -58,6 +59,7 @@ export type CheckoutStoreDependencies = {
 };
 
 export type CheckoutSubmission = {
+  comment?: string;
   customerId: string;
   pickupSlotStart?: string;
   accessToken: string;

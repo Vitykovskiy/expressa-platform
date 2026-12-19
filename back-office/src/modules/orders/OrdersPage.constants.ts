@@ -9,4 +9,5 @@ export const ORDER_FILTER_OPTIONS = [
   { id: "ready", label: "Готовы" },
 ] as const satisfies readonly OperationsTabOption[];
 
-export const ORDER_MOBILE_QUERY = "(max-width: 767px)";
+export const DATE_FOOTER_IDLE_MS = 2500;
+export const SCROLL_THRESHOLD = 3;

@@ -15,7 +15,10 @@ export function createProductConfiguration(
       groupId: group.id,
       optionIds:
         group.options[0]?.isAvailable &&
-        !(group.minSelect === 0 && group.options.length === 1)
+        !(
+          group.minSelect === 0 &&
+          (group.displayMode === "picker" || group.options.length === 1)
+        )
           ? [group.options[0].id]
           : [],
     })),

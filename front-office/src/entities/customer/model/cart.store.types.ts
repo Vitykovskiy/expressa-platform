@@ -1,6 +1,7 @@
 import type { CartItem } from "./customer.types";
 
 export interface CartState {
+  comment: string;
   items: CartItem[];
 }
 

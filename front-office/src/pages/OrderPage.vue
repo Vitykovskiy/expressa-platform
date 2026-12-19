@@ -59,6 +59,10 @@
           >
             Повторить
           </ui-btn>
+          <div v-if="order.comment" class="order-page__comment">
+            <strong>Комментарий к заказу</strong>
+            <p>{{ order.comment }}</p>
+          </div>
           <ul class="order-page__items" aria-label="Состав заказа">
             <li v-for="item in order.items" :key="orderItemKey(item)">
               <div class="order-page__item-main">
@@ -505,6 +509,17 @@ function showOrderReadFailure(error: unknown): void {
 }
 .order-page__skeleton-total {
   --customer-skeleton-height: 3rem;
+}
+.order-page__comment {
+  font-size: var(--customer-font-size-body);
+  overflow-wrap: anywhere;
+  padding: var(--customer-space-8);
+  background: var(--customer-surface-note);
+  border-radius: var(--customer-radius-md);
+}
+.order-page__comment p {
+  white-space: pre-wrap;
+  margin: var(--customer-space-3) 0 0;
 }
 .order-page__items {
   display: grid;

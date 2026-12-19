@@ -194,6 +194,7 @@ function parseCommandOrder(
   return {
     ...core,
     customer: { ...core.customer, name: original.customerName },
+    comment: original.comment,
     pickupSlot: original.pickupSlot,
     pickupMode: original.pickupMode,
     rejection: original.rejection,

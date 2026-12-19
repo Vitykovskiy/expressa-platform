@@ -1,6 +1,8 @@
 import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import type { CheckoutState } from "./checkout.store.types";
 
+export const maximumCommentLength = 300;
+export const commentCounterThreshold = maximumCommentLength - 50;
 export const checkoutStoreId = "checkout";
 export const checkoutAttemptStorageKey = "expressa.checkout-attempt.v1";
 export const checkoutAttemptKeyPattern =

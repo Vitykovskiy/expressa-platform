@@ -11,6 +11,7 @@ export type OrderErrorCode =
   | "IDEMPOTENCY_KEY_REUSED";
 
 export type OrderRequest = {
+  comment?: string;
   pickupSlotStart?: string;
   total: number;
   items: readonly OrderRequestItem[];

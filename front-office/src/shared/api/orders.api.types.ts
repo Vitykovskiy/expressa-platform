@@ -16,6 +16,7 @@ export type CustomerOrdersApi = OrdersApi & {
 };
 
 export type CreateOrderRequest = {
+  comment?: string;
   pickupSlotStart?: string;
   expectedTotal: number;
   items: CreateOrderItem[];
@@ -40,6 +41,7 @@ export type OrderRejection = {
 };
 
 export type OrderMetadata = {
+  comment?: string | null;
   pickupSlot: OrderPickupSlot | null;
   rejection: OrderRejection | null;
 };

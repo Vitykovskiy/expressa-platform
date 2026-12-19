@@ -16,6 +16,8 @@ export class AdminV3ChoiceDto {
 }
 export class AdminV3ProductDto {
   @ApiProperty({ format: "uuid" }) id!: string;
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
+  imageId!: string | null;
   @ApiProperty({ format: "uuid" }) categoryId!: string;
   @ApiProperty() name!: string;
   @ApiProperty() description!: string;
@@ -31,6 +33,8 @@ export class AdminV3ProductDto {
 export class AdminV3ModifierGroupDto {
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
+  @ApiProperty({ enum: ["buttons", "picker"] }) displayMode!:
+    "buttons" | "picker";
   @ApiProperty({ enum: ["single", "multiple"] }) selectionType!:
     "single" | "multiple";
   @ApiProperty({ minimum: 0, type: "integer" }) minSelect!: number;

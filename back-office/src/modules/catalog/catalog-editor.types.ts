@@ -1,4 +1,8 @@
-import type { CatalogCommand, CatalogTarget } from "./catalog.types";
+import type {
+  CatalogCommand,
+  CatalogTarget,
+  CatalogDisplayMode,
+} from "./catalog.types";
 import type { CatalogChoiceDraft } from "./catalog-pricing.types";
 
 export interface CatalogCategoryDraft {
@@ -7,12 +11,14 @@ export interface CatalogCategoryDraft {
   /** Порядок выбора участвует в атомарном сохранении связей категории. */
   readonly optionGroupIds: readonly string[];
   readonly singleSelection: boolean;
+  readonly displayMode: CatalogDisplayMode;
 }
 
 export interface CatalogProductDraft {
   readonly categoryId: string;
   readonly name: string;
   readonly description: string;
+  readonly image: string | File | null;
   readonly hasSizes: boolean;
   /** Обе ценовые ветки сохраняют ввод при переключении видимого режима. */
   readonly price: string;

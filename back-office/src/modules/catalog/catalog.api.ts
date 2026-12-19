@@ -77,6 +77,18 @@ export async function writeCatalog(
     return { kind: "confirmed" };
   }
 
+  if (
+    command.action === "save-product" &&
+    command.values.image.kind === "replace" &&
+    "status" in result &&
+    result.status === 413
+  ) {
+    return {
+      kind: "rejected",
+      message: "Изображение слишком большое. Выберите файл до 8 МБ.",
+    };
+  }
+
   if (result.kind !== "http") {
     return { kind: "failed" };
   }
@@ -92,6 +104,18 @@ export async function writeCatalog(
   }
 
   const error = parseApiHttpError(result.body);
+
+  if (
+    result.status === 400 &&
+    error?.code === "VALIDATION_ERROR" &&
+    invalidImage(result.body)
+  ) {
+    return {
+      kind: "rejected",
+      message:
+        "Не удалось загрузить изображение. Выберите статичное фото JPEG, PNG или WebP до 8 МБ и 40 Мп.",
+    };
+  }
 
   if (
     [400, 404, 409].includes(result.status) &&
@@ -178,6 +202,7 @@ async function sendCatalogCommand(
       const body: CatalogGroupWriteDto = {
         name: command.name,
         singleSelection: command.singleSelection,
+        displayMode: command.displayMode,
       };
 
       return requestApi(`${SOURCE_MENU_ENDPOINT}/option-groups${suffix}`, {
@@ -207,10 +232,72 @@ async function sendCatalogCommand(
         method,
         accessToken,
         signal,
-        body: mapProductWrite(command.values),
+        body: productRequestBody(command.values),
       });
     }
   }
+}
+
+function invalidImage(body: unknown): boolean {
+  const details = catalogObject(body).details;
+
+  if (
+    typeof details !== "object" ||
+    details === null ||
+    !("fields" in details) ||
+    !Array.isArray(details.fields)
+  ) {
+    return false;
+  }
+
+  return details.fields.some(
+    (field: unknown) =>
+      typeof field === "object" &&
+      field !== null &&
+      "path" in field &&
+      field.path === "image",
+  );
+}
+
+export async function readCatalogImage(
+  accessToken: AccessTokenSource,
+  imageId: string,
+  signal: AbortSignal,
+): Promise<Blob | null> {
+  const result = await requestApi(
+    `${CATALOG_ENDPOINT}/images/${encodeURIComponent(imageId)}`,
+    {
+      method: "GET",
+      accessToken,
+      signal,
+      responseType: "webp",
+    },
+  );
+
+  return result.kind === "http" &&
+    result.status === 200 &&
+    result.body instanceof Blob
+    ? result.body
+    : null;
+}
+
+function productRequestBody(values: CatalogProductValues) {
+  const product = mapProductWrite(values);
+
+  if (values.image.kind === "remove") {
+    return { ...product, removeImage: true };
+  }
+
+  if (values.image.kind === "replace") {
+    const form = new FormData();
+
+    form.append("product", JSON.stringify(product));
+    form.append("image", values.image.file);
+
+    return form;
+  }
+
+  return product;
 }
 
 function mapProductWrite(values: CatalogProductValues): CatalogProductWriteDto {
@@ -301,7 +388,8 @@ function matchesSavedCommand(
 
         if (
           group.selectionType !== selectionType ||
-          group.minSelect !== 0 ||
+          group.displayMode !== command.displayMode ||
+          (command.target.kind === "new-group" && group.minSelect !== 0) ||
           group.maxSelect !== maxSelect
         ) {
           return false;
@@ -332,6 +420,8 @@ function matchesSavedCommand(
         const pricing = expected.pricing;
 
         if (
+          (expected.image.kind === "replace" && product.imageId === null) ||
+          (expected.image.kind === "remove" && product.imageId !== null) ||
           product.name !== expected.name ||
           product.categoryId !== expected.categoryId ||
           (expected.description !== undefined &&

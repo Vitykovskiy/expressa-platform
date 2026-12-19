@@ -1,4 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Pool, type PoolClient } from "pg";
+import { imageSeedRevision } from "./seed-images.constants";
+import { readSeedImages } from "./seed-images";
 import { withExclusiveCatalogTransaction } from "../src/catalog/adapters/catalog-row-transaction";
 import { normalizeModifierDefaults } from "../src/catalog/domain/modifier-option-defaults";
 import { getBootstrapAdministrators } from "../src/platform/config/environment";
@@ -36,6 +40,7 @@ async function seedCatalog(client: PoolClient): Promise<void> {
       modifierGroup.minSelect,
       modifierGroup.maxSelect,
       modifierGroup.isActive,
+      modifierGroup.displayMode ?? "buttons",
     ]);
   }
 
@@ -52,6 +57,14 @@ async function seedCatalog(client: PoolClient): Promise<void> {
       product.isAvailable,
     ]);
   }
+
+  await client.query("SELECT set_config('expressa.target', $1, true)", [
+    process.env.NODE_ENV,
+  ]);
+  await client.query(
+    await readFile(join("migrations", imageSeedRevision), "utf8"),
+    await readSeedImages(),
+  );
 
   for (const priceChoice of catalogSeed.productPriceChoices) {
     await client.query(productPriceChoiceUpsertSql, [
@@ -120,6 +133,7 @@ async function main(): Promise<void> {
             "employees",
             "categories",
             "products",
+            "product_images",
             "product_price_choices",
             "orders",
             "service_operating_settings",
@@ -127,7 +141,7 @@ async function main(): Promise<void> {
         ],
       )
       .then((result) => {
-        if (result.rowCount !== 8) {
+        if (result.rowCount !== 9) {
           throw new Error("Database schema is not initialized.");
         }
       });

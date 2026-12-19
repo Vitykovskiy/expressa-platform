@@ -24,6 +24,7 @@ scope: system
 | Метод и путь                                                                | Назначение                        | Runtime                                    |
 | --------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------ |
 | `GET /api/v3/backoffice/catalog`                                            | читать каталог                    | `admin-catalog-v3.controller.ts`           |
+| `GET /api/v3/backoffice/catalog/images/{imageId}`                           | получить фото товара              | `admin-catalog-v3.controller.ts`           |
 | `POST /api/v3/backoffice/catalog/products`                                  | создать товар                     | `catalog-products-v3.controller.ts`        |
 | `PATCH /api/v3/backoffice/catalog/products/{productId}`                     | изменить товар                    | `catalog-products-v3.controller.ts`        |
 | `DELETE /api/v3/backoffice/catalog/products/{productId}`                    | архивировать товар                | `catalog-products-v3.controller.ts`        |
@@ -48,6 +49,7 @@ scope: system
 | `POST /api/v2/backoffice/orders/{orderId}/issue`                            | выдать заказ                      | `backoffice-orders.controller.ts`          |
 
 `GET /api/v2/backoffice/orders` и `GET /api/v2/backoffice/orders/{orderId}` удалены. Чтение очереди и детали существует только под v3.
+Очередь отсортирована по убыванию времени создания, при совпадении времени — по возрастанию ID.
 
 Чтение доступности и изменение приёма заказов всегда возвращают `updatedByName`.
 Сервер возвращает `null`, если имя не задано или совпадает с телефоном
@@ -111,7 +113,24 @@ UI-приёмку, проверку конкурентных операций и
 
 Source-сохранение категории принимает упорядоченный `optionGroupIds:uuid[]`
 (при создании обязателен, при изменении отсутствие сохраняет связи, [] очищает).
-Группа принимает `{name,singleSelection:boolean}` и может быть пустой; опции
-сохраняются отдельными командами. Продуктовый source payload/response не содержит
+Группа принимает `name`, `singleSelection:boolean` и необязательный
+`displayMode` (`buttons` или `picker`). При пропуске поля создание задаёт
+`buttons`, редактирование сохраняет текущий режим. Группа может быть пустой.
+Опции и их цены сохраняются отдельными командами. Продуктовый source payload/response не содержит
 modifierGroupIds. Каталог и доступность используют группы категорий.
 Политики первого варианта и atomic audit — [ADR-012](../20-architecture/ADR/ADR-012-back-office-source-contract.md#меню).
+
+## Фото товара
+
+В каталоге и ответе команды товара `imageId` содержит UUID или `null`.
+Администратор читает фото неархивного товара через
+`GET /api/v3/backoffice/catalog/images/{imageId}` в формате `image/webp`.
+
+Для загрузки или замены фото `POST /api/v3/backoffice/menu/products` и
+`PATCH /api/v3/backoffice/menu/products/{productId}` принимают
+`multipart/form-data`. Поле `product` содержит JSON товара строкой, поле
+`image` — один статичный JPEG, PNG или WebP до 8 МиБ и 40 Мп.
+Некорректное изображение даёт 400, превышение лимита файла — 413.
+Вариант `application/json` по-прежнему создаёт товар без фото и сохраняет
+текущее фото при изменении. Только JSON PATCH с `removeImage: true` удаляет фото.
+Замена и удаление выполняются вместе с сохранением товара.

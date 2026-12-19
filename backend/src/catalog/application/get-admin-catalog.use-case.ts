@@ -7,6 +7,10 @@ import type {
 export class GetAdminCatalogUseCase {
   constructor(private readonly repository: AdminCatalogRepository) {}
 
+  getImage(imageId: string): Promise<Buffer | null> {
+    return this.repository.findImage(imageId);
+  }
+
   async executeAvailability(): Promise<AdminCatalogCandidates> {
     return this.repository.findCandidates();
   }

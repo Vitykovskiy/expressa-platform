@@ -1,11 +1,29 @@
 <template>
-  <main ref="desktopScroll" class="orders-page">
+  <main class="orders-page">
     <OperationsPageHeader
       ref="header"
       class="orders-page__header"
       title="Заказы"
     >
       <template #actions>
+        <button
+          v-if="showDateNavigation"
+          ref="dateToggle"
+          type="button"
+          class="orders-page__date-toggle"
+          :class="{
+            'orders-page__date-toggle--keyboard': !shortQueue && isToday,
+          }"
+          :aria-controls="footerId"
+          :aria-expanded="visible"
+          :disabled="filtersDisabled"
+          aria-label="Переключить дату заказов"
+          title="Переключить дату заказов"
+          @click="toggle"
+        >
+          <img alt="" src="/orders/calendar.svg" width="19" height="19" />
+          <span v-if="!isToday">{{ selectedDay.short }}</span>
+        </button>
         <button
           v-if="!props.readFailure && !props.invalidAddress"
           class="orders-page__refresh"
@@ -44,133 +62,156 @@
           />
         </button>
       </div>
-      <div v-if="!props.invalidAddress" class="orders-page__scope">
-        <template v-if="props.numberSearch !== null">
-          <p class="orders-page__number-search">
-            Поиск по номеру {{ props.numberSearch }}
-          </p>
-          <OperationsButton
-            label="К заказам"
-            kind="secondary"
-            compact
-            :disabled="filtersDisabled"
-            @click="emit('returnToQueue')"
+      <div
+        v-if="!props.invalidAddress && props.numberSearch !== null"
+        class="orders-page__scope"
+      >
+        <p class="orders-page__number-search">
+          Поиск по номеру {{ props.numberSearch }}
+        </p>
+        <OperationsButton
+          label="К заказам"
+          kind="secondary"
+          compact
+          :disabled="filtersDisabled"
+          @click="emit('returnToQueue')"
+        />
+      </div>
+      <div
+        ref="queueContent"
+        class="orders-page__content"
+        :class="{ 'orders-page__content--dates': visible }"
+        :aria-busy="loading"
+        @scroll="onScroll"
+        @wheel.passive="onWheel"
+        @touchstart.passive="beginTouch"
+        @touchmove.passive="moveTouch"
+      >
+        <div ref="queueItems" class="orders-page__items">
+          <OperationsScreenState
+            v-if="props.invalidAddress"
+            title="Некорректная ссылка"
+            description="Вернитесь к заказам и откройте нужную карточку."
+            action-label="К заказам"
+            announce
+            @action="emit('returnToQueue')"
           />
-        </template>
-        <template v-else>
-          <input
-            ref="dateInput"
-            class="orders-page__date-input"
-            type="date"
-            aria-label="Дата"
-            :value="props.selectedDate"
-            :max="props.today"
-            :disabled="filtersDisabled"
-            @change="changeDate"
+          <OperationsSkeleton
+            v-else-if="showQueueSkeleton"
+            :label="
+              props.selectedOrderId ? 'Загрузка заказа' : 'Загрузка заказов'
+            "
+            v-bind="
+              props.selectedOrderId
+                ? SKELETON_SHAPES.card
+                : SKELETON_SHAPES.cards
+            "
           />
-          <OperationsButton
-            v-if="!isToday"
-            class="orders-page__today-button"
-            label="Сегодня"
-            kind="secondary"
-            compact
-            :disabled="filtersDisabled"
-            @click="returnToToday"
+          <OperationsScreenState
+            v-else-if="props.readFailure"
+            :read-failure="props.readFailure"
+            description="Не удалось загрузить заказы. Попробуйте ещё раз."
+            :action-disabled="loading || props.pendingOrderId !== null"
+            announce
+            @action="emit('refresh')"
           />
-          <span v-else class="orders-page__today">Сегодня</span>
-        </template>
-        <nav
-          v-if="props.pageCount > 1 && !props.readFailure"
-          class="orders-page__pagination"
-          aria-label="Страницы заказов"
-        >
-          <button
-            class="orders-page__icon-button"
-            type="button"
-            aria-label="Предыдущая страница заказов"
-            :disabled="filtersDisabled || props.page === 1"
-            @click="selectPage(props.page - 1)"
-          >
-            <span
-              class="orders-page__chevron orders-page__chevron--back"
-              aria-hidden="true"
+          <template v-else>
+            <slot name="details" />
+            <OrderCard
+              v-if="props.selectedOrder"
+              :order="props.selectedOrder"
+              :disabled="props.commandsDisabled"
+              :pending="props.selectedOrder.id === props.pendingOrderId"
+              linked
+              @open-customer="
+                (id, trigger) => emit('openCustomer', id, trigger)
+              "
+              @confirm="emit('confirm', $event)"
+              @reject="emit('reject', $event)"
+              @ready="emit('ready', $event)"
+              @issue="emit('issue', $event)"
             />
-          </button>
-          <span aria-live="polite"
-            >{{ props.page }} из {{ props.pageCount }}</span
-          >
-          <button
-            class="orders-page__icon-button"
-            type="button"
-            aria-label="Следующая страница заказов"
-            :disabled="filtersDisabled || props.page === props.pageCount"
-            @click="selectPage(props.page + 1)"
-          >
-            <span class="orders-page__chevron" aria-hidden="true" />
-          </button>
-        </nav>
+            <section
+              v-if="showEmptyQueue && props.numberSearch === null"
+              class="orders-page__empty"
+              role="status"
+            >
+              <h2>{{ emptyTitle }}</h2>
+              <p>{{ selectedDay.label }}</p>
+              <OperationsButton
+                v-if="props.dayTotal !== 0 && props.filter !== 'all'"
+                kind="secondary"
+                :label="showAllLabel"
+                :disabled="filtersDisabled"
+                @click="selectFilter('all')"
+              />
+              <OperationsButton
+                v-else-if="!isToday"
+                kind="secondary"
+                label="Заказы за сегодня"
+                :disabled="filtersDisabled"
+                @click="emit('selectDate', null)"
+              />
+            </section>
+            <OperationsScreenState
+              v-else-if="showEmptyQueue"
+              title="Заказов нет"
+            />
+            <OrdersQueue
+              v-else-if="props.orders.length > 0"
+              :orders="props.orders"
+              :disabled="props.commandsDisabled"
+              :pending-order-id="props.pendingOrderId"
+              :linked-order-id="props.selectedOrderId"
+              @open-customer="
+                (id, trigger) => emit('openCustomer', id, trigger)
+              "
+              @confirm="emit('confirm', $event)"
+              @reject="emit('reject', $event)"
+              @ready="emit('ready', $event)"
+              @issue="emit('issue', $event)"
+            />
+          </template>
+        </div>
       </div>
-      <div ref="queueContent" class="orders-page__content" :aria-busy="loading">
-        <OperationsScreenState
-          v-if="props.invalidAddress"
-          title="Некорректная ссылка"
-          description="Вернитесь к заказам и откройте нужную карточку."
-          action-label="К заказам"
-          announce
-          @action="emit('returnToQueue')"
+      <footer
+        v-if="showDateNavigation"
+        :id="footerId"
+        ref="footer"
+        tabindex="-1"
+        class="orders-page__footer"
+        :class="{ 'orders-page__footer--visible': visible }"
+        :inert="!visible"
+        @pointerleave="postpone"
+        @focusout="postpone"
+        @keydown.esc="closeDateNavigation"
+        @wheel.passive="onWheel"
+      >
+        <OrderDatePagination
+          v-model:calendar-open="calendarOpen"
+          :today="props.today"
+          :selected-date="props.selectedDate"
+          :disabled="filtersDisabled"
+          @select="changeDate"
         />
-        <OperationsSkeleton
-          v-else-if="showQueueSkeleton"
-          :label="
-            props.selectedOrderId ? 'Загрузка заказа' : 'Загрузка заказов'
-          "
-          v-bind="
-            props.selectedOrderId ? SKELETON_SHAPES.card : SKELETON_SHAPES.cards
-          "
-        />
-        <OperationsScreenState
-          v-else-if="props.readFailure"
-          :read-failure="props.readFailure"
-          description="Не удалось загрузить заказы. Попробуйте ещё раз."
-          :action-disabled="loading || props.pendingOrderId !== null"
-          announce
-          @action="emit('refresh')"
-        />
-        <template v-else>
-          <slot name="details" />
-          <OrderCard
-            v-if="props.selectedOrder"
-            :order="props.selectedOrder"
-            :disabled="props.commandsDisabled"
-            :pending="props.selectedOrder.id === props.pendingOrderId"
-            linked
-            @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
-            @confirm="emit('confirm', $event)"
-            @reject="emit('reject', $event)"
-            @ready="emit('ready', $event)"
-            @issue="emit('issue', $event)"
-          />
-          <OperationsScreenState v-if="showEmptyQueue" title="Заказов нет" />
-          <OrdersQueue
-            v-else-if="props.orders.length > 0"
-            :orders="props.orders"
-            :disabled="props.commandsDisabled"
-            :pending-order-id="props.pendingOrderId"
-            :linked-order-id="props.selectedOrderId"
-            @open-customer="(id, trigger) => emit('openCustomer', id, trigger)"
-            @confirm="emit('confirm', $event)"
-            @reject="emit('reject', $event)"
-            @ready="emit('ready', $event)"
-            @issue="emit('issue', $event)"
-          />
-        </template>
-      </div>
+      </footer>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, useTemplateRef } from "vue";
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from "vue";
+import OrderDatePagination from "./components/OrderDatePagination.vue";
+import { describeDay } from "./components/order-dates";
+import { useOrderDateFooter } from "./useOrderDateFooter";
 import OperationsButton from "../../shared/ui/operations/OperationsButton.vue";
 import OperationsTabs from "../../shared/ui/operations/OperationsTabs.vue";
 import { REFRESH_ICON } from "../../shared/ui/operations/OperationsScreenState.constants";
@@ -181,10 +222,7 @@ import OperationsSkeleton from "../../shared/ui/operations/OperationsSkeleton.vu
 import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.constants";
 import OrdersQueue from "./components/OrdersQueue.vue";
 import OrderCard from "./components/OrderCard.vue";
-import {
-  ORDER_FILTER_OPTIONS,
-  ORDER_MOBILE_QUERY,
-} from "./OrdersPage.constants";
+import { ORDER_FILTER_OPTIONS } from "./OrdersPage.constants";
 import type {
   OrdersPageProps,
   OrdersPageEmits,
@@ -196,7 +234,10 @@ const emit = defineEmits<OrdersPageEmits>();
 
 defineSlots<OrdersPageSlots>();
 
-const desktopScroll = useTemplateRef<globalThis.HTMLElement>("desktopScroll");
+const footerId = useId();
+const footer = useTemplateRef<HTMLElement>("footer");
+const dateToggle = useTemplateRef<HTMLButtonElement>("dateToggle");
+const queueItems = useTemplateRef<HTMLElement>("queueItems");
 const queueContent = useTemplateRef<globalThis.HTMLElement>("queueContent");
 const header = useTemplateRef<OperationsPageHeaderHandle>("header");
 const filterTabs = useTemplateRef<{ $el: globalThis.HTMLElement }>(
@@ -204,8 +245,6 @@ const filterTabs = useTemplateRef<{ $el: globalThis.HTMLElement }>(
 );
 const hasHiddenFilters = ref(false);
 const atFilterEnd = ref(false);
-const dateInput = useTemplateRef<globalThis.HTMLInputElement>("dateInput");
-
 const loading = computed(() => props.phase === "loading");
 const isToday = computed(() => props.selectedDate === props.today);
 const filtersDisabled = computed(
@@ -223,23 +262,48 @@ const showEmptyQueue = computed(
     props.selectedOrderId === null,
 );
 
-function activeScrollElement() {
-  return globalThis.matchMedia(ORDER_MOBILE_QUERY).matches
-    ? queueContent.value
-    : desktopScroll.value;
-}
+const selectedDay = computed(() => describeDay(props.selectedDate));
+const showDateNavigation = computed(
+  () => !props.invalidAddress && props.numberSearch === null,
+);
+const datesEnabled = computed(
+  () => showDateNavigation.value && !filtersDisabled.value,
+);
+const emptyTitle = computed(() =>
+  props.dayTotal === 0 || props.filter === "all"
+    ? "В этот день заказов нет"
+    : "Заказов с этим статусом нет",
+);
+const showAllLabel = computed(() =>
+  props.dayTotal === null
+    ? "Показать все за день"
+    : "Показать все за день · " + props.dayTotal,
+);
+
+const {
+  visible,
+  shortQueue,
+  calendarOpen,
+  hide,
+  postpone,
+  toggle,
+  onScroll,
+  onWheel,
+  beginTouch,
+  moveTouch,
+  restoreScroll,
+} = useOrderDateFooter(queueContent, queueItems, footer, datesEnabled);
+
+watch(() => props.filter, hide);
 
 function captureScroll() {
-  const surface = activeScrollElement();
-
-  return surface?.scrollTop ?? 0;
+  return queueContent.value?.scrollTop ?? 0;
 }
 
-function restoreScroll(position: number) {
-  const surface = activeScrollElement();
-
-  if (surface !== null) {
-    surface.scrollTop = position;
+function closeDateNavigation() {
+  if (!calendarOpen.value) {
+    hide();
+    dateToggle.value?.focus({ preventScroll: true });
   }
 }
 
@@ -265,11 +329,6 @@ function revealOrder(orderId: string) {
   card.scrollIntoView({ block: "start", inline: "nearest" });
 
   return true;
-}
-
-function selectPage(page: number) {
-  emit("selectPage", page);
-  queueContent.value?.scrollTo({ top: 0 });
 }
 
 function updateFilterScroll() {
@@ -312,25 +371,9 @@ function selectFilter(value: string) {
   }
 }
 
-function changeDate() {
-  const input = dateInput.value;
-
-  if (input === null) {
-    return;
-  }
-
-  if (!input.validity.valid || input.value === "") {
-    input.value = props.selectedDate;
-
-    return;
-  }
-
-  emit("selectDate", input.value);
-}
-
-function returnToToday() {
-  dateInput.value?.focus();
-  emit("selectDate", null);
+function changeDate(date: string) {
+  emit("selectDate", date);
+  postpone();
 }
 
 defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
@@ -344,8 +387,8 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   flex-direction: column;
   min-width: 0;
   height: 100dvh;
-  padding: 24px;
-  overflow: auto;
+  padding: 24px 24px 0;
+  overflow: hidden;
   background: var(--color-surface);
   color: var(--color-foreground);
   font-family: Inter, sans-serif;
@@ -376,7 +419,17 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   outline-offset: 3px;
 }
 .orders-page__body {
+  --date-footer-height: 63px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   min-width: 0;
+}
+.orders-page__filter-bar,
+.orders-page__scope {
+  flex-shrink: 0;
 }
 .orders-page__filter-bar {
   display: flex;
@@ -433,13 +486,6 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
 .orders-page__chevron--back {
   transform: rotate(-135deg);
 }
-.orders-page__pagination {
-  display: flex;
-  align-items: center;
-  margin-inline-start: auto;
-  white-space: nowrap;
-  font-size: 13px;
-}
 .orders-page__scope {
   display: flex;
   flex-wrap: wrap;
@@ -448,41 +494,116 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   min-width: 0;
   background: var(--color-surface);
 }
-.orders-page__today-button {
-  padding-inline: 8px;
-}
-.orders-page__today,
 .orders-page__number-search {
   color: var(--color-foreground-muted);
   font-size: 13px;
   font-weight: 500;
 }
-.orders-page__date-input {
-  min-height: 34px;
-  max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--color-border);
+.orders-page__date-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding-inline: 5px;
+  min-width: 32px;
+  min-height: 32px;
+  background: none;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-background);
-  color: var(--color-foreground);
-  font:
-    400 14px/20px Inter,
-    sans-serif;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--color-foreground-muted);
+  cursor: pointer;
 }
-.orders-page__date-input:focus-visible {
+.orders-page__date-toggle[aria-expanded="true"],
+.orders-page__date-toggle:hover {
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  color: var(--color-primary);
+}
+.orders-page__date-toggle--keyboard:not(:focus-visible) {
+  position: absolute;
+  clip-path: inset(50%);
+  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.orders-page__date-toggle:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.orders-page__date-input:disabled {
-  opacity: var(--opacity-disabled);
-}
-.orders-page__number-search {
-  overflow-wrap: anywhere;
 }
 .orders-page__content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  margin-inline: -12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  transition: padding-bottom 0.18s ease;
+}
+.orders-page__content--dates {
+  padding-bottom: var(--date-footer-height);
+  scroll-padding-bottom: var(--date-footer-height);
+  transition: none;
+}
+.orders-page__items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding-top: 8px;
+  padding: 8px 12px 16px;
+}
+.orders-page__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 32px 8px;
+  text-align: center;
+  min-height: 196px;
+}
+.orders-page__empty h2 {
+  font-size: 17px;
+  font-weight: 625;
+}
+.orders-page__empty p {
+  font-size: 14px;
+  color: var(--color-foreground-muted);
+  margin-bottom: 8px;
+}
+.orders-page__footer {
+  position: absolute;
+  z-index: 1;
+  inset: auto -24px 0;
+  height: var(--date-footer-height);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  transform: translateY(102%);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.18s ease-in,
+    opacity 0.15s,
+    visibility 0s 0.18s;
+}
+.orders-page__footer--visible {
+  visibility: visible;
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    transform 0.2s cubic-bezier(0.17, 0.83, 0.27, 1),
+    opacity 0.14s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orders-page__footer,
+  .orders-page__content {
+    transition: none;
+  }
 }
 @media (max-width: 767px) {
   /* На узком экране прокручивается внутренний блок под шапкой и навигацией. */
@@ -498,14 +619,18 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
     margin-inline-end: -3px;
   }
   .orders-page__body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
+    --date-footer-height: 58px;
   }
-  .orders-page__filter-bar,
-  .orders-page__scope {
-    flex-shrink: 0;
+  .orders-page__date-toggle {
+    min-height: 40px;
+    min-width: 36px;
+    font-size: 12px;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .orders-page__footer {
+    inset-inline: 0;
+    border-bottom: 1px solid var(--color-border);
   }
   .orders-page__filters {
     padding-inline: 12px 0;
@@ -514,11 +639,10 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
     padding: 0 12px 4px;
   }
   .orders-page__content {
-    flex: 1;
-    align-content: start;
-    min-height: 0;
-    padding: 8px 12px;
-    overflow: auto;
+    margin-inline: 0;
+  }
+  .orders-page__items {
+    padding-bottom: 8px;
   }
 }
 </style>

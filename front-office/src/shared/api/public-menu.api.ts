@@ -5,6 +5,7 @@ import {
   isRecord,
   isUuid,
 } from "./client";
+import type { ApiClient } from "./client";
 import type { ApiRequestClient } from "./client.types";
 import { publicMenuPath } from "./public-menu.api.constants";
 import type {
@@ -30,7 +31,7 @@ export function createPublicMenuApi(client: ApiRequestClient): PublicMenuApi {
   return {
     async getMenu(): Promise<PublicMenu> {
       const response = await client.request(
-        publicMenuPath,
+        `${publicMenuPath}?optionLists=true`,
         isPublicMenuResponse,
         { expectedStatus: 200, method: "GET" },
       );
@@ -41,6 +42,13 @@ export function createPublicMenuApi(client: ApiRequestClient): PublicMenuApi {
       };
     },
   };
+}
+
+export function getPublicMenuImageUrl(
+  client: ApiClient,
+  imageId: string,
+): string {
+  return client.createUrl(`${publicMenuPath}/images/${imageId}`);
 }
 
 function isPublicMenuResponse(value: unknown): value is PublicMenuResponse {
@@ -68,6 +76,9 @@ function isProduct(value: unknown): value is PublicMenuProduct {
     typeof value.name === "string" &&
     typeof value.description === "string" &&
     typeof value.isAvailable === "boolean" &&
+    (value.imageId === undefined ||
+      value.imageId === null ||
+      isUuid(value.imageId)) &&
     validModifierGroups(value.modifierGroups) &&
     validPricing(value)
   );
@@ -94,6 +105,9 @@ function validModifierGroup(
     !isUuid(value.id) ||
     groupIds.has(value.id) ||
     typeof value.name !== "string" ||
+    (value.displayMode !== undefined &&
+      value.displayMode !== "buttons" &&
+      value.displayMode !== "picker") ||
     (value.selectionType !== "single" && value.selectionType !== "multiple") ||
     !isInteger(value.minSelect) ||
     !isInteger(value.maxSelect) ||

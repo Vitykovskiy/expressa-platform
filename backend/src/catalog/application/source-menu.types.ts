@@ -1,3 +1,4 @@
+import type { ModifierDisplayMode } from "../domain/catalog.types";
 import type { CategoriesRepository } from "./categories.repository.types";
 import type { CategoryModifiersRepository } from "./category-modifiers.repository.types";
 import type { AdminCategory } from "../domain/category-admin.policy.types";
@@ -24,12 +25,19 @@ export interface SourceCategoriesUnitOfWork {
     ) => Promise<void>,
   ): Promise<Result>;
 }
+export type PrepareProductImage = (source: Buffer) => Promise<Buffer>;
 export type SourceProductWrite = {
   categoryId: string;
   name: string;
   description?: string;
+  /** Omission preserves the existing photo. Null explicitly removes it. */
+  image?: Buffer | null;
   price: number | null;
   priceChoices: { id?: string; portionLabel: string; price: number }[];
 };
-export type SourceGroupWrite = { name: string; singleSelection: boolean };
+export type SourceGroupWrite = {
+  name: string;
+  singleSelection: boolean;
+  displayMode?: ModifierDisplayMode;
+};
 export type SourceOptionWrite = { name: string; priceDelta: number };

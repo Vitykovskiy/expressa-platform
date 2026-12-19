@@ -9,6 +9,7 @@
   <CartScreen
     v-else
     v-bind="screenProps"
+    v-model:comment="cartStore.comment"
     @edit-item="editItem"
     @checkout="checkout"
     @continue-shopping="continueShopping"

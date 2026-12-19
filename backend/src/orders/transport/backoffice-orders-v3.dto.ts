@@ -37,6 +37,7 @@ export class SourceOrderReadyDto {}
 export class BackofficeOrderV3ResponseDto implements BackofficeOrderV3Dto {
   @ApiProperty() id!: string;
   @ApiProperty() number!: string;
+  @ApiProperty({ nullable: true, type: String }) comment!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty() total!: number;
   @ApiProperty({

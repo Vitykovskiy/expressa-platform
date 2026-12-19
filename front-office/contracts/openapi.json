@@ -416,10 +416,72 @@
         ]
       }
     },
+    "/api/v3/public/menu/images/{imageId}": {
+      "get": {
+        "operationId": "PublicMenuV3Controller_getImage",
+        "parameters": [
+          {
+            "name": "imageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiValidationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "menu-v3"
+        ]
+      }
+    },
     "/api/v3/public/menu": {
       "get": {
         "operationId": "PublicMenuV3Controller_getMenu",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "optionLists",
+            "required": false,
+            "in": "query",
+            "description": "Include optional pickers without automatic selection.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -435,6 +497,83 @@
         "summary": "Получить публичное меню с ценами и подписями порций",
         "tags": [
           "menu-v3"
+        ]
+      }
+    },
+    "/api/v3/backoffice/catalog/images/{imageId}": {
+      "get": {
+        "operationId": "AdminCatalogV3Controller_getImage",
+        "parameters": [
+          {
+            "name": "imageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiValidationErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog-v3"
         ]
       }
     },
@@ -2027,7 +2166,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create empty option group with single-selection flag",
+        "summary": "Create an empty option group with selection and display settings",
         "tags": [
           "source-menu"
         ]
@@ -2134,7 +2273,7 @@
             "bearer": []
           }
         ],
-        "summary": "Save group name and single-selection flag preserving options",
+        "summary": "Update group and preserve its options",
         "tags": [
           "source-menu"
         ]
@@ -2365,6 +2504,26 @@
               "schema": {
                 "$ref": "#/components/schemas/SourceProductDto"
               }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "product",
+                  "image"
+                ],
+                "properties": {
+                  "product": {
+                    "type": "string",
+                    "description": "JSON-encoded SourceProductDto without removeImage."
+                  },
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One static JPEG, PNG or WebP up to 8 MiB and 40 megapixels."
+                  }
+                }
+              }
             }
           }
         },
@@ -2429,6 +2588,16 @@
               }
             }
           },
+          "413": {
+            "description": "Image exceeds 8 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -2470,7 +2639,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SourceProductDto"
+                "$ref": "#/components/schemas/SourceProductUpdateDto"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "product",
+                  "image"
+                ],
+                "properties": {
+                  "product": {
+                    "type": "string",
+                    "description": "JSON-encoded SourceProductDto without removeImage."
+                  },
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One static JPEG, PNG or WebP up to 8 MiB and 40 megapixels."
+                  }
+                }
               }
             }
           }
@@ -2528,6 +2717,16 @@
           },
           "409": {
             "description": "Archived target or catalog state conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Image exceeds 8 MiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -3297,6 +3496,7 @@
     },
     "/api/v3/backoffice/orders": {
       "get": {
+        "description": "Ordered by createdAt descending, then id ascending.",
         "operationId": "BackofficeOrdersV3Controller_list",
         "parameters": [
           {
@@ -3417,6 +3617,7 @@
             "bearer": []
           }
         ],
+        "summary": "List staff orders, newest first",
         "tags": [
           "backoffice-orders-v3"
         ]
@@ -5134,7 +5335,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "contact": {}
   },
   "tags": [],
@@ -5347,6 +5548,58 @@
           "phoneE164"
         ]
       },
+      "ApiValidationFieldDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ]
+      },
+      "ApiValidationErrorDetailsDto": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiValidationFieldDto"
+            }
+          }
+        },
+        "required": [
+          "fields"
+        ]
+      },
+      "ApiValidationErrorDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/ApiValidationErrorDetailsDto"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details",
+          "requestId"
+        ]
+      },
       "PublicMenuV3PriceChoiceDto": {
         "type": "object",
         "properties": {
@@ -5413,6 +5666,13 @@
           "name": {
             "type": "string"
           },
+          "displayMode": {
+            "type": "string",
+            "enum": [
+              "buttons",
+              "picker"
+            ]
+          },
           "selectionType": {
             "type": "string",
             "enum": [
@@ -5438,6 +5698,7 @@
         "required": [
           "id",
           "name",
+          "displayMode",
           "selectionType",
           "minSelect",
           "maxSelect",
@@ -5450,6 +5711,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "name": {
             "type": "string"
@@ -5486,6 +5752,7 @@
         },
         "required": [
           "id",
+          "imageId",
           "name",
           "description",
           "price",
@@ -5606,6 +5873,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "imageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "categoryId": {
             "type": "string",
             "format": "uuid"
@@ -5644,6 +5916,7 @@
         },
         "required": [
           "id",
+          "imageId",
           "categoryId",
           "name",
           "description",
@@ -5664,6 +5937,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "displayMode": {
+            "type": "string",
+            "enum": [
+              "buttons",
+              "picker"
+            ]
           },
           "selectionType": {
             "type": "string",
@@ -5687,6 +5967,7 @@
         "required": [
           "id",
           "name",
+          "displayMode",
           "selectionType",
           "minSelect",
           "maxSelect",
@@ -5846,58 +6127,6 @@
           "description",
           "sortOrder",
           "isActive"
-        ]
-      },
-      "ApiValidationFieldDto": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "reason"
-        ]
-      },
-      "ApiValidationErrorDetailsDto": {
-        "type": "object",
-        "properties": {
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApiValidationFieldDto"
-            }
-          }
-        },
-        "required": [
-          "fields"
-        ]
-      },
-      "ApiValidationErrorDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "details": {
-            "$ref": "#/components/schemas/ApiValidationErrorDetailsDto"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "details",
-          "requestId"
         ]
       },
       "UpdateCategoryDto": {
@@ -6071,6 +6300,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -6083,7 +6317,8 @@
           "sortOrder",
           "isActive",
           "isAvailable",
-          "id"
+          "id",
+          "imageId"
         ]
       },
       "V3ReorderProductsDto": {
@@ -6640,6 +6875,13 @@
           },
           "singleSelection": {
             "type": "boolean"
+          },
+          "displayMode": {
+            "type": "string",
+            "enum": [
+              "buttons",
+              "picker"
+            ]
           }
         },
         "required": [
@@ -6656,6 +6898,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "displayMode": {
+            "type": "string",
+            "enum": [
+              "buttons",
+              "picker"
+            ]
           },
           "selectionType": {
             "type": "string",
@@ -6685,6 +6934,7 @@
         "required": [
           "id",
           "name",
+          "displayMode",
           "selectionType",
           "minSelect",
           "maxSelect",
@@ -6762,6 +7012,50 @@
             "items": {
               "$ref": "#/components/schemas/SourcePriceChoiceDto"
             }
+          }
+        },
+        "required": [
+          "name",
+          "categoryId",
+          "price",
+          "priceChoices"
+        ]
+      },
+      "SourceProductUpdateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$",
+            "description": "Plain text stored verbatim. Empty clears it. If omitted, create starts empty and update keeps the current description."
+          },
+          "price": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "priceChoices": {
+            "description": "Empty for fixed pricing; one or more real choices when price is null.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcePriceChoiceDto"
+            }
+          },
+          "removeImage": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Remove the current image. Omission preserves it."
           }
         },
         "required": [
@@ -6999,6 +7293,10 @@
           "number": {
             "type": "string"
           },
+          "comment": {
+            "type": "string",
+            "nullable": true
+          },
           "stage": {
             "type": "string"
           },
@@ -7037,6 +7335,7 @@
         "required": [
           "id",
           "number",
+          "comment",
           "stage",
           "pickupSlot",
           "rejection",
@@ -7168,6 +7467,11 @@
       "CreateOrderV3Dto": {
         "type": "object",
         "properties": {
+          "comment": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Комментарий ко всему заказу. Пробельная строка равна отсутствию комментария."
+          },
           "pickupSlotStart": {
             "type": "string",
             "format": "date-time",
@@ -7198,6 +7502,10 @@
           },
           "number": {
             "type": "string"
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
           },
           "stage": {
             "type": "string"
@@ -7234,6 +7542,7 @@
         "required": [
           "id",
           "number",
+          "comment",
           "stage",
           "pickupSlot",
           "rejection",
@@ -7271,6 +7580,10 @@
           },
           "number": {
             "type": "string"
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
           },
           "createdAt": {
             "type": "string"
@@ -7336,6 +7649,7 @@
         "required": [
           "id",
           "number",
+          "comment",
           "createdAt",
           "total",
           "stage",

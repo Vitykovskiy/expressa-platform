@@ -12,6 +12,7 @@ export function toOrderRecord(dto: OrderDto): OrderRecord {
     customerPhone: dto.customer.phoneE164,
     items: dto.snapshot,
     events: dto.events,
+    comment: dto.comment,
     pickupSlot: dto.pickupSlot,
     pickupMode: dto.pickupMode,
     rejection: dto.rejection,

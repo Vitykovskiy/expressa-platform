@@ -86,7 +86,10 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
 
     return this.findRequiredV3Products(productIds);
   }
-  async createV3(details: V3ProductDetails): Promise<V3AdminProduct> {
+  async createV3(
+    details: V3ProductDetails,
+    image?: Buffer | null,
+  ): Promise<V3AdminProduct> {
     const created = await this.client.query<CatalogRow>(
       "INSERT INTO products (category_id,name,description,price,portion_label,sort_order,is_active,is_available) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
       [
@@ -103,12 +106,14 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     const id = requiredId(created.rows[0]);
 
     await this.syncChoices(id, details);
+    await this.saveImage(id, image);
 
     return requiredV3Product(await this.findV3ById(id));
   }
   async updateV3(
     id: string,
     details: V3ProductDetails,
+    image?: Buffer | null,
   ): Promise<V3AdminProduct> {
     await this.client.query(
       "UPDATE products SET category_id=$2,name=$3,description=$4,price=$5,portion_label=$6,sort_order=$7,is_active=$8,is_available=$9 WHERE id=$1 AND archived_at IS NULL",
@@ -125,6 +130,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       ],
     );
     await this.syncChoices(id, details);
+    await this.saveImage(id, image);
 
     return requiredV3Product(await this.findV3ById(id));
   }
@@ -202,9 +208,10 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
 
     const products = await this.client.query<CatalogRow>(
       `SELECT p.id, p.category_id, p.name, p.description, p.price, p.portion_label,
-              p.sort_order, p.is_active, p.is_available, p.archived_at
+              p.sort_order, p.is_active, p.is_available, p.archived_at, i.id AS image_id
        FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(id, sort_position)
        JOIN products AS p ON p.id = requested.id
+       LEFT JOIN product_images i ON i.product_id = p.id
        ORDER BY requested.sort_position`,
       [productIds],
     );
@@ -235,6 +242,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
 
       return {
         id,
+        imageId: readNullableString(row, "image_id"),
         categoryId: readString(row, "category_id"),
         name: readString(row, "name"),
         description: readString(row, "description"),
@@ -247,6 +255,31 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
         priceChoices: choicesByProduct.get(id) ?? [],
       };
     });
+  }
+
+  private async saveImage(
+    productId: string,
+    image: Buffer | null | undefined,
+  ): Promise<void> {
+    if (image === undefined) {
+      return;
+    }
+
+    if (image === null) {
+      await this.client.query(
+        "DELETE FROM product_images WHERE product_id = $1",
+        [productId],
+      );
+
+      return;
+    }
+
+    // A replacement always gets a fresh URL. Audit snapshots contain only its ID.
+    await this.client.query(
+      `INSERT INTO product_images (product_id, webp) VALUES ($1, $2)
+       ON CONFLICT (product_id) DO UPDATE SET id = EXCLUDED.id, webp = EXCLUDED.webp`,
+      [productId, image],
+    );
   }
 
   private async syncChoices(

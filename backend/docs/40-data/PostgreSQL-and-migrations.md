@@ -11,6 +11,10 @@ sources:
   - ../../migrations/0003-right-shutter-menu.sql
   - ../../migrations/0004-development-right-shutter-menu.sql
   - ../../migrations/0005-reset-business-baseline.sql
+  - ../../migrations/0007-product-images.sql
+  - ../../migrations/0008-order-comments-and-option-lists.sql
+  - ../../migrations/0009-development-product-images.sql
+  - ../../scripts/seed-images.ts
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
 knowledge_role: implementation
@@ -55,6 +59,35 @@ the other existing rows and fields.
 120 символов. Частичный уникальный индекс исключает совпадение нормализованных
 подписей действующих опций одного товара. Детерминированный seed сохраняет
 свои исходные ID, подписи и цены вариантов.
+
+## Фото товаров
+
+[Ревизия 0007](../../migrations/0007-product-images.sql) добавляет таблицу
+`product_images` с одной строкой на товар, уникальным UUID фото и данными
+WebP. Существующие товары остаются без фото. Для новой базы та же таблица
+входит в [schema.sql](../../schema.sql).
+
+[Ревизия 0009](../../migrations/0009-development-product-images.sql) загружает
+на development демонстрационные фото капучино, американо и фильтр-кофе.
+[Локальный seed](../../scripts/seed.ts) использует тот же SQL и те же
+[три WebP](../../seed-data/coffee/). Сверяются ID и имя товара, существующие
+фото сохраняются. Контрольные суммы файлов входят в ревизию. Замену
+seed-фотографий выпускают отдельной ревизией с новыми файлами.
+На staging и production ревизия регистрируется без вставки изображений.
+
+## Комментарий и группы опций
+
+[Ревизия 0008](../../migrations/0008-order-comments-and-option-lists.sql)
+добавляет `orders.customer_comment` длиной до 300 символов. У существующих
+заказов значение остаётся `NULL`. Комментарий сохраняется вместе с заказом
+и возвращается по [контракту заказов](../../../docs/50-interfaces/Orders-API.md).
+
+Эта же ревизия добавляет `modifier_groups.display_mode` со значением
+`buttons` по умолчанию. В меню появляются три варианта температуры.
+Если сохранена исходная добавка «Сироп» за 30 ₽, её заменяют 19 отдельными
+вкусами в группе «Сиропы» с множественным выбором и режимом `picker`.
+Прежняя опция архивируется. Снимки заказов и созданные вручную группы
+остаются без изменений.
 
 ## Данные полного back-office
 

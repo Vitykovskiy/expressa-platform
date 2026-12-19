@@ -1,5 +1,7 @@
 import type { modifierSelectionTypes } from "./catalog.constants";
 
+export type ModifierDisplayMode = "buttons" | "picker";
+
 export type CatalogModifierSelectionType =
   (typeof modifierSelectionTypes)[number];
 
@@ -25,12 +27,14 @@ export type CatalogProductCandidate = {
 };
 
 export type CatalogV3ProductCandidate = CatalogProductCandidate & {
+  imageId: string | null;
   portionLabel: string | null;
 };
 
 export type CatalogModifierGroupCandidate = {
   id: string;
   name: string;
+  displayMode: ModifierDisplayMode;
   selectionType: CatalogModifierSelectionType;
   minSelect: number;
   maxSelect: number;
@@ -75,6 +79,7 @@ export type CatalogV3Candidates = {
 export type PublicMenuModifierGroup = {
   id: string;
   name: string;
+  displayMode: ModifierDisplayMode;
   selectionType: CatalogModifierSelectionType;
   minSelect: number;
   maxSelect: number;
@@ -99,6 +104,7 @@ export type PublicMenuV3PriceChoice = {
 
 export type PublicMenuV3Product = {
   id: string;
+  imageId: string | null;
   name: string;
   description: string;
   price: number | null;

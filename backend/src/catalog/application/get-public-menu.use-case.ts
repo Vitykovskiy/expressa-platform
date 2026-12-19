@@ -18,11 +18,22 @@ import type {
 export class GetPublicMenuUseCase {
   constructor(private readonly repository: PublicMenuRepository) {}
 
-  async executeV3(): Promise<PublicMenuV3> {
+  getImage(imageId: string): Promise<Buffer | null> {
+    return this.repository.findImage(imageId);
+  }
+
+  async executeV3(optionLists = true): Promise<PublicMenuV3> {
     const candidates = await this.repository.findV3Candidates();
     const activeGroups = new Map(
       candidates.modifierGroups
         .filter(isPublishedCatalogEntity)
+        // Старые клиенты автоматически выбирают первую опцию, в том числе платную.
+        .filter(
+          (group) =>
+            optionLists ||
+            group.displayMode !== "picker" ||
+            group.minSelect > 0,
+        )
         .map((group) => [
           group.id,
           createModifierGroup(group, candidates.modifierOptions),
@@ -100,6 +111,7 @@ function createV3Product(
   return [
     {
       id: product.id,
+      imageId: product.imageId,
       name: product.name,
       description: product.description,
       price: product.price,
@@ -125,6 +137,7 @@ function createModifierGroup(
   const publicGroup: PublicMenuModifierGroup = {
     id: group.id,
     name: group.name,
+    displayMode: group.displayMode,
     selectionType: group.selectionType,
     minSelect: group.minSelect,
     maxSelect: group.maxSelect,

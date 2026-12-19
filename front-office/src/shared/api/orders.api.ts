@@ -167,6 +167,7 @@ function isCustomerOrderResponse(
 
 function isOrderMetadata(value: Record<string, unknown>): boolean {
   return (
+    (value.comment == null || typeof value.comment === "string") &&
     (value.pickupSlot === null || isPickupSlot(value.pickupSlot)) &&
     (value.rejection === null ||
       (value.stage !== "ISSUED" && isRejection(value.rejection)))
@@ -238,6 +239,7 @@ function toOrder(response: OrderResponse): Order {
     stage: response.stage,
     total: response.total,
     items: response.items.map(toOrderItem),
+    comment: response.comment ?? null,
     pickupSlot:
       response.pickupSlot === null ? null : { ...response.pickupSlot },
     rejection: response.rejection === null ? null : { ...response.rejection },

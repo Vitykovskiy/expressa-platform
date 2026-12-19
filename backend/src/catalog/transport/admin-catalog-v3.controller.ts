@@ -1,10 +1,22 @@
-import { Controller, Get, UseGuards } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Param,
+  UseGuards,
+  type StreamableFile,
+} from "@nestjs/common";
 import { ApiBearerAuth, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Roles } from "../../auth/transport/roles.decorator";
 import { RolesGuard } from "../../auth/transport/roles.guard";
 import { SessionGuard } from "../../auth/transport/session.guard";
+import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { GetAdminCatalogUseCase } from "../application/get-admin-catalog.use-case";
 import { AdminCatalogV3Dto } from "./admin-catalog-v3.dto";
+import { parseCatalogUuid } from "./catalog-command.validation";
+import {
+  ProductImageRoute,
+  productImageResponse,
+} from "./product-image.response";
 
 @ApiTags("catalog-v3")
 @Controller("api/v3/backoffice/catalog")
@@ -13,6 +25,15 @@ import { AdminCatalogV3Dto } from "./admin-catalog-v3.dto";
 @ApiBearerAuth()
 export class AdminCatalogV3Controller {
   constructor(private readonly catalog: GetAdminCatalogUseCase) {}
+
+  @ProductImageRoute()
+  @ApiResponse({ status: 401, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 403, type: ApiHttpErrorDto })
+  async getImage(@Param("imageId") imageId: string): Promise<StreamableFile> {
+    return productImageResponse(
+      await this.catalog.getImage(parseCatalogUuid(imageId, "imageId")),
+    );
+  }
 
   @Get()
   @ApiResponse({ status: 200, type: AdminCatalogV3Dto })
@@ -33,6 +54,7 @@ export class AdminCatalogV3Controller {
         ({
           id,
           categoryId,
+          imageId,
           name,
           description,
           price,
@@ -43,6 +65,7 @@ export class AdminCatalogV3Controller {
         }) => ({
           id,
           categoryId,
+          imageId,
           name,
           description,
           price,
@@ -70,9 +93,18 @@ export class AdminCatalogV3Controller {
         }),
       ),
       modifierGroups: value.modifierGroups.map(
-        ({ id, name, selectionType, minSelect, maxSelect, isActive }) => ({
+        ({
           id,
           name,
+          displayMode,
+          selectionType,
+          minSelect,
+          maxSelect,
+          isActive,
+        }) => ({
+          id,
+          name,
+          displayMode,
           selectionType,
           minSelect,
           maxSelect,

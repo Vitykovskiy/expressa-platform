@@ -17,7 +17,8 @@ FROM node:24.13.0-alpine3.22@sha256:bb089be859f2741e5ede9d85f47dc7daca754015b50e
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# The final Debian image needs glibc builds of sharp and libvips.
+RUN npm ci --omit=dev --libc=glibc && npm cache clean --force
 
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:af85d11ce7ef10172855a6e3649e3e8125b1b9e3ca41849ec2918036f05cb212 AS runtime
 
@@ -32,6 +33,7 @@ COPY --chown=nonroot:nonroot --from=build /app/dist/scripts ./dist/scripts
 COPY --chown=nonroot:nonroot --from=build /app/dist/package.json ./dist/package.json
 COPY --chown=nonroot:nonroot schema.sql migration-ledger.sql migration-preservation.sql ./
 COPY --chown=nonroot:nonroot migrations ./migrations
+COPY --chown=nonroot:nonroot seed-data ./seed-data
 COPY --chown=nonroot:nonroot schema-only ./schema-only
 
 USER nonroot

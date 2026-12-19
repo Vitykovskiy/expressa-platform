@@ -14,6 +14,8 @@ export class PublicMenuOptionDto {
 export class PublicMenuModifierGroupDto {
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
+  @ApiProperty({ enum: ["buttons", "picker"] }) displayMode!:
+    "buttons" | "picker";
   @ApiProperty({ enum: modifierSelectionTypes })
   selectionType!: CatalogModifierSelectionType;
   @ApiProperty({ format: "int32", type: "integer" }) minSelect!: number;
@@ -31,6 +33,8 @@ export class PublicMenuV3PriceChoiceDto {
 
 export class PublicMenuV3ProductDto {
   @ApiProperty({ format: "uuid" }) id!: string;
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
+  imageId!: string | null;
   @ApiProperty() name!: string;
   @ApiProperty() description!: string;
   @ApiProperty({ format: "int32", minimum: 0, nullable: true, type: "integer" })

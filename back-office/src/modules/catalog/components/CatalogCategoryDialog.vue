@@ -40,14 +40,23 @@
         :disabled="props.pending"
         @update:model-value="emitDraftField('isOptionGroup', $event)"
       />
-      <OperationsToggle
-        v-if="props.draft.isOptionGroup"
-        label="Единственное значение"
-        :divider="false"
-        :model-value="props.draft.singleSelection"
-        :disabled="props.pending"
-        @update:model-value="emitDraftField('singleSelection', $event)"
-      />
+      <template v-if="props.draft.isOptionGroup">
+        <OperationsToggle
+          label="Показывать одной кнопкой"
+          :model-value="props.draft.displayMode === 'picker'"
+          :disabled="props.pending"
+          @update:model-value="
+            emitDraftField('displayMode', $event ? 'picker' : 'buttons')
+          "
+        />
+        <OperationsToggle
+          label="Единственное значение"
+          :divider="false"
+          :model-value="props.draft.singleSelection"
+          :disabled="props.pending"
+          @update:model-value="emitDraftField('singleSelection', $event)"
+        />
+      </template>
       <div v-else class="catalog-category-form__association">
         <label :for="groupsId">Выбрать группы опций</label>
         <CatalogOptionGroupSelect
@@ -96,7 +105,6 @@ const props = defineProps<CatalogCategoryDialogProps>();
 const emit = defineEmits<CatalogCategoryDialogEmits>();
 const formId = useId();
 const groupsId = useId();
-
 const isEditing = computed(() => props.mode === "edit");
 
 const deleteLabel = computed(() =>

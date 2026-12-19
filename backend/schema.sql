@@ -91,6 +91,12 @@ CREATE TABLE products (
 );
 CREATE UNIQUE INDEX products_active_category_sort_order_unique ON products (category_id, sort_order) WHERE is_active AND archived_at IS NULL;
 
+CREATE TABLE product_images (
+  product_id uuid PRIMARY KEY REFERENCES products (id) ON DELETE CASCADE,
+  id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  webp bytea NOT NULL CHECK (octet_length(webp) > 0)
+);
+
 CREATE TABLE product_price_choices (
   id uuid PRIMARY KEY,
   product_id uuid NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
@@ -112,6 +118,7 @@ CREATE TABLE modifier_groups (
   max_select integer NOT NULL CHECK (max_select >= min_select),
   is_active boolean NOT NULL DEFAULT true,
   archived_at timestamptz,
+  display_mode text NOT NULL DEFAULT 'buttons' CHECK (display_mode IN ('buttons','picker')),
   CHECK (selection_type <> 'single' OR max_select = 1)
 );
 
@@ -204,6 +211,7 @@ CREATE TABLE orders (
   order_day date NOT NULL DEFAULT ((CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Moscow')::date),
   daily_number smallint NOT NULL CHECK (daily_number BETWEEN 1 AND 999),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  customer_comment text CHECK (customer_comment IS NULL OR (btrim(customer_comment) <> '' AND char_length(customer_comment) <= 300)),
   CHECK ((rejected_at IS NULL) = (rejected_by IS NULL)),
   CHECK ((rejected_at IS NULL) = (rejection_reason IS NULL)),
   CHECK (rejected_at IS NULL OR stage <> 'ISSUED'),

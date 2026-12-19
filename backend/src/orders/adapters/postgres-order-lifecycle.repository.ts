@@ -112,7 +112,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     const result = await this.dependencies.pool.query<OrderRow>(
       `SELECT id, number, created_at,
               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at,
-              total, stage, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders
+              total, stage, customer_comment, pickup_slot_start, pickup_slot_end, rejected_at, rejection_reason, rejected_by FROM orders
        WHERE customer_id = $1
          AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3::uuid))
        ORDER BY created_at DESC, id DESC
@@ -406,7 +406,7 @@ async function readStaffQueue(
            ($3 = 'confirmed' AND orders.stage IN ('ACCEPTED', 'PREPARING')) OR
            ($3 = 'ready' AND orders.stage = 'READY')
          )))
-     ORDER BY orders.created_at ASC, orders.id ASC`,
+     ORDER BY orders.created_at DESC, orders.id ASC`,
     [query.stage ?? null, query.number ?? null, query.view ?? null],
   );
   const orders = result.rows.map(toStaffOrderHeader);
