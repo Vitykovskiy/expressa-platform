@@ -80,14 +80,18 @@ watch(
 .settings-route {
   display: flex;
   flex-direction: column;
-  width: min(100%, 560px);
+  position: relative;
+  --settings-gutter: clamp(24px, 2.25vw, 40px);
+  width: min(100%, 1280px);
   height: 100%;
   margin: 0 auto;
   background: var(--color-surface);
 }
 
 .settings-route__header {
-  margin: 24px 24px 0;
+  min-height: 44px;
+  margin: 20px var(--settings-gutter) 0;
+  padding-right: 160px;
 }
 
 .settings-route__initial {
@@ -104,6 +108,7 @@ watch(
 
   .settings-route__header {
     margin: 0;
+    padding-right: 0;
   }
 
   .settings-route__initial {

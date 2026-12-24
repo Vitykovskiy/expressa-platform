@@ -12,41 +12,10 @@ import {
   menu,
 } from "./account-install-guidance.constants";
 import type {
-  AccountBrowser,
   Browser,
-  BrowserHints,
-  GuidanceStep,
-  Platform,
-} from "./account-install-guidance.types";
-
-export function readAccountBrowser(): AccountBrowser {
-  const { userAgent, maxTouchPoints, userAgentData, standalone } =
-    navigator as BrowserHints;
-  const android =
-    /Android/i.test(userAgent) || userAgentData?.platform === "Android";
-  const mac = /Macintosh/.test(userAgent);
-  const ios = /iPhone|iPad|iPod/.test(userAgent) || (mac && maxTouchPoints > 1);
-  const platform = identifyPlatform(ios, android, mac);
-  const iosVersion = /(?:CPU (?:iPhone )?OS|iPhone OS) (\d+)_(\d+)/.exec(
-    userAgent,
-  );
-  const oldAppleMobile =
-    platform === "ios" &&
-    iosVersion !== null &&
-    (Number(iosVersion[1]) < 16 ||
-      (Number(iosVersion[1]) === 16 && Number(iosVersion[2]) < 4));
-
-  return {
-    platform,
-    browser: identifyBrowser(userAgent, userAgentData),
-    standalone:
-      standalone === true ||
-      window.matchMedia(
-        "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
-      ).matches,
-    oldAppleMobile,
-  };
-}
+  BrowserEnvironment,
+} from "@/shared/lib/browser-environment.types";
+import type { GuidanceStep } from "./account-install-guidance.types";
 
 export function observeAccountNotificationAvailability(
   refresh: () => void,
@@ -92,68 +61,8 @@ export function observeAccountNotificationAvailability(
   };
 }
 
-function identifyPlatform(
-  ios: boolean,
-  android: boolean,
-  mac: boolean,
-): Platform {
-  if (ios) {
-    return android ? "other" : "ios";
-  }
-
-  if (android) {
-    return "android";
-  }
-
-  return mac ? "mac" : "other";
-}
-
-function identifyBrowser(
-  userAgent: string,
-  hints: BrowserHints["userAgentData"],
-): Browser {
-  if (
-    /; wv\b|\b(?:FBAN|FBAV|Instagram|GSA|MicroMessenger|TikTok|Snapchat|Telegram|Line)\b/i.test(
-      userAgent,
-    )
-  ) {
-    return "embedded";
-  }
-
-  if (/SamsungBrowser\//i.test(userAgent)) {
-    return "samsung";
-  }
-
-  if (/(?:Firefox|FxiOS)\//i.test(userAgent)) {
-    return "firefox";
-  }
-
-  if (
-    /(?:EdgA?|EdgiOS|OP[Ri]|Vivaldi|YaBrowser|DuckDuckGo|UCBrowser|HuaweiBrowser|MiuiBrowser|Silk|Brave)\//i.test(
-      userAgent,
-    )
-  ) {
-    return "other";
-  }
-
-  if (/CriOS\//i.test(userAgent)) {
-    return "chrome";
-  }
-
-  if (/Chrome\//i.test(userAgent)) {
-    const brands = hints?.brands;
-
-    return brands?.length &&
-      !brands.some(({ brand }) => brand === "Google Chrome")
-      ? "other"
-      : "chrome";
-  }
-
-  return /Version\/[\d.]+.*Safari\//.test(userAgent) ? "safari" : "other";
-}
-
 export function getNotificationGuidance(
-  environment: AccountBrowser,
+  environment: BrowserEnvironment,
   availability: "unsupported" | "denied" | null,
 ): { status: string; steps?: readonly GuidanceStep[]; note?: string } | null {
   if (availability === "denied") {
@@ -243,7 +152,7 @@ function appleInstallSteps(browser: Browser): readonly GuidanceStep[] {
 }
 
 export function getAndroidInstallation(
-  environment: AccountBrowser,
+  environment: BrowserEnvironment,
 ): { steps: readonly GuidanceStep[]; note: string } | null {
   if (environment.platform !== "android" || environment.standalone) {
     return null;
@@ -315,7 +224,9 @@ function androidBrowserSteps(browser: Browser): readonly GuidanceStep[] {
   }
 }
 
-function blockedSteps(environment: AccountBrowser): readonly GuidanceStep[] {
+function blockedSteps(
+  environment: BrowserEnvironment,
+): readonly GuidanceStep[] {
   const { platform, browser, standalone } = environment;
   const returnStep: GuidanceStep = [backToAccount];
 

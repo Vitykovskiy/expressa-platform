@@ -1,8 +1,9 @@
+import type { CatalogData } from "../catalog.types";
 import type {
   CatalogCategoryDraft,
   CatalogProductDraft,
 } from "../catalog-editor.types";
-import type { CatalogSelectOption } from "./CatalogOptionGroupSelect.types";
+import type { CatalogSelectOption } from "./CatalogSelect.types";
 
 export interface CatalogDialogState {
   readonly open: boolean;
@@ -25,6 +26,7 @@ export interface CatalogCategoryDialogEmits {
 }
 
 export interface CatalogProductDialogProps extends CatalogDialogState {
+  readonly catalog: CatalogData | null;
   readonly isOption: boolean;
   readonly readImage: (
     imageId: string,

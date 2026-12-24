@@ -2,6 +2,7 @@ import { serviceTimeZone } from "../../shared/service-time.constants";
 import type { OrderStage, OrdersView, OrderAction } from "./orders.types";
 
 export const ORDERS_ENDPOINT = "/api/v3/backoffice/orders";
+export const ORDER_REMINDERS_ENDPOINT = "/api/v3/backoffice/order-reminders";
 export const ORDERS_POLL_INTERVAL = 5000;
 export const ORDER_SLOT_DURATION = 600000;
 export const ORDER_SERVICE_DATE_FORMAT = new Intl.DateTimeFormat("en-CA", {

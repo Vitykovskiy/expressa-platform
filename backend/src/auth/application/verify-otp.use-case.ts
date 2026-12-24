@@ -28,7 +28,10 @@ import type { AuthContext } from "../domain/auth.types";
 
 export class VerifyOtpUseCase {
   constructor(
-    private readonly repository: AuthRepository,
+    private readonly repository: Pick<
+      AuthRepository,
+      "findOpenOtpChallenge" | "verifyOtpAndCreateSessionForChallenge"
+    >,
     private readonly crypto: AuthCrypto,
     private readonly clock: Clock,
   ) {}

@@ -5,6 +5,7 @@ import { otpCodePattern } from "../domain/otp-policy.constants";
 import type { RussianPhone } from "../domain/phone.types";
 
 export class StagingOtpAdapter implements OtpCodeGenerator, SmsSender {
+  readonly testMode = true;
   private readonly code: string;
   private readonly allowedPhones: ReadonlySet<RussianPhone>;
 

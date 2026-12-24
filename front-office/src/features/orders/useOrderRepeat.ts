@@ -2,14 +2,11 @@ import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useCartStore } from "@/entities/customer/model/cart.store";
-import type {
-  CartItem,
-  ConfiguredCartItemDraft,
-} from "@/entities/customer/model/customer.types";
-import { toCartItemDraft } from "@/entities/customer/model/product-configuration";
+import type { CartItem } from "@/entities/customer/model/customer.types";
+import { availableSelection } from "@/entities/customer/model/cart-selection";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { apiClientKey } from "@/shared/api/client";
-import type { CustomerOrder, OrderItem } from "@/shared/api/orders.api";
+import type { CustomerOrder } from "@/shared/api/orders.api";
 import {
   createPublicMenuApi,
   type PublicMenuProduct,
@@ -195,49 +192,24 @@ function createRepeatItems(
       continue;
     }
 
-    const draft = toCartItemDraft({
+    const draft = availableSelection(
+      {
+        productId: item.productId,
+        quantity: item.quantity,
+        ...(item.priceChoiceId === null
+          ? {}
+          : { priceChoiceId: item.priceChoiceId }),
+        modifierOptionIds: item.modifiers.map(
+          (modifier) => modifier.modifierOptionId,
+        ),
+      },
       product,
-      quantity: item.quantity,
-      selectedModifierGroups: product.modifierGroups.map((group) => ({
-        groupId: group.id,
-        optionIds: item.modifiers
-          .filter((modifier) =>
-            group.options.some(
-              (option) => option.id === modifier.modifierOptionId,
-            ),
-          )
-          .map((modifier) => modifier.modifierOptionId),
-      })),
-      selectedPriceChoiceId: item.priceChoiceId,
-    });
+    );
 
-    if (
-      draft === null ||
-      (draft.selectedPriceChoice?.id ?? null) !== item.priceChoiceId
-    ) {
-      continue;
+    if (draft) {
+      items.push({ ...draft, id: `repeat-${items.length}` });
     }
-
-    if (!doesDraftPreserveModifiers(draft, item.modifiers)) {
-      continue;
-    }
-
-    items.push({ ...draft, id: `repeat-${items.length}` });
   }
 
   return items;
-}
-
-function doesDraftPreserveModifiers(
-  draft: ConfiguredCartItemDraft,
-  originalModifiers: OrderItem["modifiers"],
-): boolean {
-  return (
-    draft.selectedModifierOptions.length === originalModifiers.length &&
-    originalModifiers.every((modifier) =>
-      draft.selectedModifierOptions.some(
-        (option) => option.id === modifier.modifierOptionId,
-      ),
-    )
-  );
 }

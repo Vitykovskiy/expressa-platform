@@ -4,7 +4,7 @@ type: architecture
 owner: back-office
 knowledge_role: implementation
 scope: back-office
-last_verified: 2026-12-02
+last_verified: 2026-12-20
 sources:
   - ../../index.html
   - ../../vite.config.ts
@@ -13,6 +13,8 @@ sources:
   - ../../public/pwa/icon-512.png
   - ../../public/pwa/icon.svg
   - ../../src/app/App.vue
+  - ../../src/app/useAppUpdate.ts
+  - ../../src/shared/useUpdateBlocker.ts
   - ../../src/app/router.ts
   - ../../src/app/bootstrap.ts
   - ../../src/modules/notifications/native-push.ts
@@ -44,6 +46,17 @@ readiness до mount persistent App. Manifest сохраняет start_url `/`,
 Иконки PNG 192×192 и 512×512 показывают [киоск](../../public/pwa/icon.svg)
 тёмным цветом на белом фоне. В manifest вариант 512×512 рассчитан на
 системную маску. HTML-вход указывает PNG 192×192 как `apple-touch-icon`.
+
+## Обновление во время работы
+
+[Проверка сборки](../../src/app/useAppUpdate.ts) работает независимо от
+подписки на уведомления по [общим правилам](../../../docs/70-deployment/Release-and-version-compatibility.md#обновление-открытых-приложений).
+[App](../../src/app/App.vue) учитывает вход, выход, диалоги, действия с заказом,
+изменения доступности, настройки, работу с сотрудниками и уведомлениями.
+[Редактор каталога](../../src/modules/catalog/CatalogPage.vue) удерживает
+обновление до закрытия, в том числе при ошибке сохранения и в `KeepAlive`.
+После завершения работы приложение сохраняет URL и восстанавливает сеанс.
+Подписки и корневая регистрация worker сохраняются.
 
 ## Наблюдаемые границы
 

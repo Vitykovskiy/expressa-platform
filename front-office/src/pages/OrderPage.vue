@@ -143,6 +143,7 @@ import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import { useRoute, useRouter } from "vue-router";
 
+import { useUpdateBlocker } from "@/shared/useUpdateBlocker";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { formatRubles } from "@/entities/customer/model/money";
 import { orderItemKey } from "@/features/orders/order-item-key";
@@ -189,6 +190,8 @@ const {
   confirm,
   closeConfirmation,
 } = useOrderRepeat();
+
+useUpdateBlocker(() => confirmationOpen.value || pendingOrderId.value !== null);
 const { notify } = useCustomerNotifications();
 const order = ref<CustomerOrder | null>(null);
 const loading = ref(true);

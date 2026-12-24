@@ -7,6 +7,10 @@ import {
   DatabaseService,
 } from "../platform/database/database.service";
 import { PostgresPushSubscriptionRepository } from "./adapters/postgres-push-subscription.repository";
+import { PushWorker } from "./adapters/push.worker";
+import { PostgresOrderRemindersRepository } from "./adapters/postgres-order-reminders.repository";
+import { OrderRemindersUseCase } from "./application/order-reminders.use-case";
+import { OrderRemindersController } from "./transport/order-reminders.controller";
 import { WebPushSender } from "./adapters/web-push.sender";
 import { ManagePushSubscriptionUseCase } from "./application/manage-push-subscription.use-case";
 import type { PushAssociationUnitOfWork } from "./application/push-association.types";
@@ -21,8 +25,17 @@ export const pushSenderPort = Symbol("pushSenderPort");
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PushSubscriptionsController],
+  controllers: [PushSubscriptionsController, OrderRemindersController],
   providers: [
+    PushWorker,
+    {
+      provide: OrderRemindersUseCase,
+      inject: [DatabaseService],
+      useFactory: (database: DatabaseService) =>
+        new OrderRemindersUseCase(
+          new PostgresOrderRemindersRepository(createPoolProxy(database)),
+        ),
+    },
     {
       provide: PostgresPushSubscriptionRepository,
       inject: [DatabaseService],

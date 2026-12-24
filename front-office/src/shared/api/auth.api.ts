@@ -10,9 +10,9 @@ import type {
 
 export function createAuthApi(client: ApiRequestClient): AuthApi {
   return {
-    requestOtp: (phone) =>
+    requestOtp: (phone, intent) =>
       client.request(authPaths.requestOtp, isOtpRequestMetadata, {
-        body: { phone },
+        body: { phone, intent },
         method: "POST",
         expectedStatus: authStatuses.requestOtp,
       }),
@@ -74,7 +74,12 @@ function isOtpRequestMetadata(value: unknown): value is OtpRequestMetadata {
   return (
     isRecord(value) &&
     isPositiveInteger(value.expiresInSeconds) &&
-    isPositiveInteger(value.retryAfterSeconds)
+    isInteger(value.retryAfterSeconds) &&
+    value.retryAfterSeconds >= 0 &&
+    typeof value.reused === "boolean" &&
+    (value.delivery === "sent" ||
+      value.delivery === "test" ||
+      value.delivery === "unconfirmed")
   );
 }
 

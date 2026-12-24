@@ -16,6 +16,7 @@ export type BackofficeOrderV3Dto = OrderMetadataDto & {
   events: BackofficeOrderEventDto[];
 };
 export type BackofficeOrdersV3QueryDto = {
+  date?: string;
   stage?: "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
   number?: string;
   view?: OrderQueueView;

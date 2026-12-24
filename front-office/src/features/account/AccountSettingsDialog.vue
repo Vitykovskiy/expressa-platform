@@ -139,11 +139,11 @@ import UiDialog from "@/shared/ui/customer/dialog/UiDialog.vue";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
 import UiToggle from "@/shared/ui/customer/toggle/UiToggle.vue";
 import { rememberNotificationInvitationChoice } from "@/entities/customer/model/notification-invitation";
+import { readBrowserEnvironment } from "@/shared/lib/browser-environment";
 import {
   getAndroidInstallation,
   getNotificationGuidance,
   observeAccountNotificationAvailability,
-  readAccountBrowser,
 } from "./account-install-guidance";
 import AccountGuidanceSteps from "./AccountGuidanceSteps.vue";
 import { accountSettingsDialogLabel } from "./AccountSettingsDialog.constants";
@@ -171,7 +171,7 @@ const isEnabled = computed(
 const notificationStatusElement = useTemplateRef<HTMLParagraphElement>(
   "notificationStatusElement",
 );
-const environment = readAccountBrowser();
+const environment = readBrowserEnvironment();
 const androidInstallation = getAndroidInstallation(environment);
 const notificationGuidance = computed(() => {
   const state = notifications.state;

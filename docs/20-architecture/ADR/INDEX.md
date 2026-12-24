@@ -33,3 +33,4 @@ scope: system
 - [ADR-018: customer pickup selection](ADR-018-customer-pickup-selection.md) — proposed, реализация и независимая приёмка учитываются отдельно.
 - [ADR-019: раздельные аккаунты клиентов и сотрудников](ADR-019-separate-customer-and-staff-accounts.md) — заменяет общую учётную запись из ADR-017.
 - [ADR-020. Постоянные базы development и staging](ADR-020-persistent-deployment.md) — принятие существующей базы, миграции и восстановление.
+- [ADR-021. Очередь уведомлений о заказах](ADR-021-order-push-queue.md) — сохранение событий и повторная отправка по подпискам.

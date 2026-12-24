@@ -3,11 +3,7 @@
     :state="authState"
     :is-loading="isLoading"
     :is-resending="isResending"
-    :context-description="
-      sessionStore.otpDeliveryUnconfirmed
-        ? sessionMessages.otpDeliveryUnconfirmed
-        : undefined
-    "
+    :context-description="codeDescription"
     :otp="otp"
     :resend-remaining-seconds="resendRemainingSeconds"
     @back-to-phone="backToPhone"
@@ -23,7 +19,10 @@ import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { sessionMessages } from "@/entities/customer/model/session.store.constants";
-import { routePaths } from "@/shared/config/customer-routes.constants";
+import {
+  expiredOtpQueryReason,
+  routePaths,
+} from "@/shared/config/customer-routes.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
 import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
@@ -46,6 +45,26 @@ const isResending = shallowRef(false);
 const otp = shallowRef("");
 const { sampledAt, refreshClock } = useOtpClock();
 let pageActive = true;
+
+const codeDescription = computed(() => {
+  const request = sessionStore.currentOtp;
+
+  if (request?.delivery === "unconfirmed") {
+    return sessionMessages.otpDeliveryUnconfirmed;
+  }
+
+  if (request?.delivery === "test") {
+    return request.reused
+      ? "Тестовый код уже доступен. Введите его для входа."
+      : "Введите тестовый код для входа.";
+  }
+
+  if (request?.reused) {
+    return `Код уже отправлен на ${sessionStore.pendingPhone}.`;
+  }
+
+  return undefined;
+});
 const resendRemainingSeconds = computed(() =>
   sessionStore.otpResendSeconds(
     sessionStore.pendingPhone ?? "",
@@ -111,6 +130,18 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
     }
   } catch {
     if (pageActive && sessionStore.generation === generation) {
+      if (sessionStore.currentOtp?.delivery === null) {
+        await router.replace({
+          path: routePaths.authPhone,
+          query: {
+            ...getSafeAuthReturnQuery(route.query.returnTo),
+            reason: expiredOtpQueryReason,
+          },
+        });
+
+        return;
+      }
+
       notify(sessionStore.errorMessage ?? sessionMessages.verifyOtp);
     }
   } finally {
@@ -132,15 +163,25 @@ async function resendOtp(): Promise<void> {
   const generation = sessionStore.generation;
 
   try {
-    await sessionStore.requestOtp(sessionStore.pendingPhone);
+    await sessionStore.requestOtp(sessionStore.pendingPhone, "resend");
     if (!pageActive || sessionStore.generation !== generation) {
       return;
     }
 
-    otp.value = "";
+    if (!sessionStore.currentOtp?.reused) {
+      otp.value = "";
+    }
+
     refreshClock();
   } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
+      if (sessionStore.currentOtp?.delivery == null) {
+        await router.replace({
+          path: routePaths.authPhone,
+          query: getSafeAuthReturnQuery(route.query.returnTo),
+        });
+      }
+
       notify(getOtpRequestErrorMessage(error));
     }
   } finally {

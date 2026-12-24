@@ -1,3 +1,4 @@
+import { OptionTreeDto, ProductOptionRuleDto } from "./option-tree.dto";
 import { ApiProperty } from "@nestjs/swagger";
 import { maximumPriceChoiceLabelLength } from "../domain/product-admin.policy.constants";
 import { AdminV3CategoryDto } from "./admin-catalog-v3.dto";
@@ -35,6 +36,8 @@ export class SourceOptionDto extends SourceNameDto {
   priceDelta!: number;
 }
 export class SourceGroupDto extends SourceNameDto {
+  @ApiProperty({ type: () => OptionTreeDto, required: false })
+  tree?: OptionTreeDto;
   @ApiProperty({ type: Boolean }) singleSelection!: boolean;
   @ApiProperty({ enum: ["buttons", "picker"], required: false }) displayMode?:
     "buttons" | "picker";
@@ -52,6 +55,12 @@ export class SourcePriceChoiceDto {
   price!: number;
 }
 export class SourceProductDto extends SourceNameDto {
+  @ApiProperty({
+    type: () => ProductOptionRuleDto,
+    isArray: true,
+    required: false,
+  })
+  optionRules?: ProductOptionRuleDto[];
   @ApiProperty({ format: "uuid" }) categoryId!: string;
   @ApiProperty({
     type: String,

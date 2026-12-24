@@ -1,3 +1,4 @@
+import { isOrderReminderSettings } from "./order-reminders";
 import {
   minuteTimePattern,
   slotCapacityMaximum,
@@ -40,7 +41,12 @@ export function isWeeklyHours(hours: unknown): hours is readonly DailyHours[] {
 export function validateOperatingSettings(value: OperatingSettingsInput): void {
   const { weeklyHours, slotCapacity } = value;
 
-  if (!isWeeklyHours(weeklyHours) || !isSlotCapacity(slotCapacity)) {
+  if (
+    !isWeeklyHours(weeklyHours) ||
+    !isSlotCapacity(slotCapacity) ||
+    (value.orderReminders !== undefined &&
+      !isOrderReminderSettings(value.orderReminders))
+  ) {
     throw new InvalidOperatingSettingsError();
   }
 }

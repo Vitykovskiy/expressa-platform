@@ -480,6 +480,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "optionTree",
+            "required": false,
+            "in": "query",
+            "description": "Enable nested options with explicit defaults.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2166,7 +2175,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create an empty option group with selection and display settings",
+        "summary": "Create an option category with optional nested sections and options",
         "tags": [
           "source-menu"
         ]
@@ -3343,6 +3352,55 @@
         ]
       }
     },
+    "/api/v3/orders/active": {
+      "get": {
+        "operationId": "OrdersV3Controller_active",
+        "parameters": [
+          {
+            "name": "tracked",
+            "required": false,
+            "in": "query",
+            "description": "Идентификаторы ранее активных заказов через запятую. Включает их конечные статусы.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerOrderV3ResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "orders-v3"
+        ]
+      }
+    },
     "/api/v3/orders/active-count": {
       "get": {
         "operationId": "OrdersV3Controller_activeCount",
@@ -3511,6 +3569,16 @@
                 "READY",
                 "ISSUED"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Дата создания заказа в Москве (YYYY-MM-DD)",
+            "schema": {
+              "format": "date",
               "type": "string"
             }
           },
@@ -4298,6 +4366,66 @@
         "summary": "Отключить свою versioned push-связь",
         "tags": [
           "Push"
+        ]
+      }
+    },
+    "/api/v3/backoffice/order-reminders": {
+      "get": {
+        "operationId": "OrderRemindersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderAttentionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Active orders requiring staff attention, independent of push delivery",
+        "tags": [
+          "backoffice-orders-v3"
         ]
       }
     },
@@ -5335,7 +5463,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.7.0",
+    "version": "2.9.0",
     "contact": {}
   },
   "tags": [],
@@ -5372,6 +5500,14 @@
           "phone": {
             "type": "string",
             "example": "+79991234567"
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "resend"
+            ],
+            "description": "Continue with an active code or explicitly request a replacement. Omit for legacy resend behavior."
           }
         },
         "required": [
@@ -5383,11 +5519,26 @@
         "properties": {
           "expiresInSeconds": {
             "type": "number",
-            "example": 300
+            "example": 300,
+            "minimum": 1
           },
           "retryAfterSeconds": {
             "type": "number",
-            "example": 60
+            "example": 60,
+            "minimum": 0
+          },
+          "reused": {
+            "type": "boolean",
+            "description": "Returned for requests with intent. True when no new code was issued."
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "test"
+            ],
+            "description": "Provider acceptance, uncertain delivery or a test code. Returned for requests with intent."
           }
         },
         "required": [
@@ -5626,9 +5777,51 @@
           "isAvailable"
         ]
       },
+      "OptionSectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "priceDelta": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentId",
+          "priceDelta",
+          "sortOrder"
+        ]
+      },
       "PublicMenuOptionDto": {
         "type": "object",
         "properties": {
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -5659,6 +5852,12 @@
       "PublicMenuModifierGroupDto": {
         "type": "object",
         "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionSectionDto"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -5836,6 +6035,66 @@
           "isActive"
         ]
       },
+      "ProductOptionChangeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "priceDelta": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "hidden",
+          "priceDelta"
+        ]
+      },
+      "ProductOptionRuleDto": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "include",
+              "exclude",
+              "inherit"
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "singleSelection": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionChangeDto"
+            }
+          }
+        },
+        "required": [
+          "groupId",
+          "mode",
+          "required",
+          "singleSelection",
+          "options"
+        ]
+      },
       "AdminV3ChoiceDto": {
         "type": "object",
         "properties": {
@@ -5869,6 +6128,12 @@
       "AdminV3ProductDto": {
         "type": "object",
         "properties": {
+          "optionRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionRuleDto"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -5931,6 +6196,12 @@
       "AdminV3ModifierGroupDto": {
         "type": "object",
         "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionSectionDto"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -5977,6 +6248,14 @@
       "AdminV3ModifierOptionDto": {
         "type": "object",
         "properties": {
+          "inheritsPrice": {
+            "type": "boolean"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -6866,12 +7145,77 @@
           "name"
         ]
       },
+      "OptionLeafDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "priceDelta": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Null inherits the closest section price. Zero is free."
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "sectionId",
+          "priceDelta",
+          "sortOrder",
+          "isDefault"
+        ]
+      },
+      "OptionTreeDto": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionSectionDto"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionLeafDto"
+            }
+          }
+        },
+        "required": [
+          "required",
+          "sections",
+          "options"
+        ]
+      },
       "SourceGroupDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
             "minLength": 1
+          },
+          "tree": {
+            "$ref": "#/components/schemas/OptionTreeDto"
           },
           "singleSelection": {
             "type": "boolean"
@@ -6991,6 +7335,12 @@
             "type": "string",
             "minLength": 1
           },
+          "optionRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionRuleDto"
+            }
+          },
           "categoryId": {
             "type": "string",
             "format": "uuid"
@@ -7027,6 +7377,12 @@
           "name": {
             "type": "string",
             "minLength": 1
+          },
+          "optionRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionRuleDto"
+            }
           },
           "categoryId": {
             "type": "string",
@@ -7455,7 +7811,8 @@
           },
           "quantity": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 99
           }
         },
         "required": [
@@ -7888,6 +8245,40 @@
           "expectedVersion"
         ]
       },
+      "OrderAttentionDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "confirmation",
+              "preparation",
+              "pickup"
+            ]
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "waitMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "orderId",
+          "number",
+          "reason",
+          "critical",
+          "waitMinutes"
+        ]
+      },
       "StaffUserDto": {
         "type": "object",
         "properties": {
@@ -8260,6 +8651,58 @@
           "closesAt"
         ]
       },
+      "OrderReminderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "firstSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 600,
+            "example": 30
+          },
+          "secondSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 900,
+            "example": 90,
+            "description": "Минимум через 30 секунд после первого напоминания."
+          },
+          "criticalSeconds": {
+            "type": "integer",
+            "minimum": 90,
+            "maximum": 1800,
+            "example": 180,
+            "description": "Минимум через 30 секунд после второго напоминания."
+          },
+          "checkMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "example": 2
+          },
+          "criticalMinutes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60,
+            "example": 5,
+            "description": "Больше checkMinutes."
+          },
+          "pickupMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "example": 5
+          }
+        },
+        "required": [
+          "firstSeconds",
+          "secondSeconds",
+          "criticalSeconds",
+          "checkMinutes",
+          "criticalMinutes",
+          "pickupMinutes"
+        ]
+      },
       "OperatingSettingsResponseDto": {
         "type": "object",
         "properties": {
@@ -8276,6 +8719,14 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "orderReminders": {
+            "description": "При пропуске поля сохраняются текущие интервалы.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReminderSettingsDto"
+              }
+            ]
           },
           "slotMinutes": {
             "type": "integer",
@@ -8319,6 +8770,14 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "orderReminders": {
+            "description": "При пропуске поля сохраняются текущие интервалы.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReminderSettingsDto"
+              }
+            ]
           }
         },
         "required": [

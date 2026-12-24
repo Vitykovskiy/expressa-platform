@@ -2,7 +2,7 @@
 title: "API заказов"
 type: interface
 owner: root
-last_verified: 2026-09-20
+last_verified: 2026-12-22
 sources:
   - ../../backend/openapi/openapi.json
   - ../../backend/src/orders/transport/orders-v3.controller.ts
@@ -16,7 +16,9 @@ scope: system
 
 ## Покупатель
 
-Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat` и `POST /api/v3/orders/{orderId}/cancel`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+Текущие операции: `GET /api/v3/orders`, `GET /api/v3/orders/active`, `GET /api/v3/orders/active-count`, `GET /api/v3/orders/{orderId}`, `POST /api/v3/orders`, `POST /api/v3/orders/{orderId}/repeat` и `POST /api/v3/orders/{orderId}/cancel`. Создание требует Bearer и `Idempotency-Key`. Точные тела, статусы и схемы принадлежат [OpenAPI](../../backend/openapi/openapi.json), реализация — [controller](../../backend/src/orders/transport/orders-v3.controller.ts).
+
+В каждой позиции `POST /api/v3/orders` клиент передаёт `productId`, `quantity` от 1 до 99, массив `modifierOptionIds` и для товара с порциями `priceChoiceId`. Клиентский предел в одной позиции — 30. Общая ожидаемая сумма `expectedTotal` позволяет обнаружить изменение цены. За отсутствующую или недоступную порцию сервер возвращает `400 MENU_ITEM_UNAVAILABLE` с её идентификатором.
 
 `POST /api/v3/orders` принимает необязательное поле `comment` для всего заказа.
 Допустима строка до 300 символов без нулевого символа. Сервер убирает
@@ -37,6 +39,8 @@ customer session, order reads and eligible cancellation available.
 возвращает `409 ORDER_STAGE_CONFLICT`. После неизвестного исхода или конфликта
 клиент перечитывает детали перед новой попыткой.
 
+`GET /api/v3/orders/active` возвращает массив собственных активных заказов. Необязательный `tracked` содержит UUID ранее активных заказов через запятую. Сервер включает их в тот же массив после выдачи или отмены. Чужих заказов в ответе нет. Неверный UUID даёт `400 VALIDATION_ERROR`. Клиент обновляет карточки по ID, исключает завершённые заказы из следующего опроса и вычисляет счётчик из ответа. Курсор истории сохраняется.
+
 `GET /api/v3/orders/active-count` возвращает `{ count }` для текущего
 покупателя. Считаются оформленные, принятые, готовящиеся и готовые к выдаче
 заказы. Отклонённые и выданные исключаются. Ответ не кешируется и не
@@ -50,6 +54,8 @@ customer session, order reads and eligible cancellation available.
 Не переносите поля снимка в запрос создания: запрос, ответ и сохранённая позиция — разные схемы. Правила суммы и повторов — [ошибки / идемпотентность](Error-model-and-idempotency.md), данные истории — [снимки](../30-domain/Order-snapshots.md).
 
 ## Сотрудник
+
+`GET /api/v3/backoffice/orders` принимает необязательный `date` в формате `YYYY-MM-DD`. В выборку попадают заказы от начала этой московской даты до начала следующей. Заказ ровно в полночь относится к новому дню. Без `date` доступны все даты. Несуществующая дата возвращает `400 VALIDATION_ERROR`.
 
 Очередь и детали читаются через `GET /api/v3/backoffice/orders` и `GET /api/v3/backoffice/orders/{orderId}`. Рабочий UI отправляет `accept` и `issue` по v2, а `ready` и `reject` по v3. Пути клиента определены в [константах заказов](../../back-office/src/modules/orders/orders.constants.ts). Опубликованные операции перечислены в [OpenAPI](../../backend/openapi/openapi.json). Владельцы правил доступа и переходов — [staff API](Back-office-API.md) и [жизненный цикл](../30-domain/Order-lifecycle.md).
 

@@ -2,8 +2,10 @@
 title: "Push-привязки"
 type: domain
 owner: backend
-last_verified: 2026-10-21
+last_verified: 2026-12-24
 sources:
+  - ../../src/notifications/domain/order-reminders.ts
+  - ../../src/notifications/adapters/postgres-order-reminders.repository.ts
   - ../../src/notifications/transport/push-subscriptions.controller.ts
   - ../../openapi/openapi.json
   - ../../src/auth/transport/roles.guard.ts
@@ -43,17 +45,16 @@ HTTP-статусы и error envelope сохраняются; точные сх�
 
 ## Получатели нового заказа
 
-[findForStaff](../../src/notifications/adapters/postgres-push-subscription.repository.ts)
-выбирает staff-подписки незаблокированных сотрудников с включённым рабочим доступом. Это соответствует
-[матрице ролей](../../../docs/10-overview/Roles-and-access.md). Customer-получатели
-остаются отдельным выбором по владельцу заказа.
-[Создание заказа](../../src/orders/application/create-order.use-case.ts)
-начинает best-effort асинхронную отправку после сохранения нового, неповторного
-заказа. [Sender use case](../../src/notifications/application/send-order-push.use-case.ts)
-сохраняет title/body/orderId и при `404` / `410` удаляет только выбранный
-versioned snapshot. Рабочий доступ проверяется при выборе получателей; уже выбранная
-отправка может завершиться после logout или смены роли. Гарантированная доставка,
-exactly-once и немедленный отзыв отправки не заявлены.
+Триггер [ревизии 0013](../../migrations/0013-order-push-queue.sql) добавляет
+задания сотрудникам с действующим доступом при создании заказа. Уведомления
+об изменениях статуса адресованы подпискам покупателя. Повтор команды с тем
+же ключом не создаёт новое событие.
+[Обработчик](../../src/notifications/adapters/push.worker.ts) подбирает
+ожидающие задания при запуске и раз в секунду. После успешной операции с
+заказом отправку дополнительно запускает соответствующий сценарий.
+[Репозиторий](../../src/notifications/adapters/postgres-push-subscription.repository.ts)
+сверяет текущую версию подписки и состояние заказа. Правила [ADR-021](../../../docs/20-architecture/ADR/ADR-021-order-push-queue.md)
+определяют интервалы повторов и прекращение отправки.
 
 [WebPushSender](../../src/notifications/adapters/web-push.sender.ts) сохраняет
 подготовку зашифрованного сообщения и VAPID в SDK. На этапе отправки
@@ -67,11 +68,28 @@ exactly-once и немедленный отзыв отправки не заяв
 
 Семантика привязки и удаления при logout принадлежит [ADR-009](../../../docs/20-architecture/ADR/ADR-009-explicit-logout-push-contract.md). Эта серверная граница не подтверждает доставку push в браузер; общий вход — [push-контракт](../../../docs/50-interfaces/Push-notifications.md).
 
+## Напоминания сотрудникам
+
+[Правила сроков](../../src/notifications/domain/order-reminders.ts) применяются и к
+выделению заказа в back-office, и к планированию. Полные минуты ожидания отсчитываются
+от оформления. Для очереди используется первое событие ACCEPTED. Для заказа ко времени
+явный выбор распознаётся по исходному запросу и сохранённому окну. Автоматический слот
+вместимости сам по себе не задаёт время выдачи.
+
+[Источник](../../src/notifications/adapters/postgres-order-reminders.repository.ts)
+учитывает только неотменённые CREATED, ACCEPTED и PREPARING за московский день.
+После полуночи остаются заказы с незавершённым окном выдачи или не старше
+65 минут (наибольший срок 60 минут и ещё пять минут доставки).
+Такая граница исключает устаревшие окна по давним заказам при входе. Напоминание создаёт
+задание сотруднику, даже когда клиенту полагается отдельное уведомление о принятии.
+Рабочее приложение читает [состояние внимания](../../src/notifications/transport/order-reminders.controller.ts)
+без записи в журнал и без зависимости от разрешения Web Push.
+[Интервалы и приоритеты](../../../docs/50-interfaces/Push-notifications.md#напоминания-сотрудникам).
+
 ## Отмена заказа сотрудником
 
 Команда отмены из [ADR-012](../../../docs/20-architecture/ADR/ADR-012-back-office-source-contract.md)
-после commit отправляет покупателю best-effort сообщение об отмене с сохранённой
-причиной. `REJECTED` существует только как тип push-события, не как значение
+добавляет в очередь сообщение покупателю об отмене с сохранённой причиной. `REJECTED` существует только как тип push-события, не как значение
 `order_stage`. Остальные права и владение push остаются прежними.
 
 ## Атомарная авторизация association

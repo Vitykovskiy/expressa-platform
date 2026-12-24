@@ -69,8 +69,7 @@ function updateTime(index: number, field: keyof DailyHours, value: string) {
 
 <style scoped>
 .settings-week {
-  width: calc(100% - 32px);
-  margin: 0 16px;
+  width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 14px;
@@ -78,20 +77,23 @@ function updateTime(index: number, field: keyof DailyHours, value: string) {
 }
 .settings-week th,
 .settings-week td {
-  padding: 4px 4px;
+  padding: 6px;
 }
 .settings-week th {
   font-weight: 500;
 }
 .settings-week th:first-child {
   width: 20%;
-  padding-left: 0;
+  padding-left: var(--cell);
 }
 .settings-week th:last-child,
 .settings-week td:last-child {
-  padding-right: 0;
+  padding-right: var(--cell);
 }
 .settings-week thead th {
+  font-size: 13px;
+  color: var(--color-foreground-muted);
+  line-height: 20px;
   padding-top: 12px;
   padding-bottom: 12px;
 }
@@ -99,9 +101,18 @@ function updateTime(index: number, field: keyof DailyHours, value: string) {
   border-top: 1px solid var(--color-border);
 }
 .settings-week .settings-week__error {
-  padding: 0 0 8px;
+  padding: 0 var(--cell) 8px;
   color: var(--color-danger);
   font-size: 13px;
   line-height: 20px;
+}
+.settings-week :deep(input) {
+  font-variant-numeric: tabular-nums;
+}
+@container settings (max-width: 400px) {
+  .settings-week th,
+  .settings-week td {
+    padding-inline: 4px;
+  }
 }
 </style>

@@ -35,6 +35,14 @@ export class WebPushSender implements PushSender {
           keys: { p256dh: subscription.p256dh, auth: subscription.auth },
         },
         JSON.stringify(notification),
+        notification.expiresAt === undefined
+          ? {}
+          : {
+              TTL: Math.max(
+                0,
+                Math.floor((notification.expiresAt - Date.now()) / 1000),
+              ),
+            },
       );
       const lookup = await resolvePushDestination(endpoint, signal);
 
@@ -49,6 +57,15 @@ export class WebPushSender implements PushSender {
 
     if (status !== undefined && status >= 200 && status < 300) {
       return "sent";
+    }
+
+    if (
+      status !== undefined &&
+      status < 500 &&
+      status !== 408 &&
+      status !== 429
+    ) {
+      return "rejected";
     }
 
     throw new Error("Push service rejected delivery");

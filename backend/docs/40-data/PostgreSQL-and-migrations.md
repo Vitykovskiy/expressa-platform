@@ -2,8 +2,9 @@
 title: "PostgreSQL и эволюция схемы"
 type: data
 owner: backend
-last_verified: 2026-10-27
+last_verified: 2026-12-24
 sources:
+  - ../../migrations/0015-order-reminders.sql
   - ../../schema.sql
   - ../../scripts/initialize-database.ts
   - ../../scripts/reset-test-database.ts
@@ -15,6 +16,10 @@ sources:
   - ../../migrations/0008-order-comments-and-option-lists.sql
   - ../../migrations/0009-development-product-images.sql
   - ../../migrations/0010-development-syrup-prices.sql
+  - ../../migrations/0011-otp-delivery.sql
+  - ../../migrations/0012-product-options-and-queue-date.sql
+  - ../../migrations/0013-order-push-queue.sql
+  - ../../migrations/0014-option-categories.sql
   - ../../scripts/seed-images.ts
   - ../../../docs/20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../../../docs/20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
@@ -95,6 +100,45 @@ seed-фотографий выпускают отдельной ревизией
 Изменение ограничено ID, названием, группой и исходной ценой 30 ₽.
 В локальном [seed](../../scripts/seed-catalog.constants.ts) каждый вкус
 задаётся отдельно со своим ID, названием и ценой.
+
+## Подтверждение отправки кода
+
+[Ревизия 0011](../../migrations/0011-otp-delivery.sql) добавляет
+`otp_challenges.delivery`. Значение `sent` подтверждает приём сообщения провайдером.
+Доставка на телефон отсюда неизвестна. Значение `test` соответствует тестовому
+режиму. До подтверждения, при потере ответа и у прежних записей остаётся
+`NULL`. Ревизия не меняет хеши кодов, сроки, попытки и сессии.
+[Правила выдачи](../30-domains/Auth.md).
+
+## Опции отдельных товаров и очередь уведомлений
+
+[Ревизия 0012](../../migrations/0012-product-options-and-queue-date.sql)
+добавляет связи групп с товарами, представление общих и отдельных групп
+и индекс по времени создания и ID заказа. В исходном меню у «Какао»
+появляется собственная группа сладости. Замена старой опции молока
+происходит только для распознанной исходной группы. Прежняя опция уходит
+в архив, состав уже оформленных заказов сохраняется.
+
+[Ревизия 0013](../../migrations/0013-order-push-queue.sql) добавляет очередь
+`order_push_queue`, индекс по времени следующей попытки и триггер
+`order_push_on_change`. Прежние заказы сами по себе отправок не создают.
+При удалении подписки база удаляет и её задания. Правила обработки —
+[ADR-021](../../../docs/20-architecture/ADR/ADR-021-order-push-queue.md).
+
+## Категории опций
+
+[Ревизия 0014](../../migrations/0014-option-categories.sql) добавляет структуру
+`modifier_groups.sections`, ссылки `modifier_options.section_id` и признак
+`inherits_price`. Значение NULL у структуры сохраняет прежнюю обработку
+плоских групп, пустой массив обозначает явно заданный набор без подгрупп.
+`product_modifier_rules` хранит исключения и флаги, `product_option_rules` —
+скрытые варианты и цены товара. Представления `menu_product_groups`
+и `menu_product_options` применяют их к назначениям категории и товара.
+Идентификаторы существующих вариантов и снимки отправленных заказов сохраняются.
+Для распознанного исходного меню сверка учитывает новое название и способ
+показа группы молока, сдвиг четырёх вариантов на одну позицию и архивирование
+температуры «Обычная». Ожидаемые значения меняются только для ID, которые
+вернули соответствующие команды `UPDATE`. Остальные поля сверяются без изменений.
 
 ## Данные полного back-office
 
@@ -178,3 +222,13 @@ ID изменяемого аккаунта, `request_id=operations:<uuid>` от�
 вызов от HTTP actor. Второй административный механизм/новая helper-команда
 не создаётся. HTTP role=customer mapping определён в
 [account API](../../../docs/50-interfaces/Authentication-API.md#опубликованные-account-routes-users).
+
+## Напоминания о заказах
+
+[Ревизия 0015](../../migrations/0015-order-reminders.sql) добавляет
+`service_operating_settings.order_reminders` с начальными интервалами кофейни
+и журнал `order_reminder_events` с ключом `(order_id, kind)`. В `order_push_queue`
+появляются `reminder_kind` и `expires_at`. Стадия PREPARING разрешена для напоминаний.
+Существующие задания обычной доставки сохраняют оба поля пустыми.
+На активные заказы распространяется частичный индекс. Новая база получает те же
+значения через `schema.sql`. Изменение интервалов проходит через общий аудит настроек.

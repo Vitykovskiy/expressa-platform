@@ -2,9 +2,10 @@
 title: "Авторизация и сессии"
 type: domain
 owner: backend
-last_verified: 2026-11-29
+last_verified: 2026-12-20
 sources:
   - ../../src/auth/transport/auth.controller.ts
+  - ../../src/auth/application/request-otp.use-case.ts
   - ../../src/auth/application/logout.use-case.ts
   - ../../src/auth/adapters/postgres-auth.repository.ts
   - ../../src/staff-users/staff-users.module.ts
@@ -60,6 +61,19 @@ Employees/customers-проекции отделены
 `RequestOtpUseCase` проверяет известное локальное ограничение провайдера до
 создания challenge. Репозиторий учитывает такой запрос только в лимите
 проверенного источника. [Правила выдачи OTP](../../../docs/30-domain/Identity-and-access.md#otp-и-ограничения-выдачи).
+
+[Запрос кода](../../src/auth/application/request-otp.use-case.ts) различает
+продолжение входа и явную повторную отправку по [контракту OTP](../../../docs/50-interfaces/Authentication-API.md#otp-токены-и-cookie).
+Под блокировкой номера [репозиторий](../../src/auth/adapters/postgres-auth.repository.ts)
+проверяет срок, попытки и использование кода. Для действующего кода он берёт
+самый поздний срок из паузы отправки и исчерпанных часовых квот. Если при
+замене кода закончилась общая квота, откатывается резервирование отправки.
+Прежний код остаётся действующим.
+
+Вызов провайдера выполняется после фиксации выдачи. Подтверждение меняет
+только открытую действующую запись с тем же ID. При явном отказе сервер
+отменяет эту выдачу. При потере подтверждения код можно проверить.
+[Хранение статуса](../40-data/PostgreSQL-and-migrations.md#подтверждение-отправки-кода).
 
 Logout controller/use case/repository сохраняют
 [ADR-009](../../../docs/20-architecture/ADR/ADR-009-explicit-logout-push-contract.md),

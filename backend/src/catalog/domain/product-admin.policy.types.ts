@@ -1,3 +1,5 @@
+import type { ProductOptionRule } from "./option-tree.types";
+
 export type ProductAdminErrorCode =
   | "PRODUCT_NOT_FOUND"
   | "PRODUCT_ARCHIVED"
@@ -15,6 +17,7 @@ export type PriceChoiceDetails = {
 };
 
 export type V3ProductDetails = {
+  optionRules?: ProductOptionRule[];
   categoryId: string;
   name: string;
   description: string;

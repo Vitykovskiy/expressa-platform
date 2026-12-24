@@ -3,15 +3,16 @@
     <CatalogMenu
       :categories="lists.categories"
       :option-groups="lists.optionGroups"
-      :summary="summary"
       :loading="initialLoading"
       :read-failure="readFailure"
       :disabled="commandsDisabled"
       @create-category="editor.openCategory(null)"
-      @create-product="editor.openProduct(null)"
+      @create-group="editor.openCategory(null, true)"
+      @create-product="editor.openProduct(null, $event)"
       @edit-category="editor.openCategory($event)"
       @edit-option-group="editor.openCategory($event, true)"
       @edit-product="editor.openProduct($event)"
+      @scroll-top="root?.scrollTo(0, 0)"
       @retry="catalog.load"
     />
     <template v-if="showEditor">
@@ -37,6 +38,7 @@
         :pending="editor.busy.value"
         :can-save="editor.canSave.value"
         :draft="productEditor.draft"
+        :catalog="catalog.data"
         :categories="editor.productOptions.value"
         :is-option="editor.productOption.value"
         :read-image="readImage"
@@ -47,6 +49,7 @@
       />
       <OperationsModal
         v-if="editor.confirmation.value"
+        class="catalog-dialog"
         :open="true"
         :title="editor.confirmation.value.title"
         :description="editor.confirmation.value.description"
@@ -56,13 +59,13 @@
       >
         <template #actions>
           <OperationsButton
-            label="Отмена"
+            :label="discarding ? 'Продолжить' : 'Отмена'"
             kind="ghost"
             compact
             @click="editor.cancelConfirmation"
           />
           <OperationsButton
-            label="Подтвердить"
+            :label="confirmationLabel"
             kind="destructive"
             compact
             @click="editor.confirm"
@@ -87,7 +90,8 @@ import {
 } from "vue";
 import { readCatalogImage } from "./catalog.api";
 import { useCatalogStore } from "./catalog.store";
-import { countLabel, mapCatalogLists } from "./catalog.mapper";
+import { mapCatalogLists } from "./catalog.mapper";
+import { useUpdateBlocker } from "../../shared/useUpdateBlocker";
 import { useCatalogEditor } from "./catalog-editor";
 import CatalogCategoryDialog from "./components/CatalogCategoryDialog.vue";
 import CatalogProductDialog from "./components/CatalogProductDialog.vue";
@@ -104,6 +108,10 @@ const readFailure = useOperationsReadState(
   () => catalog.readRevision,
 );
 const editor = useCatalogEditor();
+
+useUpdateBlocker(
+  () => editor.editor.value !== null || editor.confirmation.value !== null,
+);
 const presentationActive = shallowRef(true);
 const root = useTemplateRef<globalThis.HTMLElement>("root");
 
@@ -123,7 +131,7 @@ const lists = computed(() => {
 });
 
 const initialLoading = computed(
-  () => catalog.loading || (catalog.data === null && catalog.error === null),
+  () => catalog.data === null && (catalog.loading || catalog.error === null),
 );
 
 const commandsDisabled = computed(
@@ -135,21 +143,6 @@ const commandsDisabled = computed(
     catalog.data === null,
 );
 
-const summary = computed(() => {
-  const categories = countLabel(lists.value.categories.length, [
-    "категория",
-    "категории",
-    "категорий",
-  ]);
-  const optionGroups = countLabel(lists.value.optionGroups.length, [
-    "группа опций",
-    "группы опций",
-    "групп опций",
-  ]);
-
-  return `${categories} и ${optionGroups}`;
-});
-
 const categoryEditor = computed(() =>
   editor.editor.value?.kind === "category" ? editor.editor.value : null,
 );
@@ -158,7 +151,25 @@ const productEditor = computed(() =>
   editor.editor.value?.kind === "product" ? editor.editor.value : null,
 );
 
-const ordinaryDialogOpen = computed(() => editor.confirmation.value === null);
+const discarding = computed(
+  () => editor.confirmation.value?.command === "discard",
+);
+const ordinaryDialogOpen = computed(
+  () => editor.confirmation.value === null || discarding.value,
+);
+const confirmationLabel = computed(() => {
+  const command = editor.confirmation.value?.command;
+
+  if (command === "discard") {
+    return "Не сохранять";
+  }
+
+  if (command?.action === "archive") {
+    return "Удалить";
+  }
+
+  return "Сохранить";
+});
 
 function readImage(imageId: string, signal: AbortSignal) {
   return readCatalogImage(props.context.accessToken, imageId, signal);
@@ -166,7 +177,7 @@ function readImage(imageId: string, signal: AbortSignal) {
 
 function closeEditor() {
   if (showEditor.value) {
-    editor.close();
+    editor.requestClose();
   }
 }
 
@@ -215,6 +226,8 @@ onMounted(async () => {
 // При уничтожении страницы поздний исход команды больше не относится к этому редактору.
 onScopeDispose(editor.reset);
 </script>
+
+<style src="./catalog-controls.css"></style>
 
 <style scoped>
 .catalog-page {

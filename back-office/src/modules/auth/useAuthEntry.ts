@@ -29,6 +29,7 @@ export function useAuthEntry() {
   const phone = shallowRef("");
   const requestedPhone = shallowRef("");
   const code = shallowRef("");
+  const deliveryMessage = shallowRef("");
   const phoneInvalid = shallowRef(false);
   const codeInvalid = shallowRef(false);
   const actionError = shallowRef("");
@@ -136,6 +137,7 @@ export function useAuthEntry() {
   }
 
   function imposeCooldown(number: string, seconds: number) {
+    retryDeadlines.delete(number);
     updateCooldowns();
 
     if (seconds <= 0) {
@@ -144,10 +146,7 @@ export function useAuthEntry() {
 
     const deadline = clockMs.value + seconds * COOLDOWN_SECOND_MS;
 
-    retryDeadlines.set(
-      number,
-      Math.max(retryDeadlines.get(number) ?? 0, deadline),
-    );
+    retryDeadlines.set(number, deadline);
     cooldownTimer ??= setInterval(updateCooldowns, COOLDOWN_SECOND_MS);
   }
 
@@ -172,7 +171,8 @@ export function useAuthEntry() {
     codeInvalid.value = false;
     activeOtpRequest.value = controller;
 
-    const outcome = await requestOtp(number, controller.signal);
+    const intent = isPhoneEntry.value ? "continue" : "resend";
+    const outcome = await requestOtp(number, intent, controller.signal);
 
     // После завершения scope ответ не должен менять ввод, ошибку или pending.
     if (disposed || activeOtpRequest.value !== controller) {
@@ -182,17 +182,33 @@ export function useAuthEntry() {
     activeOtpRequest.value = null;
 
     switch (outcome.kind) {
-      case "sent":
+      case "active":
         requestedPhone.value = number;
-        code.value = "";
+        if (!outcome.reused) {
+          code.value = "";
+        }
+
+        if (outcome.delivery === "unconfirmed") {
+          deliveryMessage.value = AUTH_MESSAGES.unconfirmed;
+        } else if (outcome.delivery === "test") {
+          deliveryMessage.value = outcome.reused
+            ? AUTH_MESSAGES.reusedTest
+            : AUTH_MESSAGES.test;
+        } else {
+          deliveryMessage.value = outcome.reused ? AUTH_MESSAGES.reused : "";
+        }
+
         imposeCooldown(number, outcome.retryAfterSeconds);
         locallyIssuedCode = {
-          rejectedAttempts: 0,
+          rejectedAttempts: outcome.reused
+            ? (locallyIssuedCode?.rejectedAttempts ?? 0)
+            : 0,
           retryDeadline: retryDeadlines.get(number),
         };
 
         return;
       case "rate-limited":
+        resetEntry();
         actionError.value = AUTH_MESSAGES.rateLimited;
 
         if (
@@ -208,9 +224,16 @@ export function useAuthEntry() {
         phoneInvalid.value = true;
 
         return;
-      case "uncertain":
-        locallyIssuedCode = null;
+      case "unavailable":
+        resetEntry();
         actionError.value = AUTH_MESSAGES.sendUncertain;
+
+        return;
+      case "uncertain":
+        // Ответ мог потеряться после отправки. Сервер уточнит статус при повторе.
+        requestedPhone.value = number;
+        locallyIssuedCode = null;
+        deliveryMessage.value = AUTH_MESSAGES.unconfirmed;
 
         return;
       case "cancelled":
@@ -235,13 +258,7 @@ export function useAuthEntry() {
       return;
     }
 
-    const number = requestedPhone.value;
-
-    // Снимаем ожидание выдачи этого кода, сохраняя более поздний Retry-After.
-    if (retryDeadlines.get(number) === issuedCode.retryDeadline) {
-      retryDeadlines.delete(number);
-    }
-
+    releaseCodeCooldown();
     resetEntry();
     actionError.value = AUTH_MESSAGES.codeExhausted;
   }
@@ -306,7 +323,19 @@ export function useAuthEntry() {
     }
   }
 
+  function releaseCodeCooldown() {
+    if (
+      locallyIssuedCode !== null &&
+      retryDeadlines.get(requestedPhone.value) ===
+        locallyIssuedCode.retryDeadline
+    ) {
+      // Ограничение новой СМС не мешает снова открыть ввод действующего кода.
+      retryDeadlines.delete(requestedPhone.value);
+    }
+  }
+
   function resetEntry() {
+    deliveryMessage.value = "";
     code.value = "";
     requestedPhone.value = "";
     phoneInvalid.value = false;
@@ -340,6 +369,7 @@ export function useAuthEntry() {
       }
     }
 
+    releaseCodeCooldown();
     resetEntry();
   }
 
@@ -360,7 +390,12 @@ export function useAuthEntry() {
     { immediate: true, flush: "sync" },
   );
 
+  window.addEventListener("pageshow", updateCooldowns);
+  document.addEventListener("visibilitychange", updateCooldowns);
+
   onScopeDispose(() => {
+    window.removeEventListener("pageshow", updateCooldowns);
+    document.removeEventListener("visibilitychange", updateCooldowns);
     disposed = true;
     activeOtpRequest.value?.abort();
     clearInterval(cooldownTimer);
@@ -370,6 +405,7 @@ export function useAuthEntry() {
     isPhoneEntry,
     visiblePhone,
     code: readonly(code),
+    deliveryMessage: readonly(deliveryMessage),
     phoneInvalid: readonly(phoneInvalid),
     codeInvalid: readonly(codeInvalid),
     phoneAccessError,

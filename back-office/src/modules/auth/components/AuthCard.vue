@@ -27,7 +27,12 @@
         </div>
       </template>
       <template v-else>
-        <p class="sent-copy">{{ phone }}</p>
+        <p id="code-delivery" class="sent-copy" role="status">
+          <template v-if="deliveryMessage"
+            >{{ deliveryMessage }}<br
+          /></template>
+          {{ phone }}
+        </p>
         <div class="otp-field">
           <label class="field-label" for="auth-code">Код из сообщения</label>
           <input
@@ -41,7 +46,9 @@
             :value="code"
             :readonly="sending || verificationUncertain"
             :aria-invalid="codeInvalid"
-            :aria-describedby="entryError ? 'entry-error' : undefined"
+            :aria-describedby="
+              entryError ? 'code-delivery entry-error' : 'code-delivery'
+            "
             @input="emitCodeChange"
           />
         </div>

@@ -104,12 +104,20 @@ export const menuCategories: readonly MenuCategorySeed[] = [
 ];
 
 export const menuAddons = [
-  [201, 301, "Альт. молоко", 40],
   [202, 302, "Декаф", 40, "Декаф (кофе без кофеина)"],
   [204, 304, "Маршмеллоу", 30],
   [205, 305, "Налить воды", 40, "Налить воды (горячей или холодной)"],
   [206, 306, "Доп. шот эспрессо", 70],
 ] as const;
+
+export const milkOptions = [
+  "Обычное молоко",
+  "Кокосовое молоко",
+  "Миндальное молоко",
+  "Фундучное молоко",
+  "Безлактозное молоко",
+] as const;
+export const cocoaOptions = ["Сладкое", "Несладкое"] as const;
 
 export const menuSugarGroupId = 207;
 export const temperatureGroupId = 208;
@@ -137,11 +145,7 @@ export const syrupFlavours = [
   [338, "Тыква", 30],
 ] as const;
 
-export const temperatureOptions = [
-  "Обычная",
-  "Похолоднее",
-  "Погорячее",
-] as const;
+export const temperatureOptions = ["Похолоднее", "Погорячее"] as const;
 
 export const menuSugarOptions = [
   [307, "С сахаром"],

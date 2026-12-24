@@ -3,7 +3,7 @@ import type { AccessTokenSource } from "../../shared/api/request.types";
 export type OrderStage =
   "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
 export type OrdersView = "all" | "new" | "confirmed" | "ready";
-export type OrderFilter = OrdersView | "active" | "completed";
+export type OrderFilter = OrdersView | "active" | "completed" | "attention";
 export type OrderAction = "accept" | "ready" | "reject" | "issue";
 export type OrderPickupMode = "scheduled" | "asap";
 
@@ -84,6 +84,7 @@ export interface OrderRecord {
 }
 
 export interface OrdersQuery {
+  readonly date?: string | null;
   readonly number: string | null;
   readonly stage: OrderStage | null;
   readonly view: OrdersView;
@@ -92,6 +93,7 @@ export interface OrdersQuery {
 export type OrdersIntent =
   | {
       readonly kind: "valid";
+      readonly attention?: boolean;
       readonly number: string | null;
       readonly stage: OrderStage | null;
       readonly orderId: string | null;
@@ -120,6 +122,7 @@ export interface OrderDialog {
 }
 
 export interface OrderNavigationRequest {
+  readonly attention?: boolean;
   readonly number: string | null;
   readonly stage: OrderStage | null;
   readonly orderId: string | null;

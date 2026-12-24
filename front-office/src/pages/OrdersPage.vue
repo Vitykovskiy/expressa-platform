@@ -34,6 +34,7 @@ import {
 } from "vue";
 import { useRouter } from "vue-router";
 
+import { useUpdateBlocker } from "@/shared/useUpdateBlocker";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { activeOrderCountRefreshKey } from "@/features/orders/active-order-count.context";
 import OrderCancelDialog from "@/features/orders/OrderCancelDialog.vue";
@@ -69,6 +70,9 @@ const {
   closeConfirmation,
 } = useOrderRepeat();
 const orders = ref<CustomerOrder[]>([]);
+const activeOrders = computed(() =>
+  orders.value.filter((order) => !isOrderTerminal(order)),
+);
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const activeRefreshPending = ref(false);
@@ -76,11 +80,21 @@ const cancellationOrder = shallowRef<CustomerOrder | null>(null);
 const cancellationPending = ref(false);
 const unconfirmedCancellations = ref(new Set<string>());
 const cancellationNumber = ref("");
+
+useUpdateBlocker(
+  () =>
+    confirmationOpen.value ||
+    pendingOrderId.value !== null ||
+    cancellationOrder.value !== null ||
+    cancellationPending.value ||
+    unconfirmedCancellations.value.size > 0,
+);
 let cancellationTrigger: HTMLElement | null = null;
 let cancellationFallback: HTMLElement | null = null;
 let pollingTimer: ReturnType<typeof setInterval> | null = null;
 let isMounted = false;
 let protectedReadOwner = 0;
+let refreshWarningShown = false;
 
 const screenProps = computed<OrdersHistoryScreenProps>(() => ({
   customerId: sessionStore.currentUser?.id ?? null,
@@ -96,14 +110,14 @@ const screenProps = computed<OrdersHistoryScreenProps>(() => ({
 
 onMounted(() => {
   isMounted = true;
-  document.addEventListener("visibilitychange", syncPolling);
+  document.addEventListener("visibilitychange", resumePolling);
   void loadPage();
 });
 
 onUnmounted(() => {
   isMounted = false;
   protectedReadOwner += 1;
-  document.removeEventListener("visibilitychange", syncPolling);
+  document.removeEventListener("visibilitychange", resumePolling);
   stopPolling();
 });
 
@@ -260,7 +274,7 @@ function applyCancellationOrder(updated: CustomerOrder): void {
     order.id === updated.id ? updated : order,
   );
   if (isOrderRejected(updated)) {
-    refreshActiveOrdersCount?.();
+    refreshActiveOrdersCount?.(activeOrders.value.length);
   }
 }
 
@@ -299,6 +313,9 @@ async function loadPage(cursor?: string): Promise<void> {
       ...page.orders.filter((order) => !knownIds.has(order.id)),
     ];
     nextCursor.value = page.nextCursor;
+    if (cursor === undefined) {
+      refreshActiveOrdersCount?.(activeOrders.value.length);
+    }
   } catch {
     if (ownsRead()) {
       showHistoryError("Не удалось загрузить историю заказов.");
@@ -307,7 +324,17 @@ async function loadPage(cursor?: string): Promise<void> {
     if (ownsRead()) {
       loading.value = false;
       syncPolling();
+      if (cursor === undefined && nextCursor.value !== null) {
+        void refreshActiveOrders();
+      }
     }
+  }
+}
+
+function resumePolling(): void {
+  syncPolling();
+  if (!document.hidden) {
+    void refreshActiveOrders();
   }
 }
 
@@ -315,7 +342,7 @@ function syncPolling(): void {
   if (
     document.hidden ||
     cancellationOrder.value !== null ||
-    !orders.value.some((order) => !isOrderTerminal(order))
+    !sessionStore.currentProfile?.registered
   ) {
     stopPolling();
 
@@ -345,7 +372,6 @@ function clearHistory(): void {
 }
 
 function showHistoryError(message: string): void {
-  clearHistory();
   if (sessionStore.status === "authenticated") {
     notify(message);
   }
@@ -375,14 +401,6 @@ async function refreshActiveOrders(): Promise<void> {
   }
 
   const previousOrders = orders.value;
-  const previousCursor = nextCursor.value;
-  const activeOrders = previousOrders.filter(
-    (order) => !isOrderTerminal(order),
-  );
-
-  if (activeOrders.length === 0) {
-    return;
-  }
 
   const owner = ++protectedReadOwner;
   const accountId = sessionStore.currentUser?.id;
@@ -390,13 +408,13 @@ async function refreshActiveOrders(): Promise<void> {
 
   activeRefreshPending.value = true;
   try {
-    const refreshed = await Promise.all(
-      activeOrders.map((order) =>
-        sessionStore.readProtected(
-          (accessToken) => ordersApi.getOrder(accessToken, order.id),
-          ownsRead,
+    const refreshed = await sessionStore.readProtected(
+      (token) =>
+        ordersApi.listActiveOrders(
+          token,
+          activeOrders.value.map(({ id }) => id),
         ),
-      ),
+      ownsRead,
     );
 
     if (!ownsRead()) {
@@ -405,17 +423,32 @@ async function refreshActiveOrders(): Promise<void> {
 
     const byId = new Map(refreshed.map((order) => [order.id, order]));
 
-    orders.value = previousOrders.map((order) => byId.get(order.id) ?? order);
+    const known = new Set(previousOrders.map((order) => order.id));
+
+    orders.value = [
+      ...refreshed.filter((order) => !known.has(order.id)),
+      ...previousOrders.map((order) => byId.get(order.id) ?? order),
+    ].sort(
+      (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt),
+    );
+    refreshActiveOrdersCount?.(
+      refreshed.filter((order) => !isOrderTerminal(order)).length,
+    );
+    refreshWarningShown = false;
 
     for (const order of refreshed) {
       unconfirmedCancellations.value.delete(order.id);
     }
 
-    nextCursor.value = previousCursor;
     syncPolling();
   } catch {
-    if (ownsRead() && unconfirmedCancellations.value.size === 0) {
-      showHistoryError("Не удалось обновить историю заказов.");
+    if (
+      ownsRead() &&
+      !refreshWarningShown &&
+      unconfirmedCancellations.value.size === 0
+    ) {
+      refreshWarningShown = true;
+      showHistoryError("Не удалось обновить статусы. Попробуем ещё раз.");
     }
   } finally {
     if (ownsRead()) {

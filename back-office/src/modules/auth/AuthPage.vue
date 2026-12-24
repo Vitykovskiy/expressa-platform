@@ -6,6 +6,7 @@
       :is-phone-entry="isPhoneEntry"
       :phone="visiblePhone"
       :code="code"
+      :delivery-message="deliveryMessage"
       :phone-invalid="phoneInvalid"
       :code-invalid="codeInvalid"
       :entry-error="entryError"
@@ -29,9 +30,11 @@ import {
   nextTick,
   onActivated,
   onDeactivated,
+  shallowRef,
   useTemplateRef,
   watch,
 } from "vue";
+import { useUpdateBlocker } from "../../shared/useUpdateBlocker";
 import AuthCard from "./components/AuthCard.vue";
 import AuthPending from "./components/AuthPending.vue";
 import { useAuthEntry } from "./useAuthEntry";
@@ -39,12 +42,13 @@ import type { AuthPageProps } from "./AuthPage.types";
 
 const props = defineProps<AuthPageProps>();
 const entry = useTemplateRef<globalThis.HTMLElement>("entry");
-let isPageActive = false;
+const isPageActive = shallowRef(false);
 
 const {
   isPhoneEntry,
   visiblePhone,
   code,
+  deliveryMessage,
   phoneInvalid,
   codeInvalid,
   phoneAccessError,
@@ -62,13 +66,22 @@ const {
   changeNumber,
 } = useAuthEntry();
 
+useUpdateBlocker(
+  () =>
+    isPageActive.value &&
+    (sending.value ||
+      pending.value ||
+      !isPhoneEntry.value ||
+      visiblePhone.value !== ""),
+);
+
 const showPending = computed(() => props.sessionPending || pending.value);
 
 async function focusActiveEntry() {
   await nextTick();
 
   // За время обновления DOM KeepAlive мог скрыть вход; фокус остаётся в рабочем разделе.
-  if (!isPageActive || sending.value || entry.value === null) {
+  if (!isPageActive.value || sending.value || entry.value === null) {
     return;
   }
 
@@ -84,12 +97,12 @@ async function focusActiveEntry() {
 }
 
 onActivated(() => {
-  isPageActive = true;
+  isPageActive.value = true;
   void focusActiveEntry();
 });
 
 onDeactivated(() => {
-  isPageActive = false;
+  isPageActive.value = false;
 });
 
 watch(

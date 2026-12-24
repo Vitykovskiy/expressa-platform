@@ -1,3 +1,7 @@
+import {
+  cartSelection,
+  selectionConfiguration,
+} from "@/entities/customer/model/cart-selection";
 import type { CartItem } from "@/entities/customer/model/customer.types";
 import { isProductConfigurationValid } from "@/entities/customer/model/product-configuration";
 import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
@@ -22,7 +26,21 @@ export function getCartConfigurationProblems(
 function getConfigurationProblem(
   item: CartItem,
   product: PublicMenuProduct,
-): "unavailable" | "options-required" | null {
+): "unavailable" | "options-required" | "size-required" | null {
+  if (!product.isAvailable) {
+    return "unavailable";
+  }
+
+  if (
+    product.priceChoices.some((choice) => choice.isAvailable) &&
+    !product.priceChoices.some(
+      (choice) =>
+        choice.isAvailable && choice.id === item.selectedPriceChoice?.id,
+    )
+  ) {
+    return "size-required";
+  }
+
   if (
     (product.priceChoices.length === 0) !==
     (item.selectedPriceChoice == null)
@@ -30,12 +48,8 @@ function getConfigurationProblem(
     return "unavailable";
   }
 
-  const selectedModifierGroups = product.modifierGroups.map((group) => ({
-    groupId: group.id,
-    optionIds: item.selectedModifierOptions
-      .filter((option) => option.groupId === group.id)
-      .map((option) => option.id),
-  }));
+  const configuration = selectionConfiguration(cartSelection(item), product);
+  const { selectedModifierGroups } = configuration;
 
   if (
     selectedModifierGroups.reduce(
@@ -43,15 +57,8 @@ function getConfigurationProblem(
       0,
     ) !== item.selectedModifierOptions.length
   ) {
-    return "unavailable";
+    return "options-required";
   }
-
-  const configuration = {
-    product,
-    quantity: item.quantity,
-    selectedModifierGroups,
-    selectedPriceChoiceId: item.selectedPriceChoice?.id ?? null,
-  };
 
   if (isProductConfigurationValid(configuration)) {
     return null;

@@ -4,8 +4,9 @@ type: moc
 area: backend
 status: current
 owner: backend
-last_verified: 2026-10-21
+last_verified: 2026-12-24
 sources:
+  - ../../src/notifications/transport/order-reminders.controller.ts
   - ../../src/platform/observability/unified-exception.filter.ts
 knowledge_role: navigation
 scope: backend
@@ -49,6 +50,10 @@ Push association проверяет текущую сессию, рабочий 
 
 Доступность и явный выбор customer-окна: [контракт](Customer-pickup-slots.md).
 
+Для истории покупателя служит `GET /api/v3/orders/active`, для выбора
+дня в очереди сотрудников — параметр `date` у `GET /api/v3/backoffice/orders`.
+[Параметры и ответы](../../../docs/50-interfaces/Orders-API.md).
+
 ## Версия сервера
 
 `GET /api/v2/public/version` возвращает `200`, JSON `{"version":"<версия>"}`
@@ -56,3 +61,11 @@ Push association проверяет текущую сессию, рабочий 
 собранном приложении. Запрос не требует сессии и не обращается к БД.
 Версия HTTP-контракта указана отдельно в `info.version` OpenAPI.
 [Контроллер](../../src/platform/http/public-version.controller.ts).
+
+## Напоминания о заказах
+
+`GET /api/v3/backoffice/order-reminders` возвращает список требующих внимания заказов
+для действующей сессии сотрудника. [Контроллер](../../src/notifications/transport/order-reminders.controller.ts)
+не меняет заказ или подписку. Управлять интервалами в `/api/v3/backoffice/settings`
+может администратор. См. [поля ответа и ограничения](../../../docs/50-interfaces/Back-office-API.md#напоминания-о-заказах)
+и [правила доставки](../30-domains/Notifications.md#напоминания-сотрудникам).

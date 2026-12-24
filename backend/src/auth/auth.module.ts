@@ -152,6 +152,11 @@ import { SessionGuard } from "./transport/session.guard";
                 `OTP delivery failed: ${kind}`,
                 RequestOtpUseCase.name,
               ),
+            confirmationFailed: () =>
+              Logger.warn(
+                "OTP delivery confirmation could not be stored",
+                RequestOtpUseCase.name,
+              ),
             compensationFailed: () =>
               Logger.error(
                 "OTP delivery compensation failed: rejected",

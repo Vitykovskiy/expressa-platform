@@ -1,10 +1,8 @@
+import type { MenuLists, ProductCategory } from "../catalog.mapper.types";
 import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
-import type { CatalogItemIdentity, CatalogListGroup } from "../catalog.types";
+import type { CatalogItemIdentity } from "../catalog.types";
 
-export interface CatalogMenuProps {
-  readonly categories: readonly CatalogListGroup[];
-  readonly optionGroups: readonly CatalogListGroup[];
-  readonly summary: string;
+export interface CatalogMenuProps extends MenuLists {
   readonly loading: boolean;
   readonly readFailure: OperationsReadFailure | null;
   readonly disabled: boolean;
@@ -12,19 +10,17 @@ export interface CatalogMenuProps {
 
 export interface CatalogMenuEmits {
   createCategory: [];
-  createProduct: [];
+  createGroup: [];
+  createProduct: [id: string];
   editCategory: [id: string];
   editOptionGroup: [id: string];
   editProduct: [target: CatalogItemIdentity];
   retry: [];
+  scrollTop: [];
 }
 
 export interface CatalogGroupProps {
-  readonly group: CatalogListGroup;
+  readonly category: ProductCategory;
+  readonly anchor: string;
   readonly disabled: boolean;
-}
-
-export interface CatalogGroupEmits {
-  edit: [id: string];
-  editItem: [target: CatalogItemIdentity];
 }

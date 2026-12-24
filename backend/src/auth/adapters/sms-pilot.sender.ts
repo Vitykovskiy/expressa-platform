@@ -1,3 +1,4 @@
+import { smsPilotEmulatorApiKey } from "../../platform/config/environment.constants";
 import {
   SmsDeliveryError,
   type SmsRecipientPolicy,
@@ -13,6 +14,10 @@ import {
 } from "./sms-pilot.sender.constants";
 
 export class SmsPilotSender implements SmsSender {
+  get testMode(): boolean {
+    return this.apiKey === smsPilotEmulatorApiKey;
+  }
+
   constructor(
     private readonly apiKey: string,
     private readonly recipientPolicy: SmsRecipientPolicy | undefined,

@@ -1,3 +1,5 @@
+import type { OptionSection } from "../src/catalog/domain/option-tree.types";
+
 export type ModifierSelectionType = "single" | "multiple";
 
 export interface CategorySeed {
@@ -30,6 +32,7 @@ export interface ProductPriceChoiceSeed {
 }
 
 export interface ModifierGroupSeed {
+  sections?: OptionSection[];
   id: string;
   name: string;
   selectionType: ModifierSelectionType;
@@ -40,6 +43,7 @@ export interface ModifierGroupSeed {
 }
 
 export interface ModifierOptionSeed {
+  sectionId?: string;
   id: string;
   groupId: string;
   name: string;
@@ -61,6 +65,11 @@ export interface CatalogSeed {
   productPriceChoices: readonly ProductPriceChoiceSeed[];
   modifierGroups: readonly ModifierGroupSeed[];
   modifierOptions: readonly ModifierOptionSeed[];
+  productModifierGroups: readonly {
+    productId: string;
+    groupId: string;
+    sortOrder: number;
+  }[];
   categoryModifierGroups: readonly CategoryModifierGroupSeed[];
 }
 

@@ -119,11 +119,19 @@ function getPriceChoice(
   priceChoiceId: string | null,
 ) {
   if (product.priceChoices.length === 0) {
-    if (priceChoiceId !== null || product.price === null) {
+    if (priceChoiceId !== null) {
+      throw new MenuItemUnavailableError(priceChoiceId);
+    }
+
+    if (product.price === null) {
       throw new OrderValidationError();
     }
 
     return null;
+  }
+
+  if (priceChoiceId === null) {
+    throw new OrderValidationError();
   }
 
   const choice = product.priceChoices.find(
@@ -131,7 +139,7 @@ function getPriceChoice(
   );
 
   if (choice === undefined || !choice.isAvailable) {
-    throw new OrderValidationError();
+    throw new MenuItemUnavailableError(priceChoiceId);
   }
 
   return choice;
@@ -163,7 +171,7 @@ function getValidModifiers(
     const option = optionsById.get(id);
 
     if (option === undefined) {
-      throw new OrderValidationError();
+      throw new MenuItemUnavailableError(id);
     }
 
     selectedOptions.push(option);
@@ -194,7 +202,9 @@ function isValidGroup(group: OrderCatalogModifierGroup): boolean {
     return false;
   }
 
-  return hasRequiredModifierDefaults(group, group.options);
+  return group.structured
+    ? group.options.filter((o) => o.isAvailable).length >= group.minSelect
+    : hasRequiredModifierDefaults(group, group.options);
 }
 
 function isValidOption(option: OrderCatalogModifierOption): boolean {

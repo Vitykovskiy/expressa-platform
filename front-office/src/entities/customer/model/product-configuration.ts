@@ -1,10 +1,21 @@
-import { calculateCartLineTotal } from "./cart-line-total";
+import { calculateCartLineTotal, getCartItemTotals } from "./cart-line-total";
 import type {
+  Addon,
   CartSelectedModifierOption,
   ConfiguredCartItemDraft,
 } from "./customer.types";
 import { minimumProductConfigurationQuantity } from "./product-configuration.constants";
 import type { ProductConfiguration } from "./product-configuration.types";
+
+export function getCartAddons(
+  selected: readonly CartSelectedModifierOption[],
+): Addon[] {
+  return selected.map(({ id, name, priceDelta }) => ({
+    id,
+    name,
+    priceRub: priceDelta,
+  }));
+}
 
 export function setProductConfigurationQuantity(
   configuration: ProductConfiguration,
@@ -27,17 +38,13 @@ export function isProductConfigurationValid(
 
 export function getProductConfigurationLineTotal(
   configuration: ProductConfiguration,
+  mode: "complete" | "subtotal" = "complete",
 ): number | null {
-  const price = getSelectedPrice(configuration);
-  const options = getSelectedModifierOptions(configuration);
+  const selection = priceSelection(configuration, mode);
 
-  if (price === null || options === null) {
-    return null;
-  }
-
-  const unitTotal = calculateUnitTotal(price.basePrice, options);
-
-  return calculateCartLineTotal(unitTotal, configuration.quantity);
+  return selection === null
+    ? null
+    : calculateCartLineTotal(selection.unitTotal, configuration.quantity);
 }
 
 export function toCartItemDraft(
@@ -47,30 +54,21 @@ export function toCartItemDraft(
     return null;
   }
 
-  const price = getSelectedPrice(configuration);
-  const selectedOptions = getSelectedModifierOptions(configuration);
+  const selection = priceSelection(configuration);
 
-  if (price === null || selectedOptions === null) {
+  if (selection === null) {
     return null;
   }
 
   const { product, quantity } = configuration;
-  const { choice, basePrice } = price;
-  const unitTotal = calculateUnitTotal(basePrice, selectedOptions);
-  const lineTotal = calculateCartLineTotal(unitTotal, quantity);
+  const { choice, selectedOptions, unitTotal } = selection;
 
   const draft = {
     productId: product.id,
     productName: product.name,
-    addons: selectedOptions.map((option) => ({
-      id: option.id,
-      name: option.name,
-      priceRub: option.priceDelta,
-    })),
+    addons: getCartAddons(selectedOptions),
     quantity,
-    lineTotalRub: lineTotal,
-    unitTotal,
-    lineTotal,
+    ...getCartItemTotals(unitTotal, quantity),
     selectedModifierOptions: selectedOptions,
   };
 
@@ -112,6 +110,24 @@ function isValidQuantity(quantity: number): boolean {
   );
 }
 
+function priceSelection(
+  configuration: ProductConfiguration,
+  mode: "complete" | "subtotal" = "complete",
+) {
+  const price = getSelectedPrice(configuration);
+  const selectedOptions = getSelectedModifierOptions(configuration, mode);
+
+  if (price === null || selectedOptions === null) {
+    return null;
+  }
+
+  return {
+    choice: price.choice,
+    selectedOptions,
+    unitTotal: calculateUnitTotal(price.basePrice, selectedOptions),
+  };
+}
+
 function getSelectedPrice(configuration: ProductConfiguration) {
   const choices = configuration.product.priceChoices;
 
@@ -143,6 +159,7 @@ export function getSelectedOptionIds(
 
 function getSelectedModifierOptions(
   configuration: ProductConfiguration,
+  mode: "complete" | "subtotal" = "complete",
 ): CartSelectedModifierOption[] | null {
   const options: CartSelectedModifierOption[] = [];
 
@@ -150,7 +167,7 @@ function getSelectedModifierOptions(
     const ids = getSelectedOptionIds(configuration, group.id);
 
     if (
-      ids.length < group.minSelect ||
+      (mode === "complete" && ids.length < group.minSelect) ||
       ids.length > group.maxSelect ||
       new Set(ids).size !== ids.length
     ) {

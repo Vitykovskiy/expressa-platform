@@ -11,6 +11,7 @@ export const apiPrefixExclusions = [
   "api/v3/backoffice/catalog/products/:productId",
   "api/v3/backoffice/availability/price-choice/:id",
   "api/v3/backoffice/orders",
+  "api/v3/backoffice/order-reminders",
   "api/v3/backoffice/orders/by-customer/:customerId",
   "api/v3/backoffice/orders/:orderId",
   "api/v3/backoffice/orders/:orderId/ready",

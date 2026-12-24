@@ -40,6 +40,12 @@ Reusable CI собирает образы приложений. Push в `develop
 
 ## Настройки сервера поставки
 
+[Карта SSH для оператора](Access-and-deployment-state.md#подключение-по-ssh)
+описывает ручной вход. В CI пользователь поставки — `expressa-deploy`.
+Development и staging размещены на Timeweb, production — на FirstVDS.
+Workflow получает адрес сервера, ключ поставки и `known_hosts` из целевого
+окружения. Алиасы рабочего компьютера и ключ root в него не передают.
+
 Храните SSH-секреты каждого стенда в его GitHub Environment. В версии
 `Persistent delivery` из `development` выбор `both` использует два
 соответствующих окружения. Перед любым запуском сверьте, какое окружение

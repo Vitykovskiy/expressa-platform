@@ -8,6 +8,7 @@ import type {
   AdminModifierGroup,
   AdminModifierOption,
   ModifierGroupDetails,
+  ModifierOptionInput,
 } from "../domain/modifier-admin.policy.types";
 import type { ModifiersUnitOfWork } from "./modifiers.repository.types";
 import type {
@@ -15,6 +16,7 @@ import type {
   SourceGroupWrite,
   SourceOptionWrite,
 } from "./source-menu.types";
+import { resolveTree } from "../domain/option-tree";
 import { saveModifierOptions } from "./save-modifier-options";
 
 export class ManageSourceModifiersUseCase {
@@ -35,12 +37,22 @@ export class ManageSourceModifiersUseCase {
                   await repository.findGroupById(groupId),
                 );
 
-          const options = normalizeModifierDefaults(before?.options ?? []);
+          let options: ModifierOptionInput[] = before?.options ?? [];
+
+          if (input.tree) {
+            options = resolveTree(input.tree, before);
+          } else if (!before?.sections) {
+            options = normalizeModifierDefaults(options);
+          }
+
           const details: ModifierGroupDetails = {
             name: input.name,
             displayMode: input.displayMode ?? before?.displayMode ?? "buttons",
             selectionType: input.singleSelection ? "single" : "multiple",
-            minSelect: before?.minSelect ?? 0,
+            sections: input.tree?.sections ?? before?.sections,
+            minSelect: input.tree
+              ? Number(input.tree.required)
+              : (before?.minSelect ?? 0),
             maxSelect: input.singleSelection ? 1 : options.length,
             isActive: before?.isActive ?? true,
           };
@@ -104,7 +116,7 @@ export class ManageSourceModifiersUseCase {
                   isDefault: false,
                   isAvailable: true,
                 }
-              : { ...before, ...input };
+              : { ...before, ...input, inheritsPrice: false };
           const options =
             before === null
               ? [...group.options, details]

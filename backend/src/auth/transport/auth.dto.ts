@@ -1,8 +1,19 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import type {
+  OtpDelivery,
+  OtpIntent,
+} from "../application/request-otp.use-case.types";
 
 export class RequestOtpDto {
   @ApiProperty({ example: "+79991234567" })
   phone!: string;
+
+  @ApiPropertyOptional({
+    enum: ["continue", "resend"],
+    description:
+      "Continue with an active code or explicitly request a replacement. Omit for legacy resend behavior.",
+  })
+  intent?: OtpIntent;
 }
 
 export class VerifyOtpDto {
@@ -31,11 +42,24 @@ export class AccessTokenDto {
 }
 
 export class RequestOtpResponseDto {
-  @ApiProperty({ example: 300 })
+  @ApiProperty({ example: 300, minimum: 1 })
   expiresInSeconds!: number;
 
-  @ApiProperty({ example: 60 })
+  @ApiProperty({ example: 60, minimum: 0 })
   retryAfterSeconds!: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Returned for requests with intent. True when no new code was issued.",
+  })
+  reused?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ["sent", "unconfirmed", "test"],
+    description:
+      "Provider acceptance, uncertain delivery or a test code. Returned for requests with intent.",
+  })
+  delivery?: OtpDelivery;
 }
 
 export class CustomerMembershipDto {

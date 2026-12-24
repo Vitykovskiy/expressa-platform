@@ -13,7 +13,10 @@ export class LogoutUnavailableError extends Error {
 
 export class LogoutUseCase {
   constructor(
-    private readonly repository: AuthRepository,
+    private readonly repository: Pick<
+      AuthRepository,
+      "logoutSession" | "logoutSessionWithPushSubscription"
+    >,
     private readonly crypto: AuthCrypto,
     private readonly clock: Clock,
   ) {}

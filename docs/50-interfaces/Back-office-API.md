@@ -2,8 +2,9 @@
 title: "API back-office"
 type: interface
 owner: root
-last_verified: 2026-10-21
+last_verified: 2026-12-24
 sources:
+  - ../../backend/src/notifications/transport/order-reminders.controller.ts
   - ../20-architecture/ADR/ADR-012-back-office-source-contract.md
   - ../../backend/openapi/openapi.json
   - ../../backend/src/catalog/domain/product-admin.policy.ts
@@ -30,6 +31,7 @@ scope: system
 | `DELETE /api/v3/backoffice/catalog/products/{productId}`                    | архивировать товар                | `catalog-products-v3.controller.ts`        |
 | `POST /api/v3/backoffice/catalog/products/reorder`                          | изменить порядок товаров          | `catalog-products-v3.controller.ts`        |
 | `PATCH /api/v3/backoffice/availability/price-choice/{id}`                   | изменить доступность price choice | `backoffice-availability-v3.controller.ts` |
+| `GET /api/v3/backoffice/order-reminders`                                    | читать заказы, требующие внимания | `order-reminders.controller.ts`            |
 | `GET /api/v3/backoffice/orders`                                             | читать очередь заказов            | `backoffice-orders-v3.controller.ts`       |
 | `GET /api/v3/backoffice/orders/{orderId}`                                   | читать заказ                      | `backoffice-orders-v3.controller.ts`       |
 | `POST /api/v2/backoffice/catalog/categories`                                | создать категорию                 | `catalog-categories.controller.ts`         |
@@ -54,6 +56,18 @@ scope: system
 Чтение доступности и изменение приёма заказов всегда возвращают `updatedByName`.
 Сервер возвращает `null`, если имя не задано или совпадает с телефоном
 либо идентификатором автора. `updatedBy` хранит ID автора, `updatedAt` — время.
+
+## Напоминания о заказах
+
+`GET /api/v3/backoffice/order-reminders` доступен сотруднику. Ответ с `Cache-Control: no-store`
+содержит массив записей с `orderId`, `number`, `reason` (`confirmation`, `preparation` или `pickup`),
+`critical` и `waitMinutes` в полных минутах с оформления. Наличие подписки не требуется.
+
+В `GET/PUT /api/v3/backoffice/settings` администратор управляет общим объектом `orderReminders`.
+PUT без этого поля сохраняет текущие интервалы. Переданный объект должен быть полным.
+Между сроками подтверждения требуется не менее 30 секунд, между сроками приготовления
+не менее минуты. Диапазоны указаны в [OpenAPI](../../backend/openapi/openapi.json).
+Изменения применяются к ещё открытым заказам. Состоявшиеся события не повторяются.
 
 ## Ценовые опции
 
@@ -113,12 +127,17 @@ UI-приёмку, проверку конкурентных операций и
 
 Source-сохранение категории принимает упорядоченный `optionGroupIds:uuid[]`
 (при создании обязателен, при изменении отсутствие сохраняет связи, [] очищает).
-Группа принимает `name`, `singleSelection:boolean` и необязательный
-`displayMode` (`buttons` или `picker`). При пропуске поля создание задаёт
-`buttons`, редактирование сохраняет текущий режим. Группа может быть пустой.
-Опции и их цены сохраняются отдельными командами. Продуктовый source payload/response не содержит
-modifierGroupIds. Каталог и доступность используют группы категорий.
-Политики первого варианта и atomic audit — [ADR-012](../20-architecture/ADR/ADR-012-back-office-source-contract.md#меню).
+Категория опций принимает `name`, `singleSelection`, необязательные `displayMode`
+и `tree`. Дерево передаётся целиком. В нём `required` задаёт минимум, `sections`
+описывает вложенность и общие цены, `options` содержит конечные варианты.
+У существующей опции сохраняется ID. Пустая доплата передаётся как `null`.
+
+В команде товара `optionRules` содержит только отличия. Для каждого `groupId`
+доступны `include`, `exclude` и `inherit`. Поля `required` и `singleSelection`
+могут быть `null`. В `options` передаются ID, `hidden` и `priceDelta`.
+Пропуск `optionRules` сохраняет правила, пустой массив возвращает наследование.
+[Схемы команд](../../backend/openapi/openapi.json) и
+[условия совместимости](../20-architecture/ADR/ADR-012-back-office-source-contract.md#меню).
 
 ## Фото товара
 

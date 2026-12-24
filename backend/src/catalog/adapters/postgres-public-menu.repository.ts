@@ -50,14 +50,12 @@ export class PostgresPublicMenuRepository implements PublicMenuRepository {
         client.query<CatalogRow>(
           "SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at FROM product_price_choices ORDER BY product_id, sort_order",
         ),
+        client.query<CatalogRow>("SELECT * FROM menu_product_groups"),
         client.query<CatalogRow>(
-          "SELECT id, name, display_mode, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups",
+          "SELECT * FROM menu_product_options ORDER BY sort_order, id",
         ),
         client.query<CatalogRow>(
-          "SELECT id, group_id, name, price_delta, sort_order, is_default, is_available, archived_at FROM modifier_options ORDER BY sort_order, id",
-        ),
-        client.query<CatalogRow>(
-          "SELECT category_id, group_id, sort_order FROM category_modifier_groups ORDER BY sort_order",
+          "SELECT category_id, product_id, id AS group_id, sort_order FROM menu_product_groups ORDER BY additional, sort_order",
         ),
       ]);
 

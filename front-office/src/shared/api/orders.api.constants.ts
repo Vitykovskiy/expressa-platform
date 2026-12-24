@@ -1,8 +1,13 @@
+import { relativeApiV3Path } from "./client.constants";
+
+const ordersCollectionPath = `${relativeApiV3Path}/orders`;
+
 export const ordersPaths = {
-  activeCount: "../v3/orders/active-count",
-  collection: "../v3/orders",
-  details: (orderId: string) => `../v3/orders/${orderId}`,
-  cancel: (orderId: string) => `../v3/orders/${orderId}/cancel`,
+  active: `${ordersCollectionPath}/active`,
+  activeCount: `${ordersCollectionPath}/active-count`,
+  collection: ordersCollectionPath,
+  details: (orderId: string) => `${ordersCollectionPath}/${orderId}`,
+  cancel: (orderId: string) => `${ordersCollectionPath}/${orderId}/cancel`,
 } as const;
 
 export const ordersStatuses = {

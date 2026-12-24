@@ -1,3 +1,4 @@
+import { editNodes, makeTree, nodeError } from "./option-tree";
 import { computed, readonly, shallowRef } from "vue";
 import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
@@ -43,12 +44,28 @@ export function useCatalogEditor() {
       ? ("edit" as const)
       : ("create" as const),
   );
-  const categoryOptions = computed(() =>
-    (catalog.data?.modifierGroups ?? []).map((group) => ({
-      value: group.id,
-      label: group.name,
-    })),
-  );
+  const categoryOptions = computed(() => {
+    const data = catalog.data;
+
+    if (!data) {
+      return [];
+    }
+
+    return data.modifierGroups.map((group) => {
+      const names = data.modifierOptions
+        .filter((o) => o.groupId === group.id)
+        .map((o) => o.name);
+      const extra = names.length > 3 ? " и ещё " + (names.length - 3) : "";
+
+      return {
+        value: group.id,
+        label: group.name,
+        hint: names.length
+          ? names.slice(0, 3).join(", ") + extra
+          : "Нет вариантов",
+      };
+    });
+  });
   const productOptions = computed(() => {
     const data = catalog.data;
 
@@ -57,7 +74,7 @@ export function useCatalogEditor() {
     }
 
     const current = editor.value;
-    const editing = current !== null && "id" in current.target;
+
     const categories = data.categories.map((category) => ({
       value: `category:${category.id}`,
       label: category.name,
@@ -68,11 +85,7 @@ export function useCatalogEditor() {
       selectedLabel: group.name,
     }));
 
-    if (!editing) {
-      return [...categories, ...groups];
-    }
-
-    return current.target.kind === "option" ? groups : categories;
+    return current?.target.kind === "option" ? groups : categories;
   });
   const productOption = computed(
     () =>
@@ -110,6 +123,24 @@ export function useCatalogEditor() {
       }
 
       return buildCategorySave(current, name);
+    }
+
+    for (const rule of current.draft.optionRules) {
+      const group = catalog.data?.modifierGroups.find(
+        (g) => g.id === rule.groupId,
+      );
+
+      if (
+        rule.mode !== "exclude" &&
+        (rule.required ?? (group !== undefined && group.minSelect > 0)) &&
+        !catalog.data?.modifierOptions.some(
+          (o) =>
+            o.groupId === rule.groupId &&
+            !rule.options.some((r) => r.id === o.id && r.hidden),
+        )
+      ) {
+        return null;
+      }
     }
 
     const hasCurrentParent = productOptions.value.some(
@@ -153,23 +184,31 @@ export function useCatalogEditor() {
         ? { kind: group ? "new-group" : "new-category" }
         : { kind: group ? "group" : "category", id };
 
-    let summary: string | null = null;
-
-    if (id !== null && group) {
-      const count = data.modifierOptions.filter(
-        (row) => row.groupId === id,
-      ).length;
-
-      summary = `${count} опций в группе`;
-    } else if (id !== null) {
-      const count = data.products.filter((row) => row.categoryId === id).length;
-
-      summary = `${count} товаров в категории`;
-    }
-
+    const assigned = group
+      ? [
+          ...data.categories.filter((c) =>
+            data.categoryModifierGroups.some(
+              (link) => link.groupId === id && link.categoryId === c.id,
+            ),
+          ),
+          ...data.products.filter((product) =>
+            product.optionRules.some(
+              (rule) => rule.groupId === id && rule.mode === "include",
+            ),
+          ),
+        ]
+      : [];
+    const names = assigned.slice(0, 3).map((item) => "«" + item.name + "»");
+    const more = assigned.length > 3 ? " и ещё " + (assigned.length - 3) : "";
+    const summary = assigned.length
+      ? "Используется в " + names.join(", ") + more
+      : null;
     const draft: CatalogCategoryDraft = {
       name: record?.name ?? "",
       isOptionGroup: group,
+      required:
+        record !== undefined && "minSelect" in record && record.minSelect > 0,
+      nodes: record && "selectionType" in record ? editNodes(data, record) : [],
       displayMode:
         record && "displayMode" in record ? record.displayMode : "buttons",
       optionGroupIds: originalGroups,
@@ -189,7 +228,7 @@ export function useCatalogEditor() {
     version += 1;
   }
 
-  function openProduct(target: CatalogItemIdentity | null) {
+  function openProduct(target: CatalogItemIdentity | null, parent = "") {
     const data = editableCatalog();
 
     if (data === null) {
@@ -198,7 +237,8 @@ export function useCatalogEditor() {
 
     if (target === null) {
       const draft: CatalogProductDraft = {
-        categoryId: "",
+        categoryId: parent ? "category:" + parent : "",
+        optionRules: [],
         name: "",
         description: "",
         image: null,
@@ -221,13 +261,11 @@ export function useCatalogEditor() {
         return;
       }
 
-      const category = data.categories.find(
-        (row) => row.id === product.categoryId,
-      );
       const choices = createChoiceDrafts(product.priceChoices);
 
       const draft: CatalogProductDraft = {
         categoryId: `category:${product.categoryId}`,
+        optionRules: product.optionRules,
         name: product.name,
         description: product.description,
         image: product.imageId,
@@ -241,8 +279,7 @@ export function useCatalogEditor() {
         target: { kind: "product", id: product.id },
         draft,
         initialDraft: draft,
-        summary:
-          category === undefined ? null : `Категория: "${category.name}"`,
+        summary: null,
       };
     } else if (target.kind === "option") {
       const option = data.modifierOptions.find((row) => row.id === target.id);
@@ -257,6 +294,7 @@ export function useCatalogEditor() {
 
       const draft: CatalogProductDraft = {
         categoryId: `group:${option.groupId}`,
+        optionRules: [],
         name: option.name,
         description: "",
         image: null,
@@ -310,9 +348,41 @@ export function useCatalogEditor() {
 
     editor.value = {
       ...current,
-      draft,
+      draft:
+        current.draft.categoryId === draft.categoryId
+          ? draft
+          : {
+              ...draft,
+              optionRules: draft.optionRules.filter(
+                (rule) =>
+                  rule.mode === "include" ||
+                  catalog.data?.categoryModifierGroups.some(
+                    (link) =>
+                      "category:" + link.categoryId === draft.categoryId &&
+                      link.groupId === rule.groupId,
+                  ),
+              ),
+            },
     };
     version += 1;
+  }
+
+  function requestClose() {
+    if (busy.value || confirmation.value) {
+      return;
+    }
+
+    if (state.value === "dirty") {
+      requestConfirmation(
+        "discard",
+        "Закрыть без сохранения?",
+        "Изменения в этой форме будут потеряны.",
+      );
+
+      return;
+    }
+
+    close();
   }
 
   function close() {
@@ -332,8 +402,13 @@ export function useCatalogEditor() {
     const id = "id" in current.target ? current.target.id : null;
 
     if (current.draft.isOptionGroup) {
+      if (nodeError(current.draft.nodes, current.draft.required)) {
+        return null;
+      }
+
       return {
         action: "save-group",
+        tree: makeTree(current.draft.nodes, current.draft.required),
         displayMode: current.draft.displayMode,
         singleSelection: current.draft.singleSelection,
         target: id === null ? { kind: "new-group" } : { kind: "group", id },
@@ -397,6 +472,7 @@ export function useCatalogEditor() {
     const product = {
       name,
       categoryId: parentId,
+      optionRules: current.draft.optionRules,
       image: getImageChange(image, current.initialDraft.image),
       ...(id === null || description !== current.initialDraft.description
         ? { description }
@@ -444,6 +520,26 @@ export function useCatalogEditor() {
       return;
     }
 
+    if (command.action === "save-group" && command.target.kind === "group") {
+      const id = command.target.id;
+      const removed = data.modifierOptions.filter(
+        (o) =>
+          o.groupId === id &&
+          !command.tree.options.some((item) => item.id === o.id),
+      );
+
+      if (removed.length) {
+        requestConfirmation(
+          command,
+          "Удалить опции?",
+          removed.map((o) => o.name).join(", ") +
+            ". Изменение коснётся всех товаров с этими опциями.",
+        );
+
+        return;
+      }
+    }
+
     if (
       command.action === "save-category" &&
       command.target.kind === "category" &&
@@ -467,8 +563,8 @@ export function useCatalogEditor() {
       if (removedNames.length > 0) {
         requestConfirmation(
           command,
-          "Убрать группы опций?",
-          `Из категории будут убраны группы: ${removedNames.join(", ")}.`,
+          "Отключить опции?",
+          `Из категории будут убраны настройки: ${removedNames.join(", ")}.`,
         );
 
         return;
@@ -525,7 +621,7 @@ export function useCatalogEditor() {
   }
 
   function requestConfirmation(
-    command: CatalogCommand,
+    command: CatalogConfirmation["command"],
     title: string,
     description: string,
   ) {
@@ -551,6 +647,12 @@ export function useCatalogEditor() {
     }
 
     pendingConfirmation.value = null;
+    if (current.command === "discard") {
+      close();
+
+      return;
+    }
+
     await execute(current.command);
   }
 
@@ -609,7 +711,7 @@ export function useCatalogEditor() {
     openProduct,
     updateCategory,
     updateProduct,
-    close,
+    requestClose,
     submit,
     requestDelete,
     confirm,
@@ -656,7 +758,9 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
     }
 
     return draft.isOptionGroup
-      ? draft.singleSelection !== initialDraft.singleSelection ||
+      ? draft.required !== initialDraft.required ||
+          JSON.stringify(draft.nodes) !== JSON.stringify(initialDraft.nodes) ||
+          draft.singleSelection !== initialDraft.singleSelection ||
           draft.displayMode !== initialDraft.displayMode
       : !sameGroups(draft.optionGroupIds, initialDraft.optionGroupIds);
   }
@@ -664,6 +768,8 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
   const { draft, initialDraft } = current;
 
   if (
+    JSON.stringify(draft.optionRules) !==
+      JSON.stringify(initialDraft.optionRules) ||
     draft.categoryId !== initialDraft.categoryId ||
     draft.description !== initialDraft.description ||
     (!draft.categoryId.startsWith("group:") &&

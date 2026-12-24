@@ -1,6 +1,7 @@
 <template>
   <OperationsModal
-    class="catalog-category-dialog"
+    class="catalog-dialog catalog-category-dialog"
+    :width="props.draft.isOptionGroup ? 660 : 480"
     :open="props.open"
     :title="title"
     :persistent="props.pending"
@@ -33,40 +34,43 @@
         autocomplete="off"
         @update:model-value="emitDraftField('name', $event)"
       />
-      <OperationsToggle
-        v-if="!isEditing"
-        label="Группа опций"
-        :model-value="props.draft.isOptionGroup"
-        :disabled="props.pending"
-        @update:model-value="emitDraftField('isOptionGroup', $event)"
-      />
       <template v-if="props.draft.isOptionGroup">
-        <OperationsToggle
-          label="Показывать одной кнопкой"
-          :model-value="props.draft.displayMode === 'picker'"
+        <div class="catalog-switches">
+          <CatalogChoice
+            kind="switch"
+            label="Обязательный выбор"
+            :model-value="props.draft.required"
+            :disabled="props.pending"
+            @update:model-value="emitDraftField('required', $event)"
+          />
+          <CatalogChoice
+            kind="switch"
+            label="Единственный выбор"
+            :model-value="props.draft.singleSelection"
+            :disabled="props.pending"
+            @update:model-value="emitDraftField('singleSelection', $event)"
+          />
+        </div>
+        <OptionTreeEditor
+          :nodes="props.draft.nodes"
+          :required="props.draft.required"
           :disabled="props.pending"
-          @update:model-value="
-            emitDraftField('displayMode', $event ? 'picker' : 'buttons')
-          "
-        />
-        <OperationsToggle
-          label="Единственное значение"
-          :divider="false"
-          :model-value="props.draft.singleSelection"
-          :disabled="props.pending"
-          @update:model-value="emitDraftField('singleSelection', $event)"
+          @change="emitDraftField('nodes', $event)"
         />
       </template>
-      <div v-else class="catalog-category-form__association">
-        <label :for="groupsId">Выбрать группы опций</label>
+      <fieldset v-else class="catalog-category-form__association">
+        <legend>Опции для всех товаров</legend>
+        <p v-if="!props.options.length" class="hint">
+          Здесь появятся созданные категории опций.
+        </p>
         <CatalogOptionGroupSelect
-          :id="groupsId"
+          v-else
           :model-value="props.draft.optionGroupIds"
           :options="props.options"
           :disabled="props.pending"
           @update:model-value="emitDraftField('optionGroupIds', $event)"
         />
-      </div>
+      </fieldset>
     </form>
     <template #actions>
       <OperationsButton
@@ -92,7 +96,8 @@ import { computed, useId } from "vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
-import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
+import CatalogChoice from "./CatalogChoice.vue";
+import OptionTreeEditor from "./OptionTreeEditor.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
 import CatalogOptionGroupSelect from "./CatalogOptionGroupSelect.vue";
 import type { CatalogCategoryDraft } from "../catalog-editor.types";
@@ -104,26 +109,20 @@ import type {
 const props = defineProps<CatalogCategoryDialogProps>();
 const emit = defineEmits<CatalogCategoryDialogEmits>();
 const formId = useId();
-const groupsId = useId();
 const isEditing = computed(() => props.mode === "edit");
 
 const deleteLabel = computed(() =>
-  props.draft.isOptionGroup ? "Удалить группу опций" : "Удалить категорию",
+  props.draft.isOptionGroup ? "Удалить категорию опций" : "Удалить категорию",
 );
 
 const title = computed(() => {
-  if (isEditing.value) {
-    return props.draft.isOptionGroup
-      ? "Редактировать группу опций"
-      : "Редактировать категорию";
+  if (props.draft.isOptionGroup) {
+    return isEditing.value ? "Категория опций" : "Новая категория опций";
   }
 
-  return props.draft.isOptionGroup ? "Новая группа опций" : "Новая категория";
+  return isEditing.value ? "Категория товаров" : "Новая категория товаров";
 });
-
-const nameLabel = computed(() =>
-  props.draft.isOptionGroup ? "Название группы опций" : "Название категории",
-);
+const nameLabel = "Название категории";
 
 const namePlaceholder = computed(() =>
   props.draft.isOptionGroup
@@ -178,26 +177,23 @@ function requestClose() {
 </script>
 
 <style scoped>
-/* Интервалы исходной формы и подписи локальны; токенов для них нет. */
-.catalog-category-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
+.hint {
+  color: var(--color-foreground-muted);
+  font-size: 14px;
 }
-/* В этой форме исходные элементы управления сохраняют цель нажатия 44px. */
-:global(.catalog-category-dialog .operations-button),
-:global(.catalog-category-dialog .catalog-dialog-header__delete),
-:global(.catalog-category-dialog .operations-toggle__control) {
-  min-height: 44px;
-  min-width: 44px;
+.catalog-category-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
 }
 .catalog-category-form__association {
   min-width: 0;
-  font-size: 13px;
-  color: var(--color-foreground-muted);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  border: 0;
+}
+legend {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  margin-bottom: 10px;
 }
 </style>

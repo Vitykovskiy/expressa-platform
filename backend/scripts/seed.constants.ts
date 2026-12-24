@@ -55,11 +55,12 @@ export const productPriceChoiceUpsertSql = `
 `;
 
 export const modifierGroupUpsertSql = `
-  INSERT INTO modifier_groups (id, name, selection_type, min_select, max_select, is_active, display_mode, archived_at)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+  INSERT INTO modifier_groups (id, name, selection_type, min_select, max_select, is_active, display_mode, sections, archived_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, NULL)
   ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
     display_mode = EXCLUDED.display_mode,
+    sections = EXCLUDED.sections,
     selection_type = EXCLUDED.selection_type,
     min_select = EXCLUDED.min_select,
     max_select = EXCLUDED.max_select,
@@ -69,15 +70,17 @@ export const modifierGroupUpsertSql = `
 
 export const modifierOptionUpsertSql = `
   INSERT INTO modifier_options (
-    id, group_id, name, price_delta, sort_order, is_default, is_available, archived_at
+    id, group_id, name, price_delta, sort_order, is_default, is_available, section_id, inherits_price, archived_at
   )
-  VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $8::uuid IS NOT NULL, NULL)
   ON CONFLICT (id) DO UPDATE SET
     group_id = EXCLUDED.group_id,
     name = EXCLUDED.name,
     price_delta = EXCLUDED.price_delta,
     sort_order = EXCLUDED.sort_order,
     is_default = EXCLUDED.is_default,
+    section_id = EXCLUDED.section_id,
+    inherits_price = EXCLUDED.inherits_price,
     is_available = EXCLUDED.is_available,
     archived_at = NULL
 `;

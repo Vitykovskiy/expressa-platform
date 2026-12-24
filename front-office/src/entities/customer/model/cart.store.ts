@@ -1,6 +1,13 @@
 import { defineStore } from "pinia";
+import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
+import {
+  cartSelection,
+  isCartSelection,
+  resolveSelection,
+  serializeSelections,
+} from "./cart-selection";
 
-import { calculateCartLineTotal } from "./cart-line-total";
+import { calculateCartLineTotal, getCartItemTotals } from "./cart-line-total";
 import {
   cartConfigurationSeparator,
   cartStorageKey,
@@ -28,7 +35,7 @@ export const useCartStore = defineStore(cartStoreId, {
     addConfigured(
       item: ConfiguredCartItemDraft,
       storage: CartStorage = localStorage,
-    ): void {
+    ): boolean {
       const configurationId = createCartItemId(item);
       const existingItem = this.items.find(
         (cartItem) =>
@@ -36,22 +43,27 @@ export const useCartStore = defineStore(cartStoreId, {
           createCartItemId(cartItem) === configurationId,
       );
 
+      if (
+        (existingItem?.quantity ?? 0) + item.quantity >
+        maximumCartPositionQuantity
+      ) {
+        return false;
+      }
+
       if (existingItem === undefined) {
         const id = createAvailableCartItemId(configurationId, this.items);
 
         this.replace([...this.items, { ...item, id }], storage);
 
-        return;
+        return true;
       }
 
       const quantity = existingItem.quantity + item.quantity;
-      const lineTotal = calculateCartLineTotal(item.unitTotal, quantity);
       const mergedItem = {
         ...item,
         id: existingItem.id,
         quantity,
-        lineTotal,
-        lineTotalRub: lineTotal,
+        ...getCartItemTotals(item.unitTotal, quantity),
       };
 
       this.replace(
@@ -59,6 +71,19 @@ export const useCartStore = defineStore(cartStoreId, {
           cartItem.id === existingItem.id ? mergedItem : cartItem,
         ),
         storage,
+      );
+
+      return true;
+    },
+    refreshFromMenu(products: readonly PublicMenuProduct[]) {
+      const byId = new Map(products.map((product) => [product.id, product]));
+
+      this.items = this.items.map((item) =>
+        resolveSelection(
+          cartSelection(item),
+          item.id,
+          byId.get(item.productId),
+        ),
       );
     },
     updateConfigured(
@@ -82,6 +107,11 @@ export const useCartStore = defineStore(cartStoreId, {
         (total, item) => total + item.quantity,
         draft.quantity,
       );
+
+      if (quantity > maximumCartPositionQuantity) {
+        return false;
+      }
+
       const updatedItem = { ...draft, id: itemId, quantity };
 
       this.replace(
@@ -123,6 +153,13 @@ export const useCartStore = defineStore(cartStoreId, {
 
       if (items !== null) {
         this.items = items;
+        if (serializeCart(items) !== value) {
+          try {
+            persistCartItems(items, durableStorage);
+          } catch {
+            // Корзина предыдущей версии остаётся доступной даже при запрете записи.
+          }
+        }
 
         return;
       }
@@ -213,7 +250,7 @@ function persistCartItems(items: CartItem[], storage: CartStorage): void {
 }
 
 export function serializeCart(items: readonly CartItem[]): string {
-  return JSON.stringify(items);
+  return serializeSelections(items.map(cartSelection));
 }
 
 function parseStoredCart(value: string): CartItem[] | null {
@@ -227,6 +264,12 @@ function parseStoredCart(value: string): CartItem[] | null {
 
   if (!Array.isArray(parsed)) {
     return null;
+  }
+
+  if (parsed.every(isCartSelection)) {
+    return parsed.map((selection, index) =>
+      resolveSelection(selection, `restored-${index}`),
+    );
   }
 
   const items = parsed.map(omitInvalidStoredPortionLabel);
@@ -347,12 +390,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function createCartItemId(item: ConfiguredCartItemDraft): string {
+  // «Обычная» в старой позиции и отсутствие пожелания о температуре равнозначны.
   return [
     item.productId,
     item.type === "PRICED"
       ? (item.selectedPriceChoice?.id ?? "direct")
       : item.type,
-    ...item.selectedModifierOptions.map((option) => option.id).sort(),
+    ...item.addons.map((option) => option.id).sort(),
   ].join(cartConfigurationSeparator);
 }
 
@@ -380,12 +424,9 @@ function normalizeCartItem(item: CartItem): CartItem {
     return item;
   }
 
-  const lineTotal = calculateCartLineTotal(item.unitTotal, item.quantity);
-
   return {
     ...item,
-    lineTotal,
-    lineTotalRub: lineTotal,
+    ...getCartItemTotals(item.unitTotal, item.quantity),
   };
 }
 

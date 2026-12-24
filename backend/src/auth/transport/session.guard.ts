@@ -23,7 +23,8 @@ import {
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(
-    @Inject(authRepositoryPort) private readonly repository: AuthRepository,
+    @Inject(authRepositoryPort)
+    private readonly repository: Pick<AuthRepository, "findSessionWithUser">,
     @Inject(authCryptoPort) private readonly crypto: AuthCrypto,
     @Inject(clockPort) private readonly clock: Clock,
     @Inject(sessionGuardConfigurationToken)

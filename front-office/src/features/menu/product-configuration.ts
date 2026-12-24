@@ -1,30 +1,58 @@
+import {
+  cartSelection,
+  selectionConfiguration,
+} from "@/entities/customer/model/cart-selection";
+import type { CartItem } from "@/entities/customer/model/customer.types";
 import { getSelectedOptionIds } from "@/entities/customer/model/product-configuration";
 import { minimumProductConfigurationQuantity } from "@/entities/customer/model/product-configuration.constants";
 import type { ProductConfiguration } from "@/entities/customer/model/product-configuration.types";
-import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
+import type {
+  PublicMenuModifierGroup,
+  PublicMenuProduct,
+} from "@/shared/api/public-menu.api";
 
 export { toCartItemDraft } from "@/entities/customer/model/product-configuration";
 
 export function createProductConfiguration(
-  product: PublicMenuProduct,
+  source: PublicMenuProduct,
+  cartItem?: CartItem,
 ): ProductConfiguration {
+  const product = source;
+
+  if (cartItem?.productId === product.id) {
+    return selectionConfiguration(cartSelection(cartItem), product);
+  }
+
   return {
     product,
     quantity: minimumProductConfigurationQuantity,
     selectedModifierGroups: product.modifierGroups.map((group) => ({
       groupId: group.id,
-      optionIds:
-        group.options[0]?.isAvailable &&
-        !(
-          group.minSelect === 0 &&
-          (group.displayMode === "picker" || group.options.length === 1)
-        )
-          ? [group.options[0].id]
-          : [],
+      optionIds: initialOptionIds(group),
     })),
     selectedPriceChoiceId:
       product.priceChoices.find((choice) => choice.isAvailable)?.id ?? null,
   };
+}
+
+export function isAddonGroup(group: PublicMenuModifierGroup): boolean {
+  return (
+    group.sections === undefined &&
+    group.minSelect === 0 &&
+    (group.displayMode === "picker" || group.options.length === 1)
+  );
+}
+
+function initialOptionIds(group: PublicMenuModifierGroup): string[] {
+  if (group.sections === undefined && group.minSelect === 0) {
+    return [];
+  }
+
+  const choice = group.options.find(
+    (o) => o.isDefault && o.priceDelta === 0 && o.isAvailable,
+  );
+
+  return choice ? [choice.id] : [];
 }
 
 export function selectProductConfigurationPriceChoice(

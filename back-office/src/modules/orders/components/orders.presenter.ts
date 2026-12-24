@@ -1,4 +1,7 @@
-import { displayMaskedPhone } from "../../../shared/ui/phone/phone";
+import {
+  displayMaskedPhone,
+  displayPhone,
+} from "../../../shared/ui/phone/phone";
 import { ORDER_MESSAGES, ORDER_STAGE_LABELS } from "../orders.constants";
 import { ORDER_STAGE_LABELS as ORDER_CARD_STAGE_LABELS } from "./OrderCard.constants";
 import type {
@@ -15,6 +18,7 @@ import {
   SOURCE_ORDER_STAGES,
   ORDER_DATE_FORMAT,
   ORDER_TIME_FORMAT,
+  ORDER_PRICE_FORMAT,
   STAFF_PHONE_LABEL,
 } from "./orders.presenter.constants";
 
@@ -42,8 +46,10 @@ export function toOrderCard(
       order.customerName === null
         ? ORDER_MESSAGES.missingName
         : order.customerName,
-    customerPhone: displayMaskedPhone(order.customerPhone),
-    totalLabel: `${order.total} ₽`,
+    customerPhone: options.canOpenCustomer
+      ? displayMaskedPhone(order.customerPhone)
+      : displayPhone(order.customerPhone),
+    totalLabel: ORDER_PRICE_FORMAT.format(order.total),
     // Позиции и события снимка неизменяемы: индекс сохраняет исходную идентичность.
     lines: order.items.map((item, index) =>
       toCardLine(item, `${order.id}:${index}`),
@@ -72,15 +78,17 @@ function formatPickupLabel(order: OrderRecord): string {
 }
 
 function toCardLine(item: OrderSnapshotItem, key: string): OrderCardLine {
-  const modifiers = item.modifiers.map(
-    (modifier) => `${modifier.modifierName} (+${modifier.priceDelta} ₽)`,
+  const modifiers = item.modifiers.map(({ modifierName, priceDelta }) =>
+    priceDelta === 0
+      ? modifierName
+      : `${modifierName}\u00a0(+${ORDER_PRICE_FORMAT.format(priceDelta)})`,
   );
 
   return {
     key,
     label: formatItemLabel(item),
     modifiers: modifiers.length === 0 ? null : modifiers.join(", "),
-    total: `${item.lineTotal} ₽`,
+    total: ORDER_PRICE_FORMAT.format(item.lineTotal),
   };
 }
 

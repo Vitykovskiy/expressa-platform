@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   OperatingSettingsRepository,
   SaveOperatingSettingsCommand,
@@ -40,19 +41,27 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
         );
       });
 
-      if (weeklyHoursUnchanged && before.slotCapacity === slotCapacity) {
+      const orderReminders =
+        command.settings.orderReminders ?? before.orderReminders;
+
+      if (
+        weeklyHoursUnchanged &&
+        before.slotCapacity === slotCapacity &&
+        isDeepStrictEqual(orderReminders, before.orderReminders)
+      ) {
         await client.query("COMMIT");
 
         return before;
       }
 
       const updated = await client.query<OperatingSettingsDatabaseRow>(
-        `UPDATE service_operating_settings SET weekly_hours = $1::jsonb, slot_capacity = $2, updated_at = $3, updated_by = $4 WHERE id = 1 RETURNING ${operatingSettingsProjection}`,
+        `UPDATE service_operating_settings SET weekly_hours = $1::jsonb, slot_capacity = $2, updated_at = $3, updated_by = $4, order_reminders = $5::jsonb WHERE id = 1 RETURNING ${operatingSettingsProjection}`,
         [
           JSON.stringify(weeklyHours),
           slotCapacity,
           command.occurredAt,
           command.actorId,
+          JSON.stringify(orderReminders),
         ],
       );
       const after = readOperatingSettings(updated.rows);

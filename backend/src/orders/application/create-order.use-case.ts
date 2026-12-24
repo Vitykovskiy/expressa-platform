@@ -4,6 +4,7 @@ import type {
   OrderUnitOfWork,
 } from "./order-unit-of-work.types";
 import type { OrderMetricsPort } from "./order-metrics.types";
+import { sendOrderNotification } from "./send-order-notification";
 import type { OrderNotificationPort } from "./order-notification-port.types";
 
 export class CreateOrderUseCase {
@@ -19,15 +20,13 @@ export class CreateOrderUseCase {
     if (!result.replayed) {
       this.metrics.recordOrderCreated();
 
-      void this.push
-        .execute({
-          recipient: "staff",
-          orderId: result.order.id,
-          number: result.order.number,
-          stage: "CREATED",
-          customerId: command.customerId,
-        })
-        .catch(() => undefined);
+      sendOrderNotification(this.push, {
+        recipient: "staff",
+        orderId: result.order.id,
+        number: result.order.number,
+        stage: "CREATED",
+        customerId: command.customerId,
+      });
     }
 
     return result;

@@ -1,3 +1,8 @@
+import type {
+  OptionSection,
+  OptionTree,
+  ProductRule,
+} from "./option-tree.types";
 import type { AccessTokenSource } from "../../shared/api/request.types";
 import type { CatalogPricedChoice } from "./catalog-pricing.types";
 
@@ -15,6 +20,8 @@ export interface CatalogChoice {
 }
 
 export interface CatalogProduct extends CatalogCategory {
+  readonly portionLabel: string | null;
+  readonly optionRules: readonly ProductRule[];
   readonly categoryId: string;
   readonly description: string;
   readonly imageId: string | null;
@@ -23,6 +30,9 @@ export interface CatalogProduct extends CatalogCategory {
 }
 
 export interface CatalogOption {
+  readonly isDefault: boolean;
+  readonly sectionId: string | null;
+  readonly inheritsPrice: boolean;
   readonly id: string;
   readonly groupId: string;
   readonly name: string;
@@ -32,6 +42,7 @@ export interface CatalogOption {
 
 export type CatalogDisplayMode = "buttons" | "picker";
 export interface CatalogModifierGroup {
+  readonly sections: readonly OptionSection[] | undefined;
   readonly displayMode: CatalogDisplayMode;
   readonly id: string;
   readonly name: string;
@@ -70,6 +81,7 @@ export type CatalogTarget =
     };
 
 export interface CatalogProductValues {
+  readonly optionRules: readonly ProductRule[];
   readonly name: string;
   readonly categoryId: string;
   readonly description?: string;
@@ -97,6 +109,7 @@ export type CatalogCommand =
     }
   | {
       readonly action: "save-group";
+      readonly tree: OptionTree;
       readonly target: CatalogTarget & { readonly kind: "group" | "new-group" };
       readonly name: string;
       readonly singleSelection: boolean;
@@ -137,14 +150,4 @@ export type CatalogWriteOutcome =
 export interface CatalogItemIdentity {
   readonly kind: "product" | "option";
   readonly id: string;
-}
-
-export interface CatalogListGroup {
-  readonly id: string;
-  readonly name: string;
-  readonly countLabel: string;
-  readonly items: readonly (CatalogItemIdentity & {
-    readonly name: string;
-    readonly priceLabel: string;
-  })[];
 }

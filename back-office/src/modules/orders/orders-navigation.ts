@@ -43,6 +43,8 @@ export function readOrdersIntent(query: LocationQuery): OrdersIntent {
 
   return {
     kind: "valid",
+    attention:
+      query.attention === "1" && number === undefined && stage === null,
     number: number ?? null,
     stage,
     orderId: orderId === undefined ? null : orderId.toLowerCase(),
@@ -55,6 +57,12 @@ export function ordersLocation(
   request: OrderNavigationRequest,
 ): RouteLocationRaw {
   const nextQuery = { ...query };
+
+  if (request.attention) {
+    nextQuery.attention = "1";
+  } else {
+    delete nextQuery.attention;
+  }
 
   for (const [key, value] of [
     ["number", request.number],

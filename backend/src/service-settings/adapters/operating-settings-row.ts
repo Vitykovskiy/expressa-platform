@@ -1,4 +1,5 @@
 import type { OperatingSettings } from "../domain/operating-settings.types";
+import { isOrderReminderSettings } from "../domain/order-reminders";
 import {
   pickupSlotMinutes,
   serviceTimeZone,
@@ -19,6 +20,7 @@ export function readOperatingSettings(
     rows.length !== 1 ||
     row === undefined ||
     !isWeeklyHours(row.weekly_hours) ||
+    !isOrderReminderSettings(row.order_reminders) ||
     typeof row.slot_capacity !== "number" ||
     (row.updated_at !== null &&
       (!(row.updated_at instanceof Date) ||
@@ -35,6 +37,7 @@ export function readOperatingSettings(
 
   return {
     weeklyHours: row.weekly_hours,
+    orderReminders: row.order_reminders,
     slotCapacity: row.slot_capacity,
     slotMinutes: pickupSlotMinutes,
     timeZone: serviceTimeZone,

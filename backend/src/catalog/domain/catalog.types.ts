@@ -1,3 +1,4 @@
+import type { OptionSection, ProductOptionRule } from "./option-tree.types";
 import type { modifierSelectionTypes } from "./catalog.constants";
 
 export type ModifierDisplayMode = "buttons" | "picker";
@@ -27,11 +28,14 @@ export type CatalogProductCandidate = {
 };
 
 export type CatalogV3ProductCandidate = CatalogProductCandidate & {
+  optionRules?: ProductOptionRule[];
   imageId: string | null;
   portionLabel: string | null;
 };
 
 export type CatalogModifierGroupCandidate = {
+  productId?: string;
+  sections?: OptionSection[];
   id: string;
   name: string;
   displayMode: ModifierDisplayMode;
@@ -43,6 +47,9 @@ export type CatalogModifierGroupCandidate = {
 };
 
 export type CatalogModifierOptionCandidate = {
+  productId?: string;
+  sectionId?: string | null;
+  inheritsPrice?: boolean;
   id: string;
   groupId: string;
   name: string;
@@ -54,6 +61,7 @@ export type CatalogModifierOptionCandidate = {
 };
 
 export type CatalogCategoryModifierGroupCandidate = {
+  productId?: string;
   categoryId: string;
   groupId: string;
   sortOrder: number;
@@ -77,6 +85,7 @@ export type CatalogV3Candidates = {
 };
 
 export type PublicMenuModifierGroup = {
+  sections?: OptionSection[];
   id: string;
   name: string;
   displayMode: ModifierDisplayMode;
@@ -87,6 +96,8 @@ export type PublicMenuModifierGroup = {
 };
 
 export type PublicMenuModifierOption = {
+  sectionId?: string | null;
+  sortOrder?: number;
   id: string;
   name: string;
   priceDelta: number;

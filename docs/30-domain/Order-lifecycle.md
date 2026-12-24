@@ -2,7 +2,7 @@
 title: "Жизненный цикл заказа"
 type: domain
 owner: root
-last_verified: 2026-08-11
+last_verified: 2026-12-22
 sources:
   - ../../backend/src/orders/domain/order-lifecycle.constants.ts
   - ../../backend/src/orders/adapters/postgres-order-lifecycle.repository.ts
@@ -56,8 +56,9 @@ and cancel eligible existing orders while ordering is restricted.
 ## Действия сотрудника и вместимость
 
 Команда `ready` из `ACCEPTED` атомарно сохраняет оба законных перехода с одним
-автором и временем, из `PREPARING` — один. Получателю отправляется одно
-итоговое best-effort push-уведомление после commit.
+автором и временем, из `PREPARING` — один. В этой же транзакции на каждую
+подписку покупателя ставится одно уведомление о готовности. Обработчик
+видит его после фиксации заказа. [Правила отправки](../20-architecture/ADR/ADR-021-order-push-queue.md).
 
 Настройки рабочих часов и вместимости применяются только к новым заказам и
 повторам. Распределение ближайшего десятиминутного окна текущего московского дня

@@ -14,6 +14,7 @@ import type {
   PublicMenuCategory,
   PublicMenuCategoryResponse,
   PublicMenuModifierOption,
+  PublicOptionSection,
   PublicMenuPriceChoice,
   PublicMenuProduct,
   PublicMenuResponse,
@@ -31,7 +32,7 @@ export function createPublicMenuApi(client: ApiRequestClient): PublicMenuApi {
   return {
     async getMenu(): Promise<PublicMenu> {
       const response = await client.request(
-        `${publicMenuPath}?optionLists=true`,
+        `${publicMenuPath}?optionLists=true&optionTree=true`,
         isPublicMenuResponse,
         { expectedStatus: 200, method: "GET" },
       );
@@ -114,7 +115,10 @@ function validModifierGroup(
     value.minSelect < 0 ||
     value.maxSelect < value.minSelect ||
     (value.selectionType === "single" && value.maxSelect !== 1) ||
-    !isArrayOf(value.options, isModifierOption)
+    !isArrayOf(value.options, isModifierOption) ||
+    (value.sections !== undefined &&
+      (!isArrayOf(value.sections, isSection) ||
+        !validSections(value.sections, value.options)))
   ) {
     return false;
   }
@@ -124,7 +128,8 @@ function validModifierGroup(
 
   if (
     availableOptions.length < value.minSelect ||
-    (value.minSelect > 0 &&
+    (value.sections === undefined &&
+      value.minSelect > 0 &&
       (defaultOptions.length < value.minSelect ||
         defaultOptions.length > value.maxSelect ||
         defaultOptions.some((option) => option.priceDelta !== 0)))
@@ -150,6 +155,8 @@ function isModifierOption(value: unknown): value is PublicMenuModifierOption {
     isRecord(value) &&
     isUuid(value.id) &&
     typeof value.name === "string" &&
+    (value.sectionId == null || isUuid(value.sectionId)) &&
+    (value.sortOrder === undefined || isNonNegativeInt32(value.sortOrder)) &&
     isNonNegativeInt32(value.priceDelta) &&
     typeof value.isDefault === "boolean" &&
     typeof value.isAvailable === "boolean"
@@ -203,4 +210,45 @@ function nullablePrice(value: unknown): value is number | null {
 
 function nullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
+}
+
+function isSection(value: unknown): value is PublicOptionSection {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    typeof value.name === "string" &&
+    (value.parentId === null || isUuid(value.parentId)) &&
+    isNonNegativeInt32(value.sortOrder) &&
+    (value.priceDelta === null || isNonNegativeInt32(value.priceDelta))
+  );
+}
+
+function validSections(
+  sections: PublicOptionSection[],
+  options: PublicMenuModifierOption[],
+): boolean {
+  const parents = new Map(sections.map((s) => [s.id, s.parentId]));
+
+  if (
+    parents.size !== sections.length ||
+    options.some((o) => o.sectionId != null && !parents.has(o.sectionId))
+  ) {
+    return false;
+  }
+
+  for (const section of sections) {
+    let id = section.parentId;
+    const seen = new Set<string>();
+
+    while (id !== null) {
+      if (!parents.has(id) || seen.has(id)) {
+        return false;
+      }
+
+      seen.add(id);
+      id = parents.get(id) ?? null;
+    }
+  }
+
+  return true;
 }

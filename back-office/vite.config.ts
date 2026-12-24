@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
@@ -35,6 +36,7 @@ function brandedManifest(source: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
+  const buildId = randomUUID();
   const { VITE_APP_ENV } = loadEnv(mode, process.cwd(), "VITE_APP_ENV");
   const namePrefix = APP_NAME_PREFIXES.get(VITE_APP_ENV) ?? "";
   const manifest = JSON.parse(
@@ -51,7 +53,34 @@ export default defineConfig(({ mode }) => {
   });
 
   return {
-    plugins: [vue(), brandedManifest(manifestSource)],
+    plugins: [
+      {
+        name: "expressa-build",
+        apply: "build",
+        transformIndexHtml() {
+          return [
+            {
+              tag: "meta",
+              attrs: { name: "expressa-build", content: buildId },
+              injectTo: "head",
+            },
+          ];
+        },
+        generateBundle(_, bundle) {
+          const assets = Object.keys(bundle).filter((path) =>
+            /^assets\/.+\.(js|css)$/.test(path),
+          );
+
+          this.emitFile({
+            type: "asset",
+            fileName: "build.json",
+            source: JSON.stringify({ id: buildId, assets }),
+          });
+        },
+      },
+      vue(),
+      brandedManifest(manifestSource),
+    ],
     define: {
       "import.meta.env.APP_VERSION": JSON.stringify(version),
       "import.meta.env.APP_NAME": JSON.stringify(appName),

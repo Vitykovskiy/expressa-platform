@@ -17,6 +17,10 @@ import type {
   StoredOtpChallenge,
 } from "../application/auth-repository.types";
 import type { LogoutPushSubscription } from "../application/logout.use-case.types";
+import type {
+  OtpDelivery,
+  OtpIntent,
+} from "../application/request-otp.use-case.types";
 import { SessionCreationUnavailableError } from "../application/otp-verification.errors";
 import {
   accountMembershipColumns,
@@ -48,18 +52,47 @@ class SessionIdConflictError extends Error {}
 
 class AuthRollbackFailedError extends AggregateError {}
 
-async function reserveOtpSecurityThrottle(
-  client: PoolClient,
-  phoneE164: string,
-  sourceId: string,
-  now: Date,
-): Promise<void> {
-  for (const [scope, key, limit] of [
+function otpQuotas({ phoneE164, sourceId }: OtpRequest) {
+  return [
     ["phone", phoneE164, otpSecurityPhoneLimit],
     ["source", sourceId, otpSecuritySourceLimit],
     ["provider", "sms", otpSecurityProviderLimit],
-  ] as const) {
-    await reserveOtpThrottleBucket(client, scope, key, limit, now);
+  ] as const;
+}
+
+// Продолжение входа читает квоты, но не расходует ни одну из них.
+async function readRetryAt(
+  client: PoolClient,
+  request: OtpRequest,
+  lastSentAt: Date,
+): Promise<Date> {
+  const result = await client.query<DatabaseRow>(
+    `SELECT max(t.window_started_at) AS blocked_since
+     FROM auth_otp_security_throttles t
+     JOIN (VALUES ($1, $2, $3::integer), ($4, $5, $6::integer), ($7, $8, $9::integer))
+       AS q(scope, key, max_attempts)
+       ON t.scope = q.scope AND t.throttle_key = q.key
+     WHERE t.attempts >= q.max_attempts`,
+    otpQuotas(request).flat(),
+  );
+  const blockedSince = parseRequiredRow(result.rows[0], (row) =>
+    readNullableDate(row, "blocked_since"),
+  );
+
+  return new Date(
+    Math.max(
+      lastSentAt.getTime() + otpResendIntervalMs,
+      blockedSince === null ? 0 : blockedSince.getTime() + otpSecurityWindowMs,
+    ),
+  );
+}
+
+async function reserveOtpSecurityThrottle(
+  client: PoolClient,
+  request: OtpRequest,
+): Promise<void> {
+  for (const [scope, key, limit] of otpQuotas(request)) {
+    await reserveOtpThrottleBucket(client, scope, key, limit, request.sentAt);
   }
 }
 
@@ -124,27 +157,50 @@ async function lockOtpPhone(
   ]);
 }
 
+async function describeActiveChallenge(
+  client: PoolClient,
+  request: OtpRequest,
+  challenge: DatabaseRow,
+): Promise<OtpChallengeReservation> {
+  const delivery = challenge.delivery;
+
+  return {
+    status: "active",
+    retryAt: await readRetryAt(client, request, readDate(challenge, "sent_at")),
+    expiresAt: readDate(challenge, "expires_at"),
+    delivery:
+      delivery === "sent" || delivery === "test" ? delivery : "unconfirmed",
+  };
+}
+
 async function reserveLockedChallenge(
   client: PoolClient,
   request: OtpRequest,
   draft: OtpChallengeDraft,
 ): Promise<OtpChallengeReservation> {
-  const { phoneE164, sentAt, sourceId } = request;
+  const { phoneE164, sentAt, intent } = request;
   const { challengeId, codeHash, expiresAt } = draft;
 
   const latest = await client.query<DatabaseRow>(
-    `SELECT sent_at
+    `SELECT sent_at, expires_at, delivery
      FROM otp_challenges
      WHERE phone_e164 = $1 AND consumed_at IS NULL AND attempts < $2
-     ORDER BY sent_at DESC
-     LIMIT 1`,
-    [phoneE164, otpMaxAttempts],
+       AND expires_at > $3
+     FOR UPDATE`,
+    [phoneE164, otpMaxAttempts, sentAt],
   );
   const latestChallenge = latest.rows[0];
 
   if (latestChallenge !== undefined) {
     const latestSentAt = readDate(latestChallenge, "sent_at");
     const elapsedMs = sentAt.getTime() - latestSentAt.getTime();
+
+    if (
+      intent === "continue" ||
+      (intent === "resend" && elapsedMs < otpResendIntervalMs)
+    ) {
+      return describeActiveChallenge(client, request, latestChallenge);
+    }
 
     if (elapsedMs < otpResendIntervalMs) {
       return {
@@ -157,23 +213,40 @@ async function reserveLockedChallenge(
     }
   }
 
-  await reserveOtpSecurityThrottle(client, phoneE164, sourceId, sentAt);
+  if (intent === "resend" && latestChallenge !== undefined) {
+    // Другой номер может одновременно израсходовать последнюю общую квоту.
+    // Откатываем только попытку выдачи, удерживая блокировку прежнего кода.
+    await client.query("SAVEPOINT otp_resend");
+    try {
+      await reserveOtpSecurityThrottle(client, request);
+    } catch (error) {
+      if (!(error instanceof OtpRateLimitedError)) {
+        throw error;
+      }
+
+      await client.query("ROLLBACK TO SAVEPOINT otp_resend");
+
+      return describeActiveChallenge(client, request, latestChallenge);
+    }
+  } else {
+    await reserveOtpSecurityThrottle(client, request);
+  }
+
   await client.query(
     `UPDATE otp_challenges
      SET consumed_at = GREATEST($2, sent_at)
      WHERE phone_e164 = $1 AND consumed_at IS NULL`,
     [phoneE164, sentAt],
   );
-  const result = await client.query<DatabaseRow>(
+  await client.query(
     `INSERT INTO otp_challenges (id, phone_e164, code_hash, expires_at, sent_at)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, code_hash, expires_at, consumed_at, sent_at, attempts`,
+     VALUES ($1, $2, $3, $4, $5)`,
     [challengeId, phoneE164, codeHash, expiresAt, sentAt],
   );
 
   return {
     status: "created",
-    challenge: parseRequiredRow(result.rows[0], parseOtpChallenge),
+    retryAt: await readRetryAt(client, request, sentAt),
   };
 }
 
@@ -229,6 +302,7 @@ export class PostgresAuthRepository implements AuthRepository {
     sentAt: Date,
     challengeId: string,
     sourceId = "direct",
+    intent?: OtpIntent,
   ): Promise<OtpChallengeReservation> {
     return withOtpRateLimit(() =>
       this.withTransaction(async (client) => {
@@ -236,11 +310,26 @@ export class PostgresAuthRepository implements AuthRepository {
 
         return reserveLockedChallenge(
           client,
-          { phoneE164, sentAt, sourceId },
+          { phoneE164, sentAt, sourceId, intent },
           { challengeId, codeHash, expiresAt },
         );
       }),
     );
+  }
+
+  async confirmOtpDelivery(
+    challengeId: string,
+    delivery: Exclude<OtpDelivery, "unconfirmed">,
+  ): Promise<boolean> {
+    // Запоздавшее подтверждение относится только к первоначальной выдаче.
+    const result = await this.pool.query(
+      `UPDATE otp_challenges SET delivery = $2
+       WHERE id = $1 AND consumed_at IS NULL AND expires_at > clock_timestamp()
+         AND attempts < $3`,
+      [challengeId, delivery, otpMaxAttempts],
+    );
+
+    return result.rowCount === 1;
   }
 
   async invalidateOtpChallenge(challengeId: string, now: Date): Promise<void> {

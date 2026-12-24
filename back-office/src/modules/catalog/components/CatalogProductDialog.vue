@@ -1,6 +1,7 @@
 <template>
   <OperationsModal
-    class="catalog-product-dialog"
+    class="catalog-dialog catalog-product-dialog"
+    :width="576"
     :open="props.open"
     :title="title"
     :persistent="props.pending"
@@ -24,25 +25,26 @@
       :aria-busy="props.pending"
       @submit.prevent="requestSave"
     >
-      <OperationsInput
-        v-if="showParentBeforeName"
-        :label="parentLabel"
-        type="select"
-        :model-value="props.draft.categoryId"
-        :options="categoryOptions"
-        :disabled="parentSelectionDisabled"
-        required
-        @update:model-value="emitDraftField('categoryId', $event)"
-      />
-      <OperationsInput
-        :label="nameLabel"
-        :model-value="props.draft.name"
-        :disabled="props.pending"
-        :placeholder="namePlaceholder"
-        required
-        autocomplete="off"
-        @update:model-value="emitDraftField('name', $event)"
-      />
+      <div class="catalog-product-form__identity">
+        <CatalogSelect
+          :label="parentLabel"
+          placeholder="Выберите категорию"
+          :model-value="props.draft.categoryId"
+          :options="categoryOptions"
+          :disabled="parentSelectionDisabled"
+          required
+          @update:model-value="emitDraftField('categoryId', $event)"
+        />
+        <OperationsInput
+          :label="nameLabel"
+          :model-value="props.draft.name"
+          :disabled="props.pending"
+          :placeholder="namePlaceholder"
+          required
+          autocomplete="off"
+          @update:model-value="emitDraftField('name', $event)"
+        />
+      </div>
       <OperationsInput
         v-if="!props.isOption"
         label="Описание"
@@ -60,109 +62,134 @@
         @update:image="emitDraftField('image', $event)"
         @update:checking="imageChecking = $event"
       />
-      <OperationsInput
-        v-if="!showParentBeforeName"
-        :label="parentLabel"
-        type="select"
-        :model-value="props.draft.categoryId"
-        :options="categoryOptions"
-        :disabled="parentSelectionDisabled"
-        required
-        @update:model-value="emitDraftField('categoryId', $event)"
-      />
-      <OperationsToggle
-        v-if="!props.isOption"
-        label="Размеры"
-        :model-value="props.draft.hasSizes"
-        :disabled="props.pending"
-        @update:model-value="emitDraftField('hasSizes', $event)"
-      />
-      <div
-        v-if="showChoicePrices"
-        class="catalog-product-form__sizes"
-        role="group"
-        aria-label="Цены по размерам"
-      >
-        <div
-          v-for="(choice, index) in props.draft.choices"
-          :key="choice.key"
-          class="catalog-product-form__size-row"
-          role="group"
-          :aria-label="`Размер ${index + 1}`"
-        >
-          <OperationsInput
-            label="Размер"
-            :hide-label="index > 0"
-            :model-value="choice.label"
+      <section class="pricing" aria-label="Цены товара">
+        <div class="pricing__header">
+          <strong>{{ showChoicePrices ? "Цены" : "Цена, ₽" }}</strong>
+          <CatalogChoice
+            v-if="!props.isOption"
+            kind="switch"
+            label="По размерам"
+            :model-value="props.draft.hasSizes"
             :disabled="props.pending"
-            :invalid="isInvalidChoiceLabel(choice.label)"
-            :described-by="
-              isInvalidChoiceLabel(choice.label) ? sizeErrorId : undefined
-            "
-            placeholder="220 мл"
-            required
-            autocomplete="off"
-            @update:model-value="updateChoice(choice.key, 'label', $event)"
+            @update:model-value="emitDraftField('hasSizes', $event)"
           />
-          <OperationsInput
-            label="Цена, ₽"
-            :hide-label="index > 0"
-            inputmode="decimal"
-            :model-value="choice.price"
-            :disabled="props.pending"
-            :invalid="isInvalidPrice(choice.price.trim())"
-            :described-by="
-              isInvalidPrice(choice.price.trim()) ? priceErrorId : undefined
-            "
-            required
-            @update:model-value="updateChoice(choice.key, 'price', $event)"
-          />
-          <button
-            class="catalog-product-form__remove-size"
-            type="button"
-            :aria-label="`Удалить размер ${choice.label || index + 1}`"
-            :disabled="props.pending"
-            @click="removeChoice(choice.key)"
-          >
-            <img :src="CATALOG_DELETE_ICON" alt="" />
-          </button>
         </div>
-        <p
-          v-if="sizeError"
-          :id="sizeErrorId"
-          class="catalog-product-form__error"
-          role="status"
+        <div
+          v-if="showChoicePrices"
+          class="catalog-product-form__sizes"
+          role="group"
+          aria-label="Цены по размерам"
         >
-          {{ sizeError }}
-        </p>
-        <OperationsButton
-          class="catalog-product-form__add-size"
-          label="Добавить размер"
-          kind="secondary"
-          compact
+          <div
+            v-for="(choice, index) in props.draft.choices"
+            :id="formId + choice.key"
+            :key="choice.key"
+            class="catalog-product-form__size-row"
+            role="group"
+            :aria-label="`Размер ${index + 1}`"
+          >
+            <OperationsInput
+              label="Размер"
+              :hide-label="index > 0"
+              :model-value="choice.label"
+              :disabled="props.pending"
+              :invalid="isInvalidChoiceLabel(choice.label)"
+              :described-by="
+                isInvalidChoiceLabel(choice.label) ? sizeErrorId : undefined
+              "
+              placeholder="220 мл"
+              required
+              autocomplete="off"
+              @update:model-value="updateChoice(choice.key, 'label', $event)"
+            />
+            <OperationsInput
+              label="Цена, ₽"
+              :hide-label="index > 0"
+              inputmode="numeric"
+              placeholder="250"
+              :model-value="choice.price"
+              :disabled="props.pending"
+              :invalid="isInvalidPrice(choice.price.trim())"
+              :described-by="
+                isInvalidPrice(choice.price.trim())
+                  ? priceErrorId + choice.key
+                  : undefined
+              "
+              required
+              @update:model-value="updateChoice(choice.key, 'price', $event)"
+            />
+            <button
+              v-if="
+                props.draft.choices.length > 1 || choice.label || choice.price
+              "
+              class="catalog-icon-button remove"
+              title="Удалить размер"
+              type="button"
+              :aria-label="`Удалить размер ${choice.label || index + 1}`"
+              :disabled="props.pending"
+              @click="removeChoice(choice.key)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 22 22">
+                <path d="m5.5 5.5 11 11m0-11-11 11" />
+              </svg>
+            </button>
+            <p
+              v-if="isInvalidPrice(choice.price.trim())"
+              :id="priceErrorId + choice.key"
+              role="status"
+              class="catalog-product-form__error"
+            >
+              {{ priceMessage(choice.price.trim()) }}
+            </p>
+          </div>
+          <p
+            v-if="sizeError"
+            :id="sizeErrorId"
+            class="catalog-product-form__error"
+            role="status"
+          >
+            {{ sizeError }}
+          </p>
+          <OperationsButton
+            class="catalog-add catalog-product-form__add-size"
+            label="Добавить размер"
+            kind="secondary"
+            compact
+            :disabled="props.pending"
+            @click="addChoice"
+          />
+        </div>
+        <OperationsInput
+          v-else
+          label="Цена, ₽"
+          hide-label
+          inputmode="numeric"
+          :model-value="props.draft.price"
           :disabled="props.pending"
-          @click="addChoice"
+          :invalid="invalidPrice"
+          :described-by="invalidPrice ? priceErrorId : undefined"
+          placeholder="Введите цену"
+          required
+          @update:model-value="emitDraftField('price', $event)"
         />
-      </div>
-      <OperationsInput
-        v-else
-        label="Цена, ₽"
-        inputmode="decimal"
-        :model-value="props.draft.price"
+        <p
+          v-if="!showChoicePrices && invalidPrice"
+          :id="priceErrorId"
+          role="status"
+          class="catalog-product-form__error"
+        >
+          {{ priceMessage(props.draft.price) }}
+        </p>
+      </section>
+      <ProductOptionRules
+        v-if="!props.isOption && props.catalog && props.draft.categoryId"
+        :key="props.draft.categoryId"
+        :catalog="props.catalog"
+        :category-id="props.draft.categoryId"
+        :rules="props.draft.optionRules"
         :disabled="props.pending"
-        :invalid="invalidPrice"
-        :described-by="invalidPrice ? priceErrorId : undefined"
-        placeholder="Введите цену"
-        required
-        @update:model-value="emitDraftField('price', $event)"
+        @change="emitDraftField('optionRules', $event)"
       />
-      <p
-        v-if="invalidPrice"
-        :id="priceErrorId"
-        class="catalog-product-form__error"
-      >
-        Укажите цену целым числом от 0 до 2147483647.
-      </p>
     </form>
     <template #actions>
       <OperationsButton
@@ -184,8 +211,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, useId } from "vue";
-import { MAX_CATALOG_CHOICE_LABEL_LENGTH } from "../catalog.constants";
+import { computed, nextTick, shallowRef, useId } from "vue";
+import {
+  MAX_CATALOG_CHOICE_LABEL_LENGTH,
+  MAX_CATALOG_MONEY,
+} from "../catalog.constants";
 import {
   createEmptyChoiceDraft,
   findDuplicateChoiceLabels,
@@ -196,10 +226,11 @@ import {
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
-import OperationsToggle from "../../../shared/ui/operations/OperationsToggle.vue";
+import CatalogChoice from "./CatalogChoice.vue";
 import CatalogDialogHeader from "./CatalogDialogHeader.vue";
+import ProductOptionRules from "./ProductOptionRules.vue";
 import CatalogProductImageField from "./CatalogProductImageField.vue";
-import { CATALOG_DELETE_ICON } from "./CatalogEditor.constants";
+import CatalogSelect from "./CatalogSelect.vue";
 import type { CatalogProductDraft } from "../catalog-editor.types";
 import type {
   CatalogProductDialogEmits,
@@ -238,12 +269,8 @@ const parentLabel = computed(() => {
     return "Группа опций";
   }
 
-  return isEditing.value ? "Категория" : "Категория / группа опций";
+  return "Категория товаров";
 });
-
-const showParentBeforeName = computed(
-  () => !isEditing.value && !props.isOption,
-);
 
 const parentSelectionDisabled = computed(
   () => props.pending || (isEditing.value && props.isOption),
@@ -271,11 +298,7 @@ const sizeError = computed(() => {
 });
 
 const priceErrorId = useId();
-const invalidPrice = computed(() =>
-  showChoicePrices.value
-    ? props.draft.choices.some((choice) => isInvalidPrice(choice.price.trim()))
-    : isInvalidPrice(props.draft.price),
-);
+const invalidPrice = computed(() => isInvalidPrice(props.draft.price));
 
 const saveLabel = computed(() => {
   if (props.pending) {
@@ -290,7 +313,6 @@ const saveDisabled = computed(
 );
 
 const categoryOptions = computed(() => [
-  { value: "", label: "Выберите категорию или группу", disabled: true },
   ...props.categories.map((option) => ({
     ...option,
     label:
@@ -315,6 +337,16 @@ function isInvalidPrice(value: string) {
   return value !== "" && parseCatalogMoney(value) === null;
 }
 
+function priceMessage(value: string) {
+  if (/^\d+$/.test(value)) {
+    return `Максимальная цена — ${MAX_CATALOG_MONEY.toLocaleString("ru-RU")} ₽.`;
+  }
+
+  return value.startsWith("-")
+    ? "Цена не может быть отрицательной."
+    : "Введите цену в целых рублях, например 250.";
+}
+
 function isInvalidChoiceLabel(value: string) {
   const label = normalizeCatalogChoiceLabel(value);
 
@@ -336,14 +368,34 @@ function updateChoice(
   emitDraftField("choices", choices);
 }
 
+async function focusField(key: string) {
+  await nextTick();
+  globalThis.document
+    .getElementById(formId + key)
+    ?.querySelector("input")
+    ?.focus();
+}
+
 function addChoice() {
-  emitDraftField("choices", [...props.draft.choices, createEmptyChoiceDraft()]);
+  const choice = createEmptyChoiceDraft();
+
+  emitDraftField("choices", [...props.draft.choices, choice]);
+  void focusField(choice.key);
 }
 
 function removeChoice(choiceKey: string) {
   const choices = props.draft.choices.filter(
     (choice) => choice.key !== choiceKey,
   );
+
+  if (!choices.length) {
+    const empty = createEmptyChoiceDraft();
+
+    emitDraftField("choices", [empty]);
+    void focusField(empty.key);
+
+    return;
+  }
 
   emitDraftField("choices", choices);
 }
@@ -378,54 +430,71 @@ function requestClose() {
 .catalog-product-form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
 }
-/* Цель нажатия исходных действий и переключателя сохраняется в 44px. */
-:global(.catalog-product-dialog .operations-button),
-:global(.catalog-product-dialog .catalog-dialog-header__delete),
-:global(.catalog-product-dialog .operations-toggle__control) {
-  min-height: 44px;
-  min-width: 44px;
+.catalog-product-form__identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
-/* Исходные размеры, интервалы и типографика ценовых строк не имеют токенов. */
-.catalog-product-form__sizes {
+@media (min-width: 551px) {
+  .catalog-product-form__identity {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  /* У OperationsInput нет настройки числа строк. В верхней части
+     карточки оставляем две строки и ручное растягивание поля. */
+  .catalog-product-form :deep(.operations-field__input--textarea) {
+    height: 62px;
+  }
+}
+.pricing {
+  border-radius: 14px;
+  background: var(--color-background);
+  padding: 4px 14px 14px;
+  min-width: 0;
+}
+.pricing__header {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-size);
+  gap: 8px;
+}
+.pricing__header strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.catalog-product-form__sizes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
 }
 .catalog-product-form__size-row {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) var(--control-size);
   align-items: end;
-  gap: 8px;
+  column-gap: 8px;
+  margin-right: -8px;
 }
-.catalog-product-form__add-size {
-  align-self: flex-start;
+.catalog-product-form__sizes .catalog-product-form__add-size {
+  width: 100%;
+  margin-top: 4px;
+  background: var(--color-surface);
 }
-.catalog-product-form__remove-size {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 8px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+.catalog-product-form__size-row .catalog-product-form__error {
+  grid-column: 1 / -1;
+  margin-right: 8px;
 }
-.catalog-product-form__remove-size:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
-}
-.catalog-product-form__remove-size:focus-visible {
-  outline: 2px solid var(--color-primary);
-  border-radius: var(--radius-control);
+.pricing .catalog-product-form__error {
+  margin-top: 6px;
 }
 /* Типографика исходной ошибки локальна; цвет принадлежит теме. */
 .catalog-product-form__error {
   margin: 0;
-  color: var(--color-danger);
+  color: color-mix(in srgb, var(--color-danger) 78%, var(--color-foreground));
   font-size: 13px;
   line-height: 19.5px;
 }

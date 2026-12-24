@@ -105,6 +105,7 @@ export class AuthController {
       return await this.requestOtp.execute(
         body.phone,
         getOtpRequestSource(request),
+        body.intent,
       );
     } catch (error) {
       if (error instanceof OtpRateLimitedError) {
@@ -316,7 +317,12 @@ function getOtpRequestSource(request: Request | undefined): string {
 }
 
 function assertRequestOtpBody(body: RequestOtpDto): void {
-  if (typeof body?.phone !== "string") {
+  if (
+    typeof body?.phone !== "string" ||
+    (body.intent !== undefined &&
+      body.intent !== "continue" &&
+      body.intent !== "resend")
+  ) {
     throw new BadRequestException(authErrorResponses.validation);
   }
 }

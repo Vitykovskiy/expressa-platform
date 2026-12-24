@@ -2,12 +2,26 @@ import snowAnimation from "./assets/startup-kiosk.gif";
 import {
   reducedMotionQuery,
   startupCycleDurationMs,
+  startupSessionKey,
   startupFadeDurationMs,
 } from "./startup-splash.constants";
 
 let firstCycle = Promise.resolve();
 
 export function startStartupSplash(): void {
+  try {
+    if (sessionStorage.getItem(startupSessionKey)) {
+      document.getElementById("startup-splash-artwork")?.remove();
+
+      return;
+    }
+
+    sessionStorage.setItem(startupSessionKey, "1");
+  } catch {
+    // При закрытом хранилище запуск приложения всё равно должен завершиться.
+  }
+
+  document.getElementById("startup-splash-artwork")?.removeAttribute("hidden");
   firstCycle = playFirstCycle();
 }
 
@@ -22,7 +36,10 @@ export async function dismissStartupSplash(): Promise<void> {
     return;
   }
 
-  if (!window.matchMedia(reducedMotionQuery).matches) {
+  if (
+    document.getElementById("startup-splash-artwork") &&
+    !window.matchMedia(reducedMotionQuery).matches
+  ) {
     await splash.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: startupFadeDurationMs,
       easing: "ease-out",

@@ -6,6 +6,7 @@ import {
   SETTINGS_WEEKDAYS,
 } from "./settings.constants";
 import type { DailyHours, SettingsDraft } from "./settings.types";
+import { mapReminderFields, reminderErrors } from "./reminder-settings";
 
 function validateHours(day: DailyHours) {
   const opensAt = !SETTINGS_TIME_PATTERN.test(day.opensAt);
@@ -67,6 +68,13 @@ export function parseSettingsCapacity(text: string): number | null {
 }
 
 export function validateSettingsDraft(draft: SettingsDraft) {
+  const reminders = draft.orderReminders;
+  const orderReminders = reminders
+    ? mapReminderFields((key) =>
+        /^\d+$/.test(reminders[key]) ? Number(reminders[key]) : NaN,
+      )
+    : null;
+  const errors = orderReminders ? reminderErrors(orderReminders) : {};
   const slotCapacity = parseSettingsCapacity(draft.slotCapacity);
   const hours = draft.weeklyHours.map(validateHours);
   const hoursValid =
@@ -75,11 +83,16 @@ export function validateSettingsDraft(draft: SettingsDraft) {
 
   return {
     input:
-      hoursValid && slotCapacity !== null
-        ? { weeklyHours: draft.weeklyHours, slotCapacity }
+      hoursValid && slotCapacity !== null && !Object.keys(errors).length
+        ? {
+            weeklyHours: draft.weeklyHours,
+            slotCapacity,
+            ...(orderReminders && { orderReminders }),
+          }
         : null,
     errors: {
       hours,
+      reminders: errors,
       capacity: slotCapacity === null ? SETTINGS_MESSAGES.invalidCapacity : "",
     },
   };

@@ -56,7 +56,7 @@
           <span class="photo-field__title">{{ uploadLabel }}</span>
           <span :id="hintId" class="photo-field__hint">
             JPEG, PNG или WebP до 8&nbsp;МБ<br />
-            До 40&nbsp;Мп · Рекомендуем 3:2
+            До 40&nbsp;Мп, рекомендуем 3:2
           </span>
         </span>
       </button>
@@ -185,7 +185,7 @@ function describeImage(blob: Blob): string {
       ? `${Math.max(1, Math.round(kilobytes))}\u00a0КБ`
       : `${(kilobytes / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}\u00a0МБ`;
 
-  return `${format} · ${size}`;
+  return `${format}, ${size}`;
 }
 
 function setChecking(checking: boolean) {

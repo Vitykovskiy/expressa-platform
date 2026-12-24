@@ -6,7 +6,14 @@ export function useOtpClock() {
   const sampledAt = shallowRef(getSessionDependencies().now());
   const timer = setInterval(refreshClock, 1000);
 
-  onBeforeUnmount(() => clearInterval(timer));
+  window.addEventListener("pageshow", refreshClock);
+  document.addEventListener("visibilitychange", refreshClock);
+
+  onBeforeUnmount(() => {
+    clearInterval(timer);
+    window.removeEventListener("pageshow", refreshClock);
+    document.removeEventListener("visibilitychange", refreshClock);
+  });
 
   function refreshClock(): number {
     const now = getSessionDependencies().now();

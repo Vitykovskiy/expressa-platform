@@ -2,6 +2,7 @@ export interface AuthCardProps {
   readonly isPhoneEntry: boolean;
   readonly phone: string;
   readonly code: string;
+  readonly deliveryMessage: string;
   readonly phoneInvalid: boolean;
   readonly codeInvalid: boolean;
   readonly entryError: string;

@@ -1,11 +1,12 @@
-import type { AuthApi } from "@/shared/api/auth.api.types";
+import type { AuthApi, OtpRequestMetadata } from "@/shared/api/auth.api.types";
 
 export type SessionStatus = "unknown" | "anonymous" | "authenticated";
 
 export interface OtpRequestState {
   expiresAt: number | null;
   cooldownUntil: number;
-  deliveryUnconfirmed: boolean;
+  delivery: OtpRequestMetadata["delivery"] | null;
+  reused: boolean;
 }
 
 export interface CustomerSessionProfile {

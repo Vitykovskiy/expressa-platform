@@ -1,23 +1,23 @@
 ---
 title: "Источники инструкций для агента"
-description: Условия создания раздела инструкций и процессов агентов.
+description: Где найти правила проекта и приложений Expressa.
 type: guide
 owner: root
-last_verified: 2026-08-11
+last_verified: 2026-12-22
 sources:
   - ../../AGENTS.md
 area: agents
 status: current
 tags: [expressa, agents, instructions]
-updated: 2026-07-27
+updated: 2026-12-22
 knowledge_role: navigation
 scope: system
 ---
 
 # Источники инструкций для агента
 
-Автоматически применимые ограничения принадлежат [корневому AGENTS.md](../../AGENTS.md) и локальным правилам: [backend](../../backend/AGENTS.md), [front-office](../../front-office/AGENTS.md), [back-office](../../back-office/AGENTS.md). Эта нота служит навигацией и не копирует их условия.
+Общие ограничения задаёт [корневой AGENTS.md](../../AGENTS.md). Правила приложений находятся в [backend](../../backend/AGENTS.md), [front-office](../../front-office/AGENTS.md) и [back-office](../../back-office/AGENTS.md).
 
-Для задачи используйте [индекс требований разработки](../80-conventions/INDEX.md); роли, применимость и состояние процесса описаны в [агентной системе](../80-conventions/Agent-system.md). Краткий вход — [llms.txt](../../llms.txt), роли предметных источников — [правила чтения](../00-meta/How-to-use-this-vault.md).
+Краткая карта проекта — [llms.txt](../../llms.txt). [Индекс требований](../80-conventions/INDEX.md) помогает найти нормы по виду изменения, [правила чтения](../00-meta/How-to-use-this-vault.md) объясняют назначение источников. Передача и продолжение задач описаны в [агентной системе](../80-conventions/Agent-system.md).
 
-Global skills находятся вне репозитория и читаются по актуальным путям клиента. Проект не содержит их копий; пример из skill не становится командой Expressa без проверки по manifest, коду или поддерживаемой инструкции.
+Проект не требует вызова скиллов. Локальная памятка по Vue и Vuetify доступна по явному вызову `$expressa-vue`. Требования к коду собраны в [правилах Vue](../40-quality/Vue-code-style.md).

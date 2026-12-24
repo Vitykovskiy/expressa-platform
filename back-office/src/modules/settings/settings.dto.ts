@@ -2,6 +2,7 @@ import { isApiTimestamp } from "../../shared/api/timestamp";
 import { serviceTimeZone } from "../../shared/service-time.constants";
 import { hasValidCapacity, isWeeklyHours } from "./settings.validation";
 import type { OperatingSettingsDto } from "./settings.dto.types";
+import { isReminderSettings } from "./reminder-settings";
 
 export function isSettingsDto(value: unknown): value is OperatingSettingsDto {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -13,7 +14,8 @@ export function isSettingsDto(value: unknown): value is OperatingSettingsDto {
     !isWeeklyHours(value.weeklyHours) ||
     !("slotCapacity" in value) ||
     typeof value.slotCapacity !== "number" ||
-    !hasValidCapacity(value.slotCapacity)
+    !hasValidCapacity(value.slotCapacity) ||
+    ("orderReminders" in value && !isReminderSettings(value.orderReminders))
   ) {
     return false;
   }

@@ -9,6 +9,7 @@ import type { OrderSnapshotItem } from "../domain/order.types";
 import type { OrderQueueView } from "../domain/order-metadata.types";
 
 export type ListOrdersQuery = {
+  date?: string;
   stage?: OrderStage;
   number?: string;
   view?: OrderQueueView;
@@ -46,5 +47,9 @@ export interface OrderTransitionUnitOfWork {
 }
 
 export interface ActiveCustomerOrdersReader {
+  listActiveForCustomer(
+    customerId: string,
+    tracked: readonly string[],
+  ): Promise<readonly CustomerOrder[]>;
   countActiveForCustomer(customerId: string): Promise<number>;
 }

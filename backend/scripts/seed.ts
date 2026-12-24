@@ -41,6 +41,7 @@ async function seedCatalog(client: PoolClient): Promise<void> {
       modifierGroup.maxSelect,
       modifierGroup.isActive,
       modifierGroup.displayMode ?? "buttons",
+      modifierGroup.sections ? JSON.stringify(modifierGroup.sections) : null,
     ]);
   }
 
@@ -78,11 +79,10 @@ async function seedCatalog(client: PoolClient): Promise<void> {
   }
 
   for (const group of catalogSeed.modifierGroups) {
-    const options = normalizeModifierDefaults(
-      catalogSeed.modifierOptions.filter(
-        (option) => option.groupId === group.id,
-      ),
+    const source = catalogSeed.modifierOptions.filter(
+      (option) => option.groupId === group.id,
     );
+    const options = group.sections ? source : normalizeModifierDefaults(source);
 
     for (const modifierOption of options) {
       await client.query(modifierOptionUpsertSql, [
@@ -93,8 +93,16 @@ async function seedCatalog(client: PoolClient): Promise<void> {
         modifierOption.sortOrder,
         modifierOption.isDefault,
         modifierOption.isAvailable,
+        modifierOption.sectionId ?? null,
       ]);
     }
+  }
+
+  for (const link of catalogSeed.productModifierGroups) {
+    await client.query(
+      "INSERT INTO product_modifier_groups (product_id, group_id, sort_order) VALUES ($1, $2, $3) ON CONFLICT (product_id, group_id) DO UPDATE SET sort_order = EXCLUDED.sort_order",
+      [link.productId, link.groupId, link.sortOrder],
+    );
   }
 
   for (const categoryModifierGroup of catalogSeed.categoryModifierGroups) {

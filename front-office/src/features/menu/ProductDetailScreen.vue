@@ -21,93 +21,65 @@
             {{ product.name }}
           </h1>
           <p
-            v-if="total !== null"
+            v-if="headerTotal !== null"
             class="product-detail__total"
             aria-live="polite"
           >
-            {{ formatRubles(total) }}
+            {{ formatRubles(headerTotal) }}
           </p>
         </div>
       </header>
 
       <div class="product-detail__content">
         <p v-if="description" class="product-detail__description">
-          {{ product.description }}
+          {{ description }}
         </p>
         <p v-if="product.portionLabel" class="product-detail__description">
           {{ product.portionLabel }}
         </p>
 
-        <fieldset
-          v-if="product.priceChoices.length"
-          class="product-detail__options"
-          aria-label="Размер / порция"
-        >
-          <div class="product-detail__choices">
-            <ui-btn
-              v-for="choice in product.priceChoices"
-              :key="choice.id"
-              class="product-detail__choice product-detail__choice--size"
-              :class="{
-                'product-detail__choice--selected':
-                  configuration.selectedPriceChoiceId === choice.id,
-                'product-detail__choice--unavailable': !choice.isAvailable,
-              }"
-              type="button"
-              :aria-pressed="configuration.selectedPriceChoiceId === choice.id"
-              :disabled="!canConfigure || !choice.isAvailable"
-              @click="selectPriceChoice(choice.id)"
-            >
-              {{ choice.portionLabel }} · {{ formatRubles(choice.price) }}
-            </ui-btn>
-          </div>
-        </fieldset>
-
-        <fieldset
-          v-for="group in product.modifierGroups"
-          :key="group.id"
-          class="product-detail__options"
-          :aria-label="group.name"
-        >
-          <ProductOptionPicker
-            :group="group"
-            :selected="getSelectedOptionIds(configuration, group.id)"
-            :disabled="!canConfigure"
+        <div v-if="hasOptions" class="product-detail__settings">
+          <fieldset
+            v-if="priceChoices.length"
+            class="product-detail__sizes"
+            aria-label="Размер / порция"
           >
             <div class="product-detail__choices">
               <ui-btn
-                v-for="option in group.options"
-                :key="option.id"
+                v-for="choice in priceChoices"
+                :key="choice.id"
+                class="product-detail__choice"
                 type="button"
-                :class="{
-                  'product-detail__choice--selected': isOptionSelected(
-                    group.id,
-                    option.id,
-                  ),
-                }"
-                class="product-detail__choice product-detail__choice--addon"
-                :aria-pressed="isOptionSelected(group.id, option.id)"
-                :disabled="
-                  !canConfigure ||
-                  isOptionDisabled(group.id, option.id, option.isAvailable)
-                "
-                @click="toggleOption(group.id, option.id)"
+                :aria-pressed="choice.selected"
+                :disabled="choice.disabled"
+                @click="selectPriceChoice(choice.id)"
               >
-                {{ option.name }}
-                <template v-if="option.priceDelta > 0">
-                  <span
-                    v-if="group.displayMode === 'picker'"
-                    class="product-detail__choice-price"
-                    >+{{ formatRubles(option.priceDelta) }}</span
-                  >
-                  <template v-else>
-                    · {{ formatRubles(option.priceDelta) }}</template
-                  >
-                </template>
+                <span>{{ choice.portionLabel }}</span>
+                <span class="product-detail__choice-price">{{
+                  formatRubles(choice.price)
+                }}</span>
               </ui-btn>
             </div>
-          </ProductOptionPicker>
-        </fieldset>
+          </fieldset>
+          <div
+            v-for="section in modifierSections"
+            :key="section.id"
+            class="product-detail__section"
+            :class="{ 'product-detail__addons': section.addons }"
+          >
+            <p v-if="section.addons" class="product-detail__addons-title">
+              Добавки
+            </p>
+            <ProductOptionPicker
+              v-for="{ group, selectedIds } in section.groups"
+              :key="group.id"
+              :group="group"
+              :selected="selectedIds"
+              :disabled="!canConfigure"
+              @select="toggleOption(group.id, $event)"
+            />
+          </div>
+        </div>
       </div>
     </div>
 
@@ -128,7 +100,10 @@
         <ui-icon-btn
           type="button"
           aria-label="Увеличить количество"
-          :disabled="!canConfigure"
+          :disabled="
+            !canConfigure ||
+            configuration.quantity >= maximumCartPositionQuantity
+          "
           @click="setQuantity(configuration.quantity + 1)"
         >
           <Plus :size="16" :stroke-width="3" aria-hidden="true" />
@@ -142,12 +117,12 @@
         :loading="props.submitPending"
         @click="submit"
       >
-        <ShoppingCart :size="17" :stroke-width="2.5" aria-hidden="true" />
         <span class="product-detail__submit-label">
+          <ShoppingCart :size="17" :stroke-width="2.5" aria-hidden="true" />
           {{ actionLabel }}
-          <template v-if="total !== null">
-            · {{ formatRubles(total) }}</template
-          >
+        </span>
+        <span v-if="total !== null" class="product-detail__submit-price">
+          {{ formatRubles(total) }}
         </span>
       </ui-btn>
     </footer>
@@ -168,10 +143,12 @@ import {
   isProductConfigurationValid,
   setProductConfigurationQuantity,
 } from "@/entities/customer/model/product-configuration";
+import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import { minimumProductConfigurationQuantity } from "@/entities/customer/model/product-configuration.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import {
   createProductConfiguration,
+  isAddonGroup,
   selectProductConfigurationPriceChoice,
   toCartItemDraft,
   toggleProductConfigurationOption,
@@ -179,6 +156,7 @@ import {
 import type {
   ProductDetailScreenEmits,
   ProductDetailScreenProps,
+  ProductOptionSection,
 } from "./ProductDetailScreen.types";
 
 const props = defineProps<ProductDetailScreenProps>();
@@ -186,9 +164,16 @@ const props = defineProps<ProductDetailScreenProps>();
 const emit = defineEmits<ProductDetailScreenEmits>();
 const { notify } = useCustomerNotifications();
 
-const configuration = ref(createInitialConfiguration());
+const configuration = ref(
+  createProductConfiguration(props.product, props.cartItem),
+);
 const total = computed(() =>
   getProductConfigurationLineTotal(configuration.value),
+);
+const headerTotal = computed(
+  () =>
+    total.value ??
+    getProductConfigurationLineTotal(configuration.value, "subtotal"),
 );
 const canConfigure = computed(
   () => props.product.isAvailable && !props.submitPending,
@@ -196,15 +181,88 @@ const canConfigure = computed(
 const isValid = computed(
   () =>
     props.product.isAvailable &&
+    configuration.value.quantity <= maximumCartPositionQuantity &&
     isProductConfigurationValid(configuration.value),
 );
-const actionLabel = computed(() => (props.cartItem ? "Изменить" : "Добавить"));
-const description = computed(() => props.product.description.trim());
+const priceChoices = computed(() =>
+  props.product.priceChoices.map((choice) => ({
+    ...choice,
+    selected:
+      choice.isAvailable &&
+      configuration.value.selectedPriceChoiceId === choice.id,
+    disabled: !canConfigure.value || !choice.isAvailable,
+  })),
+);
+
+const modifierSections = computed(() => {
+  const sections: ProductOptionSection[] = [];
+
+  for (const group of configuration.value.product.modifierGroups) {
+    if (!group.options.length) {
+      continue;
+    }
+
+    const addons = isAddonGroup(group);
+    const entry = {
+      group,
+      selectedIds: getSelectedOptionIds(configuration.value, group.id),
+    };
+    const previous = sections.at(-1);
+
+    // Объединяем только соседние добавки, сохраняя порядок меню.
+    if (addons && previous?.addons) {
+      previous.groups.push(entry);
+    } else {
+      sections.push({ id: group.id, addons, groups: [entry] });
+    }
+  }
+
+  return sections;
+});
+
+const hasOptions = computed(
+  () => priceChoices.value.length > 0 || modifierSections.value.length > 0,
+);
+const actionLabel = computed(() => {
+  if (
+    props.product.modifierGroups.some(
+      (group) =>
+        getSelectedOptionIds(configuration.value, group.id).length <
+        group.minSelect,
+    )
+  ) {
+    return "Выберите опции";
+  }
+
+  return props.cartItem ? "Изменить" : "Добавить";
+});
+
+const description = computed(() => {
+  const text = props.product.description.trim();
+
+  if (!text) {
+    return "";
+  }
+
+  const normalized = text.toLowerCase();
+  const repeatsChoice = configuration.value.product.modifierGroups.some(
+    (group) =>
+      group.selectionType === "single" &&
+      group.displayMode !== "picker" &&
+      group.options.length > 1 &&
+      group.options
+        .map(({ name }) => name.trim())
+        .join(" или ")
+        .toLowerCase() === normalized,
+  );
+
+  return repeatsChoice ? "" : text;
+});
 
 watch(
   () => props.product,
   (product) => {
-    configuration.value = createInitialConfiguration(product);
+    configuration.value = createProductConfiguration(product, props.cartItem);
   },
 );
 
@@ -240,36 +298,6 @@ function toggleOption(groupId: string, optionId: string): void {
   );
 }
 
-function isOptionSelected(groupId: string, optionId: string): boolean {
-  return getSelectedOptionIds(configuration.value, groupId).includes(optionId);
-}
-
-function isOptionDisabled(
-  groupId: string,
-  optionId: string,
-  isAvailable: boolean,
-): boolean {
-  if (!isAvailable) {
-    return true;
-  }
-
-  const group = configuration.value.product.modifierGroups.find(
-    (candidate) => candidate.id === groupId,
-  );
-
-  if (group === undefined) {
-    return true;
-  }
-
-  const selected = getSelectedOptionIds(configuration.value, groupId);
-
-  return (
-    !selected.includes(optionId) &&
-    group.selectionType === "multiple" &&
-    selected.length >= group.maxSelect
-  );
-}
-
 function submit(): void {
   if (!isValid.value || props.submitPending) {
     return;
@@ -280,30 +308,6 @@ function submit(): void {
   if (item !== null) {
     emit("submit", item, props.cartItem?.id);
   }
-}
-
-function createInitialConfiguration(product = props.product) {
-  const initial = createProductConfiguration(product);
-  const cartItem = props.cartItem;
-
-  if (!cartItem || cartItem.productId !== product.id) {
-    return initial;
-  }
-
-  return {
-    ...initial,
-    quantity: cartItem.quantity,
-    selectedPriceChoiceId:
-      cartItem.type === "PRICED"
-        ? (cartItem.selectedPriceChoice?.id ?? null)
-        : null,
-    selectedModifierGroups: initial.selectedModifierGroups.map((group) => ({
-      ...group,
-      optionIds: cartItem.selectedModifierOptions
-        .filter((option) => option.groupId === group.groupId)
-        .map((option) => option.id),
-    })),
-  };
 }
 </script>
 
@@ -326,23 +330,31 @@ function createInitialConfiguration(product = props.product) {
   overflow-y: auto;
 
   .product-detail__content {
+    padding-top: var(--customer-space-3);
     overflow-y: visible;
   }
 }
 .product-detail__header {
   flex: none;
-  margin: var(--customer-space-7) var(--customer-space-9) 0;
-  overflow: hidden;
-  border-radius: var(--customer-radius-xl);
+  margin: 0 var(--customer-space-9);
 }
 .product-detail__heading {
-  padding: var(--customer-spacing-xl);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--customer-space-7);
+}
+.product-detail__header:not(:has(.product-detail__image)) {
+  padding: var(--customer-space-9) var(--customer-space-11);
+  margin-bottom: var(--customer-space-7);
   background: var(--customer-color-surface-subtle);
   border-radius: var(--customer-radius-xl);
 }
 .product-detail__header:has(.product-detail__image) {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--customer-radius-xl);
   display: grid;
   align-items: end;
   container-type: inline-size;
@@ -420,19 +432,20 @@ function createInitialConfiguration(product = props.product) {
   display: flex;
   flex: none;
   justify-content: flex-start;
-  padding: var(--customer-space-7) var(--customer-space-9) 0;
+  padding: var(--customer-space-7) var(--customer-space-9);
 }
 .product-detail__eyebrow {
+  grid-column: 1 / -1;
   overflow-wrap: anywhere;
   color: var(--customer-color-text-muted-on-brand);
   font-size: var(--customer-font-size-xs);
   font-weight: var(--customer-font-weight-bold);
   letter-spacing: var(--customer-letter-spacing-overline);
   text-transform: uppercase;
-  margin: 0 0 var(--customer-space-5);
+  margin: 0 0 var(--customer-space-3);
 }
 .product-detail__title {
-  margin: 0 0 var(--customer-space-5);
+  margin: 0;
   color: var(--customer-text);
   font-size: var(--customer-font-size-page-heading);
   font-weight: var(--customer-font-weight-page-heading);
@@ -442,16 +455,18 @@ function createInitialConfiguration(product = props.product) {
 }
 .product-detail__total {
   margin: 0;
-  font-size: var(--customer-font-size-6xl);
+  white-space: nowrap;
+  line-height: var(--customer-line-height-compact);
+  font-size: var(--customer-font-size-5xl);
   font-weight: var(--customer-font-weight-black);
 }
 .product-detail__content {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--customer-space-11);
+  gap: var(--customer-space-3);
   min-height: 0;
-  padding: var(--customer-space-13) var(--customer-space-9);
+  padding: 0 var(--customer-space-9) var(--customer-space-9);
   overflow-y: auto;
 }
 .product-detail__description {
@@ -461,7 +476,33 @@ function createInitialConfiguration(product = props.product) {
   font-weight: var(--customer-font-weight-semibold);
   line-height: var(--customer-line-height-relaxed);
 }
-.product-detail__options {
+.product-detail__settings {
+  --product-label-gap: var(--customer-space-5);
+  display: grid;
+  gap: var(--customer-space-10);
+  margin-top: var(--customer-space-9);
+}
+.product-detail__scroll-area:not(:has(.product-detail__image))
+  .product-detail__settings:first-child {
+  margin-top: var(--customer-space-3);
+}
+.product-detail__section {
+  min-width: 0;
+}
+.product-detail__addons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--product-label-gap) var(--customer-space-5);
+}
+.product-detail__addons-title {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--customer-font-size-md);
+  font-weight: var(--customer-font-weight-extrabold);
+  line-height: var(--customer-line-height-label);
+}
+.product-detail__sizes {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -473,45 +514,36 @@ function createInitialConfiguration(product = props.product) {
   gap: var(--customer-space-5);
 }
 .product-detail__choice {
-  padding: var(--customer-space-6) var(--customer-space-9);
+  flex: 1 1 auto;
+  /* На широком экране объём и его цена остаются рядом. */
+  max-width: min(100%, 12rem);
+  justify-content: space-between;
+  gap: var(--customer-space-5);
+  padding: var(--customer-space-5) var(--customer-space-8);
   color: var(--customer-text);
   background: var(--customer-color-surface-subtle);
-  border: 0;
   border-radius: var(--customer-radius-md);
-  font: inherit;
-  font-size: var(--customer-font-size-body);
+  font-size: var(--customer-font-size-md);
   font-weight: var(--customer-font-weight-extrabold);
-  cursor: pointer;
-  transition: var(--customer-transition-transform);
-}
-.product-detail__choice--size {
   overflow-wrap: anywhere;
-  min-width: var(--customer-size-control-xl);
-  padding: var(--customer-space-8) var(--customer-space-9);
-}
-.product-detail__choice--addon {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  padding: var(--customer-space-5) var(--customer-space-8);
+  transition: var(--customer-transition-surface);
 }
 .product-detail__choice-price {
-  margin-inline-start: var(--customer-space-4);
-  font-size: var(--customer-font-size-sm);
+  font-size: var(--customer-font-size-body);
   font-weight: var(--customer-font-weight-semibold);
   white-space: nowrap;
 }
-.product-detail__choice:active {
+.product-detail__choice:active:not(:disabled) {
   transform: var(--customer-transform-press);
 }
-.product-detail__choice:focus-visible,
+.product-detail__choice[aria-pressed="true"] {
+  color: var(--customer-background);
+  background: var(--customer-surface);
+}
 .product-detail__quantity .ui-icon-btn:focus-visible,
 .product-detail__submit:focus-visible {
   outline: 2px solid var(--customer-color-focus);
   outline-offset: 2px;
-}
-.product-detail__choice--selected {
-  color: var(--customer-background);
-  background: var(--customer-surface);
 }
 .product-detail__footer {
   display: flex;
@@ -561,9 +593,10 @@ function createInitialConfiguration(product = props.product) {
 .product-detail__submit {
   display: inline-flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--customer-space-4);
+  gap: var(--customer-space-2) var(--customer-space-9);
   min-height: var(--customer-size-control-xl);
   padding: var(--customer-space-5) var(--customer-space-9);
   color: var(--customer-text);
@@ -575,22 +608,48 @@ function createInitialConfiguration(product = props.product) {
   font-weight: var(--customer-font-weight-black);
   cursor: pointer;
 }
+.product-detail__submit:disabled:not([aria-busy="true"]) {
+  background: var(--customer-color-surface-subtle);
+  color: var(--customer-text-secondary-on-brand);
+  opacity: 1;
+}
 .product-detail__submit--add {
   --customer-action-shimmer-delay: -0.45s;
 }
 .product-detail__submit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--customer-space-4);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 359px) and (height > 32rem) {
-  .product-detail__footer {
-    flex-direction: column;
+.product-detail__submit-price {
+  white-space: nowrap;
+  font-weight: var(--customer-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 389px) {
+  .product-detail__submit {
+    column-gap: var(--customer-space-6);
+    padding-inline: var(--customer-space-5);
   }
-  .product-detail__quantity {
-    align-self: flex-start;
+}
+@media (max-width: 359px) {
+  .product-detail__choice {
+    padding-inline: var(--customer-space-6);
+    font-size: var(--customer-font-size-body);
   }
   .product-detail__submit {
-    width: 100%;
+    min-width: 0;
+    font-size: var(--customer-font-size-body);
+  }
+  .product-detail__submit :deep(svg) {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .product-detail__settings {
+    gap: var(--customer-space-13);
   }
 }
 @media (min-width: 1024px) {
@@ -602,6 +661,7 @@ function createInitialConfiguration(product = props.product) {
     margin-right: 0;
     margin-left: 0;
   }
+  .product-detail__content,
   .product-detail__context-row {
     padding-right: 0;
     padding-left: 0;
@@ -613,20 +673,35 @@ function createInitialConfiguration(product = props.product) {
     border-top: 0;
   }
 }
-@media (max-height: 32rem) {
+@media (max-height: 52rem) {
+  .product-detail__settings {
+    --product-label-gap: var(--customer-space-4);
+    gap: var(--customer-space-8);
+    margin-top: var(--customer-space-7);
+  }
   .product-detail__context-row {
-    padding-top: var(--customer-space-5);
+    padding-block: var(--customer-space-5);
   }
-  .product-detail__header {
-    margin-top: var(--customer-space-5);
+}
+@media (max-height: 40rem) {
+  .product-detail__context-row {
+    padding-block: var(--customer-space-3);
   }
-  .product-detail__heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--customer-space-7);
-    padding: var(--customer-space-7) var(--customer-space-9);
+  .product-detail__header:not(:has(.product-detail__image)) {
+    padding-block: var(--customer-space-5);
+    margin-bottom: var(--customer-space-3);
   }
+  .product-detail__settings {
+    --product-label-gap: var(--customer-space-3);
+    gap: var(--customer-space-6);
+    margin-top: var(--customer-space-3);
+  }
+  .product-detail__title,
+  .product-detail__total {
+    font-size: var(--customer-font-size-5xl);
+  }
+}
+@media (max-height: 32rem) {
   .product-detail__eyebrow {
     display: none;
   }

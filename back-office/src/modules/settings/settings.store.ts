@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { computed, onScopeDispose, readonly, shallowRef } from "vue";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { readSettings, saveSettings } from "./settings.api";
+import { sameReminders } from "./reminder-settings";
 import { SETTINGS_MESSAGES } from "./settings.constants";
 import {
   rebaseSettingsDraft,
@@ -45,7 +46,8 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     return (
       parseSettingsCapacity(current.slotCapacity) !==
         parseSettingsCapacity(baseline.slotCapacity) ||
-      !sameWeeklyHours(current.weeklyHours, baseline.weeklyHours)
+      !sameWeeklyHours(current.weeklyHours, baseline.weeklyHours) ||
+      !sameReminders(current.orderReminders, baseline.orderReminders)
     );
   });
 
@@ -244,6 +246,7 @@ export const useSettingsStore = defineStore("operating-settings", () => {
     readFailed,
     sessionExpired: readonly(sessionExpired),
     canSave,
+    dirty,
     saving,
     editingDisabled,
     fieldErrors,

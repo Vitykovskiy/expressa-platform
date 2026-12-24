@@ -1,12 +1,6 @@
-export interface CatalogSelectOption {
-  readonly value: string;
-  readonly label: string;
-  readonly selectedLabel?: string;
-  readonly disabled?: boolean;
-}
+import type { CatalogSelectOption } from "./CatalogSelect.types";
 
 export interface CatalogOptionGroupSelectProps {
-  readonly id: string;
   readonly modelValue: readonly string[];
   readonly options: readonly CatalogSelectOption[];
   readonly disabled: boolean;

@@ -6,7 +6,7 @@ import type { GetCurrentUserConfiguration } from "./get-current-user.use-case.ty
 
 export class GetCurrentUserUseCase {
   constructor(
-    private readonly repository: AuthRepository,
+    private readonly repository: Pick<AuthRepository, "findCurrentUser">,
     private readonly crypto: AuthCrypto,
     private readonly clock: Clock,
     private readonly configuration: GetCurrentUserConfiguration,

@@ -1,3 +1,4 @@
+import { sendOrderNotification } from "./send-order-notification";
 import type { OrderNotificationPort } from "./order-notification-port.types";
 import type { OrderMetricsPort } from "./order-metrics.types";
 import type {
@@ -20,18 +21,16 @@ export class SourceOrderActionsUseCase {
       this.metrics.recordOrderTransition("READY");
     }
 
-    void this.push
-      .execute({
-        recipient: "customer",
-        orderId: order.id,
-        number: order.number,
-        stage: command.action === "ready" ? "READY" : "REJECTED",
-        customerId: order.customer.id,
-        ...(command.action === "reject"
-          ? { rejectionReason: command.reason }
-          : {}),
-      })
-      .catch(() => undefined);
+    sendOrderNotification(this.push, {
+      recipient: "customer",
+      orderId: order.id,
+      number: order.number,
+      stage: command.action === "ready" ? "READY" : "REJECTED",
+      customerId: order.customer.id,
+      ...(command.action === "reject"
+        ? { rejectionReason: command.reason }
+        : {}),
+    });
 
     return order;
   }

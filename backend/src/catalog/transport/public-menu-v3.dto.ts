@@ -1,8 +1,18 @@
+import { OptionSectionDto } from "./option-tree.dto";
 import { ApiProperty } from "@nestjs/swagger";
 import { modifierSelectionTypes } from "../domain/catalog.constants";
 import type { CatalogModifierSelectionType } from "../domain/catalog.types";
 
 export class PublicMenuOptionDto {
+  @ApiProperty({ type: "integer", minimum: 0, required: false })
+  sortOrder?: number;
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    nullable: true,
+    required: false,
+  })
+  sectionId?: string | null;
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ format: "int32", minimum: 0, type: "integer" })
@@ -12,6 +22,8 @@ export class PublicMenuOptionDto {
 }
 
 export class PublicMenuModifierGroupDto {
+  @ApiProperty({ type: () => OptionSectionDto, isArray: true, required: false })
+  sections?: OptionSectionDto[];
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ["buttons", "picker"] }) displayMode!:

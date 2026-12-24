@@ -95,6 +95,15 @@ Git не восстанавливаются. Поставка — только d
 
 ## Меню
 
+**Уточнение от 2026-12-22.** Ниже зафиксирован исходный контракт.
+В текущем редакторе назначение только на категорию, автоматический выбор
+первой строки и отдельное создание каждой опции заменены
+[новым сценарием](../../40-features/Manage-menu.md#группы-опций-и-связи-категории).
+Команды категории опций дополнены необязательным `tree`, команды товара —
+`optionRules`. Старые маршруты остаются доступны. Сохранение дерева вместе
+с опциями и сохранение товара вместе с правилами выполняются атомарно.
+[Действующие поля](../../50-interfaces/Back-office-API.md) описаны в OpenAPI.
+
 **reads:** Retain GET /api/v3/backoffice/catalog AdminCatalogV3Dto: categories,products,modifierGroups,modifierOptions,categoryModifierGroups. Do not create duplicate persistent menu hierarchy.
 
 ### routes

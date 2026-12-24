@@ -54,6 +54,7 @@ export class AdminCatalogV3Controller {
         ({
           id,
           categoryId,
+          optionRules,
           imageId,
           name,
           description,
@@ -65,6 +66,7 @@ export class AdminCatalogV3Controller {
         }) => ({
           id,
           categoryId,
+          optionRules,
           imageId,
           name,
           description,
@@ -97,6 +99,7 @@ export class AdminCatalogV3Controller {
           id,
           name,
           displayMode,
+          sections,
           selectionType,
           minSelect,
           maxSelect,
@@ -105,6 +108,7 @@ export class AdminCatalogV3Controller {
           id,
           name,
           displayMode,
+          sections,
           selectionType,
           minSelect,
           maxSelect,
@@ -115,6 +119,8 @@ export class AdminCatalogV3Controller {
         ({
           id,
           groupId,
+          sectionId,
+          inheritsPrice,
           name,
           priceDelta,
           sortOrder,
@@ -123,6 +129,8 @@ export class AdminCatalogV3Controller {
         }) => ({
           id,
           groupId,
+          sectionId,
+          inheritsPrice,
           name,
           priceDelta,
           sortOrder,

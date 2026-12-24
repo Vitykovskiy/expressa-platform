@@ -4,6 +4,7 @@ import type {
 } from "./order-lifecycle.types";
 import type { OrderMetricsPort } from "./order-metrics.types";
 import type { OrderDetails } from "../domain/order-lifecycle.types";
+import { sendOrderNotification } from "./send-order-notification";
 import type { OrderNotificationPort } from "./order-notification-port.types";
 
 export class TransitionOrderUseCase {
@@ -21,15 +22,13 @@ export class TransitionOrderUseCase {
       order.stage === "READY" ||
       order.stage === "ISSUED"
     ) {
-      void this.push
-        .execute({
-          recipient: "customer",
-          orderId: order.id,
-          number: order.number,
-          stage: order.stage,
-          customerId: order.customer.id,
-        })
-        .catch(() => undefined);
+      sendOrderNotification(this.push, {
+        recipient: "customer",
+        orderId: order.id,
+        number: order.number,
+        stage: order.stage,
+        customerId: order.customer.id,
+      });
     }
 
     return order;

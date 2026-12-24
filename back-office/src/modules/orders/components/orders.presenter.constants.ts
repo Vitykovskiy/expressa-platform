@@ -27,4 +27,11 @@ export const ORDER_DATE_FORMAT = new Intl.DateTimeFormat("ru-RU", {
   timeZone: serviceTimeZone,
 });
 
+export const ORDER_PRICE_FORMAT = new Intl.NumberFormat("ru-RU", {
+  style: "currency",
+  currency: "RUB",
+  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+});
+
 export const STAFF_PHONE_LABEL = /^\+7\d{10}$/u;

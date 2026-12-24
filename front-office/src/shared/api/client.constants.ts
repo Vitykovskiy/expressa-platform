@@ -20,4 +20,5 @@ export const noContentStatus = 204;
 export const protocolRelativeApiBaseUrlMessage =
   "Неверная конфигурация: VITE_API_BASE_URL не может быть protocol-relative URL.";
 export const defaultApiVersionPath = "/api/v2";
+export const relativeApiV3Path = "../v3";
 export const sameOriginApiBaseUrl = `https://same-origin.invalid${defaultApiVersionPath}/`;

@@ -1,0 +1,11 @@
+import { ApiProperty } from "@nestjs/swagger";
+import type { OrderAttention } from "../domain/order-reminders.types";
+
+export class OrderAttentionDto implements OrderAttention {
+  @ApiProperty({ format: "uuid" }) orderId!: string;
+  @ApiProperty() number!: string;
+  @ApiProperty({ enum: ["confirmation", "preparation", "pickup"] })
+  reason!: OrderAttention["reason"];
+  @ApiProperty() critical!: boolean;
+  @ApiProperty({ type: "integer", minimum: 0 }) waitMinutes!: number;
+}

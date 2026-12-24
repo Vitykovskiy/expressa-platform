@@ -1,3 +1,4 @@
+import { readProductRules } from "./product-option-rules";
 import type { Pool } from "pg";
 import { AvailabilityNotFoundError } from "../application/manage-availability.use-case";
 import type {
@@ -141,19 +142,23 @@ export class PostgresAdminCatalogRepository implements AdminCatalogPorts {
           "SELECT ppc.id,ppc.product_id,ppc.portion_label,ppc.price,ppc.sort_order,ppc.is_available,ppc.archived_at FROM product_price_choices ppc INNER JOIN products p ON p.id=ppc.product_id INNER JOIN categories c ON c.id=p.category_id WHERE ppc.archived_at IS NULL AND p.archived_at IS NULL AND c.archived_at IS NULL ORDER BY ppc.product_id,ppc.sort_order,ppc.id",
         ),
         client.query<CatalogRow>(
-          "SELECT id,name,display_mode,selection_type,min_select,max_select,is_active,archived_at FROM modifier_groups WHERE archived_at IS NULL ORDER BY id",
+          "SELECT id,name,sections,display_mode,selection_type,min_select,max_select,is_active,archived_at FROM modifier_groups WHERE archived_at IS NULL ORDER BY id",
         ),
         client.query<CatalogRow>(
-          "SELECT o.id,o.group_id,o.name,o.price_delta,o.sort_order,o.is_default,o.is_available,o.archived_at FROM modifier_options o INNER JOIN modifier_groups g ON g.id=o.group_id WHERE o.archived_at IS NULL AND g.archived_at IS NULL ORDER BY o.group_id,o.sort_order,o.id",
+          "SELECT o.id,o.group_id,o.section_id,o.inherits_price,o.name,o.price_delta,o.sort_order,o.is_default,o.is_available,o.archived_at FROM modifier_options o INNER JOIN modifier_groups g ON g.id=o.group_id WHERE o.archived_at IS NULL AND g.archived_at IS NULL ORDER BY o.group_id,o.sort_order,o.id",
         ),
         client.query<CatalogRow>(
           "SELECT cmg.category_id,cmg.group_id,cmg.sort_order FROM category_modifier_groups cmg INNER JOIN categories c ON c.id=cmg.category_id INNER JOIN modifier_groups g ON g.id=cmg.group_id WHERE c.archived_at IS NULL AND g.archived_at IS NULL ORDER BY cmg.category_id,cmg.sort_order",
         ),
       ]);
 
+      const rules = await readProductRules(client);
+
       return {
         categories: categories.rows.map(parseCategory),
-        products: products.rows.map(parseV3Product),
+        products: products.rows
+          .map(parseV3Product)
+          .map((p) => ({ ...p, optionRules: rules.get(p.id) ?? [] })),
         priceChoices: choices.rows.map(parseV3PriceChoice),
         modifierGroups: modifierGroups.rows.map(parseModifierGroup),
         modifierOptions: modifierOptions.rows.map(parseModifierOption),

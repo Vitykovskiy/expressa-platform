@@ -227,6 +227,7 @@ watch(
     () => props.query.number,
     () => props.query.stage,
     () => props.query.order,
+    () => props.query.attention,
   ],
   syncRoute,
   {

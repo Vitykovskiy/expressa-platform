@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { fileURLToPath, URL } from "node:url";
 
 import vue from "@vitejs/plugin-vue";
@@ -13,6 +14,7 @@ const APP_NAME_PREFIXES = new Map([
 ]);
 
 export default defineConfig(({ mode }) => {
+  const buildId = randomUUID();
   const { VITE_APP_ENV } = loadEnv(mode, process.cwd(), "VITE_APP_ENV");
   const namePrefix = APP_NAME_PREFIXES.get(VITE_APP_ENV) ?? "";
   const appName = `${namePrefix}Экспресса`;
@@ -30,6 +32,30 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
+      {
+        name: "expressa-build",
+        apply: "build",
+        transformIndexHtml() {
+          return [
+            {
+              tag: "meta",
+              attrs: { name: "expressa-build", content: buildId },
+              injectTo: "head",
+            },
+          ];
+        },
+        generateBundle(_, bundle) {
+          const assets = Object.keys(bundle).filter((path) =>
+            /^assets\/.+\.(js|css)$/.test(path),
+          );
+
+          this.emitFile({
+            type: "asset",
+            fileName: "build.json",
+            source: JSON.stringify({ id: buildId, assets }),
+          });
+        },
+      },
       vue(),
       vuetify({ autoImport: true }),
       VitePWA({

@@ -2,7 +2,7 @@
 title: "API аутентификации"
 type: interface
 owner: root
-last_verified: 2026-10-27
+last_verified: 2026-12-20
 sources:
   - ../20-architecture/ADR/ADR-017-account-memberships-and-session-context.md
   - ../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
@@ -29,7 +29,7 @@ transport и DTO. Наличие текста не означает runtime-пр
 
 | Метод                           | Тело / результат                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------ |
-| `POST /api/v2/auth/otp/request` | `{phone:string}`; `202 {expiresInSeconds:number,retryAfterSeconds:number}`     |
+| `POST /api/v2/auth/otp/request` | `{phone, intent?}` возвращает `202` с параметрами ввода кода                   |
 | `POST /api/v2/auth/otp/verify`  | `{phone:string,code:string,context:'customer'\|'staff'}`; `200 AccessTokenDto` |
 | `POST /api/v2/auth/refresh`     | refresh cookie; `200 AccessTokenDto`                                           |
 | `POST /api/v2/auth/logout`      | обязательный body ниже; `204`                                                  |
@@ -44,6 +44,20 @@ Verify создаёт новый аккаунт только в customer-кон�
 даёт `401 ACCESS_DENIED` без создания аккаунта, сеанса или refresh cookie.
 Ограничение заказов customer-аккаунта сохраняет доступ к проверке OTP и входу.
 
+При вводе телефона оба офиса передают `intent: "continue"`. Если код действует,
+сервер возвращает его состояние без новой отправки. Иначе создаёт код.
+Кнопка повторной отправки передаёт `intent: "resend"`. Если повтор пока запрещён
+и код действует, сервер продолжает ввод имеющегося кода. При отсутствии
+кода и исчерпанной квоте возвращает `429`. Для прежних клиентов без `intent`
+сохраняются прежние выдача, ошибка при повторе и формат ответа.
+
+Ответ содержит `expiresInSeconds` и `retryAfterSeconds` — оставшиеся секунды
+до истечения кода и до разрешённого повтора. Для запросов с `intent`
+он также содержит `reused` и `delivery`. Значение `sent` означает, что провайдер
+принял сообщение, `test` обозначает тестовый код без реальной СМС,
+`unconfirmed` позволяет ввести код, если сообщение пришло. При `reused: true`
+и `delivery: "sent"` оба приложения показывают «Код уже отправлен».
+
 Некорректный input — `400 VALIDATION_ERROR`; неверный/устаревший OTP —
 `401 AUTH_CODE_INVALID` / `401 AUTH_CODE_EXPIRED`; cooldown/security throttle —
 `429 AUTH_RATE_LIMITED`; недоступность delivery/session — `503 SERVICE_UNAVAILABLE`.
@@ -55,7 +69,8 @@ Verify создаёт новый аккаунт только в customer-кон�
 
 В development и staging с SMSPILOT `otp/request` принимает валидный российский
 номер без предварительной регистрации. Для всех номеров действуют общие
-правила ответов и лимиты OTP. `202` подтверждает принятие отправки SMSPILOT.
+правила ответов и лимиты OTP. Для запроса без `intent` ответ `202`
+подтверждает принятие отправки SMSPILOT.
 Доставку подтверждает получение кода.
 
 Verify/refresh выдают host-only `expressa_refresh` с `HttpOnly`, `SameSite=Strict`,

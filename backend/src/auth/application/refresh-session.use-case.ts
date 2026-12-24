@@ -10,7 +10,7 @@ import type {
 
 export class RefreshSessionUseCase {
   constructor(
-    private readonly repository: AuthRepository,
+    private readonly repository: Pick<AuthRepository, "rotateSession">,
     private readonly crypto: AuthCrypto,
     private readonly clock: Clock,
     private readonly configuration: RefreshSessionConfiguration,

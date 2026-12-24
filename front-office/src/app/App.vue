@@ -89,6 +89,7 @@ import {
   showStartupFailure,
   waitForStartupCycle,
 } from "./startup-splash";
+import { useAppUpdate } from "./useAppUpdate";
 import { useCustomerViewport } from "./useCustomerViewport";
 import { useActiveOrderCount } from "./useActiveOrderCount";
 import { activeOrderCountRefreshKey } from "@/features/orders/active-order-count.context";
@@ -245,6 +246,27 @@ const notificationTarget = computed(() => {
 });
 const customerShell = useTemplateRef<AccountNavigationHandle>("customerShell");
 const logoutError = ref<string | null>(null);
+
+useAppUpdate(
+  () =>
+    startupPhase.value !== "done" ||
+    authDialogOpen.value ||
+    accountSettingsOpen.value ||
+    logoutPending.value ||
+    sessionStore.registrationPending ||
+    sessionStore.restorePromise !== null ||
+    notificationStore.operation !== null ||
+    route.path === routePaths.authCode ||
+    route.path === routePaths.authName ||
+    route.path === routePaths.checkoutPickup ||
+    observedMenuScreen.value.id === "product" ||
+    pendingMenuShellCommand.value !== null ||
+    cartStore.comment !== "" ||
+    checkout.submitPromise !== null ||
+    checkout.attempt !== null ||
+    checkout.status === "reconfirmation-required",
+);
+
 let nextMenuShellCommandId = 0;
 const activeDestination = computed<ShellNavigationDestination>(() => {
   if (route.path === routePaths.cart) {
@@ -338,6 +360,21 @@ watch(
       notify(customerRegistrationMessages.sessionRejected);
     }
   },
+);
+
+watch(
+  () => menuStore.menu,
+  (menu) => {
+    if (!menu || !cartStore.items.length) {
+      return;
+    }
+
+    cartStore.refreshFromMenu(
+      menu.categories.flatMap((category) => category.products),
+    );
+    checkout.resetAfterCartChange();
+  },
+  { flush: "sync" },
 );
 
 onMounted(() => {

@@ -1,3 +1,4 @@
+import type { OptionTree, ProductRule } from "./option-tree.types";
 import type { CatalogDisplayMode } from "./catalog.types";
 
 export interface CatalogCategoryCreateDto {
@@ -11,12 +12,14 @@ export interface CatalogCategoryUpdateDto {
 }
 
 export interface CatalogGroupWriteDto {
+  readonly tree: OptionTree;
   readonly name: string;
   readonly singleSelection: boolean;
   readonly displayMode: CatalogDisplayMode;
 }
 
 export interface CatalogProductWriteDto {
+  readonly optionRules: readonly ProductRule[];
   readonly name: string;
   readonly categoryId: string;
   readonly description?: string;

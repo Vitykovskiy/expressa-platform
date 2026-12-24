@@ -94,7 +94,13 @@ export function assertPublishableModifierGroup(
     orders.add(option.sortOrder);
   }
 
-  assertRequiredModifierDefaults(group, options);
+  if (!group.sections) {
+    assertRequiredModifierDefaults(group, options);
+  } else if (options.length < group.minSelect) {
+    throw new ModifierAdminError("MODIFIER_INVALID", [
+      { path: "options", reason: "Too few options" },
+    ]);
+  }
 }
 
 function assertRequiredModifierDefaults(

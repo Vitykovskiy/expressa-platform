@@ -19,6 +19,7 @@
 import { computed, inject, onBeforeUnmount, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { useUpdateBlocker } from "@/shared/useUpdateBlocker";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { sessionMessages } from "@/entities/customer/model/session.store.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
@@ -45,6 +46,8 @@ const showVersions = import.meta.env.VITE_APP_ENV !== "production";
 const phone = shallowRef(sessionStore.pendingPhone ?? "");
 const { notify } = useCustomerNotifications();
 const isLoading = shallowRef(false);
+
+useUpdateBlocker(() => phone.value !== "" || isLoading.value);
 
 watch(
   () =>
@@ -91,14 +94,12 @@ async function requestOtp(): Promise<void> {
   const generation = sessionStore.generation;
 
   try {
-    if (!sessionStore.resumeOtp(phone.value)) {
-      if (resendRemainingSeconds.value > 0) {
-        return;
-      }
-
-      isLoading.value = true;
-      await sessionStore.requestOtp(phone.value);
+    if (!canResumeOtp.value && resendRemainingSeconds.value > 0) {
+      return;
     }
+
+    isLoading.value = true;
+    await sessionStore.requestOtp(phone.value, "continue");
   } catch (error) {
     if (!pageActive || sessionStore.generation !== generation) {
       return;

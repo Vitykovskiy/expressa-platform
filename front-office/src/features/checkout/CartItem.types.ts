@@ -4,7 +4,9 @@ export interface CartItemProps {
   item: CartItemModel;
   disabled?: boolean;
   optionsRequired?: boolean;
+  sizeRequired?: boolean;
   priceOutdated?: boolean;
+  pending?: boolean;
   unavailable?: boolean;
 }
 

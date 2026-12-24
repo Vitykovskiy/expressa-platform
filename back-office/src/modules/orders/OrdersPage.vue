@@ -42,7 +42,10 @@
         <OperationsTabs
           ref="filterTabs"
           class="orders-page__filters"
-          :options="ORDER_FILTER_OPTIONS"
+          :class="{
+            'orders-page__filters--more': hasHiddenFilters && !atFilterEnd,
+          }"
+          :options="filterOptions"
           :model-value="props.filter"
           :disabled="filtersDisabled"
           label="Фильтры заказов"
@@ -223,6 +226,7 @@ import { SKELETON_SHAPES } from "../../shared/ui/operations/OperationsSkeleton.c
 import OrdersQueue from "./components/OrdersQueue.vue";
 import OrderCard from "./components/OrderCard.vue";
 import { ORDER_FILTER_OPTIONS } from "./OrdersPage.constants";
+import { useOrderRemindersStore } from "./order-reminders.store";
 import type {
   OrdersPageProps,
   OrdersPageEmits,
@@ -231,6 +235,28 @@ import type {
 
 const props = defineProps<OrdersPageProps>();
 const emit = defineEmits<OrdersPageEmits>();
+const reminders = useOrderRemindersStore();
+const filterOptions = computed(() => {
+  const day = props.selectedDate.replaceAll("-", "");
+  const count = [...reminders.byOrder.values()].filter((row) =>
+    props.numberSearch !== null
+      ? row.number.includes(props.numberSearch.trim())
+      : row.number.startsWith(day + "-"),
+  ).length;
+
+  if (!count && props.filter !== "attention") {
+    return ORDER_FILTER_OPTIONS;
+  }
+
+  return [
+    ORDER_FILTER_OPTIONS[0],
+    {
+      id: "attention" as const,
+      label: count ? `Требуют внимания (${count})` : "Требуют внимания",
+    },
+    ...ORDER_FILTER_OPTIONS.slice(1),
+  ];
+});
 
 defineSlots<OrdersPageSlots>();
 
@@ -243,6 +269,7 @@ const header = useTemplateRef<OperationsPageHeaderHandle>("header");
 const filterTabs = useTemplateRef<{ $el: globalThis.HTMLElement }>(
   "filterTabs",
 );
+const filterFade = 8;
 const hasHiddenFilters = ref(false);
 const atFilterEnd = ref(false);
 const loading = computed(() => props.phase === "loading");
@@ -269,11 +296,15 @@ const showDateNavigation = computed(
 const datesEnabled = computed(
   () => showDateNavigation.value && !filtersDisabled.value,
 );
-const emptyTitle = computed(() =>
-  props.dayTotal === 0 || props.filter === "all"
+const emptyTitle = computed(() => {
+  if (props.filter === "attention") {
+    return "Нет заказов, требующих внимания";
+  }
+
+  return props.dayTotal === 0 || props.filter === "all"
     ? "В этот день заказов нет"
-    : "Заказов с этим статусом нет",
-);
+    : "Заказов с этим статусом нет";
+});
 const showAllLabel = computed(() =>
   props.dayTotal === null
     ? "Показать все за день"
@@ -312,11 +343,12 @@ function focusHeading() {
 }
 
 function revealOrder(orderId: string) {
-  const card = queueContent.value?.querySelector<globalThis.HTMLElement>(
+  const queue = queueContent.value;
+  const card = queue?.querySelector<globalThis.HTMLElement>(
     `#${globalThis.CSS.escape(orderId)}`,
   );
 
-  if (!card) {
+  if (!queue || !card) {
     return false;
   }
 
@@ -326,7 +358,14 @@ function revealOrder(orderId: string) {
     return false;
   }
 
-  card.scrollIntoView({ block: "start", inline: "nearest" });
+  // У страницы есть собственная область прокрутки. Шапка и фильтры остаются на месте.
+  const offset =
+    card.getBoundingClientRect().top - queue.getBoundingClientRect().top;
+  const margin = Number.parseFloat(
+    globalThis.getComputedStyle(card).scrollMarginBlockStart,
+  );
+
+  restoreScroll(queue.scrollTop + offset - margin);
 
   return true;
 }
@@ -341,15 +380,73 @@ function updateFilterScroll() {
   }
 }
 
-function scrollFilters() {
-  const tabs = filterTabs.value?.$el;
+// Прокрутка касается только полосы фильтров, позиция самих заказов не меняется.
+function alignFilter(
+  tabs: globalThis.HTMLElement,
+  item: globalThis.HTMLElement,
+) {
+  const first = tabs.firstElementChild;
 
-  if (tabs !== undefined) {
-    tabs.scrollBy(atFilterEnd.value ? -tabs.scrollWidth : tabs.clientWidth, 0);
+  if (first) {
+    tabs.scrollLeft =
+      item.getBoundingClientRect().left - first.getBoundingClientRect().left;
   }
 }
 
-const filterResizeObserver = new ResizeObserver(updateFilterScroll);
+function revealActiveFilter() {
+  updateFilterScroll();
+  const tabs = filterTabs.value?.$el;
+  const active = tabs?.querySelector<globalThis.HTMLElement>(
+    'button[aria-pressed="true"]',
+  );
+
+  if (!tabs || !active || !hasHiddenFilters.value) {
+    return;
+  }
+
+  const bounds = tabs.getBoundingClientRect();
+  const selected = active.getBoundingClientRect();
+  const fade = atFilterEnd.value ? 0 : filterFade;
+
+  if (selected.left < bounds.left || selected.right > bounds.right - fade) {
+    alignFilter(tabs, active);
+  }
+}
+
+function scrollFilters() {
+  const tabs = filterTabs.value?.$el;
+
+  if (!tabs) {
+    return;
+  }
+
+  if (atFilterEnd.value) {
+    tabs.scrollLeft = 0;
+
+    return;
+  }
+
+  const right = tabs.getBoundingClientRect().right - filterFade;
+  const next = [...tabs.querySelectorAll("button")].find(
+    (item) => item.getBoundingClientRect().right > right,
+  );
+
+  if (next) {
+    alignFilter(tabs, next);
+  }
+}
+
+const filterResizeObserver = new ResizeObserver(revealActiveFilter);
+
+watch(
+  [
+    () => props.filter,
+    () => filterOptions.value.length,
+    () => filterOptions.value.find((item) => item.id === props.filter)?.label,
+  ],
+  revealActiveFilter,
+  { flush: "post" },
+);
 
 onMounted(() => {
   const tabs = filterTabs.value?.$el;
@@ -362,7 +459,7 @@ onMounted(() => {
 onScopeDispose(() => filterResizeObserver.disconnect());
 
 function selectFilter(value: string) {
-  const option = ORDER_FILTER_OPTIONS.find(
+  const option = filterOptions.value.find(
     (candidate) => candidate.id === value,
   );
 
@@ -440,6 +537,14 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   min-width: 0;
   padding-block: 5px;
   scrollbar-width: none;
+}
+.orders-page__filters--more {
+  /* Смягчаем край обрезанной вкладки перед стрелкой прокрутки. */
+  mask-image: linear-gradient(
+    to right,
+    var(--color-foreground) calc(100% - v-bind("filterFade + 'px'")),
+    transparent
+  );
 }
 .orders-page__filters :deep(.operations-tabs__item) {
   padding-inline: 12px;
@@ -633,7 +738,7 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
     border-bottom: 1px solid var(--color-border);
   }
   .orders-page__filters {
-    padding-inline: 12px 0;
+    padding-inline: 8px 0;
   }
   .orders-page__scope {
     padding: 0 12px 4px;
@@ -643,6 +748,12 @@ defineExpose({ captureScroll, restoreScroll, focusHeading, revealOrder });
   }
   .orders-page__items {
     padding-bottom: 8px;
+  }
+}
+@media (max-width: 365px) {
+  .orders-page__filters :deep(.operations-tabs__item) {
+    padding-inline: 8px;
+    font-size: 12px;
   }
 }
 </style>

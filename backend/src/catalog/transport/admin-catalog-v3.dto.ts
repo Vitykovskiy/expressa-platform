@@ -1,3 +1,4 @@
+import { OptionSectionDto, ProductOptionRuleDto } from "./option-tree.dto";
 import { ApiProperty } from "@nestjs/swagger";
 
 export class AdminV3CategoryDto {
@@ -15,6 +16,12 @@ export class AdminV3ChoiceDto {
   @ApiProperty() isAvailable!: boolean;
 }
 export class AdminV3ProductDto {
+  @ApiProperty({
+    type: () => ProductOptionRuleDto,
+    isArray: true,
+    required: false,
+  })
+  optionRules?: ProductOptionRuleDto[];
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty({ type: String, format: "uuid", nullable: true })
   imageId!: string | null;
@@ -31,6 +38,8 @@ export class AdminV3ProductDto {
   @ApiProperty() isAvailable!: boolean;
 }
 export class AdminV3ModifierGroupDto {
+  @ApiProperty({ type: () => OptionSectionDto, isArray: true, required: false })
+  sections?: OptionSectionDto[];
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ["buttons", "picker"] }) displayMode!:
@@ -42,6 +51,14 @@ export class AdminV3ModifierGroupDto {
   @ApiProperty() isActive!: boolean;
 }
 export class AdminV3ModifierOptionDto {
+  @ApiProperty({ type: Boolean, required: false }) inheritsPrice?: boolean;
+  @ApiProperty({
+    type: String,
+    format: "uuid",
+    nullable: true,
+    required: false,
+  })
+  sectionId?: string | null;
   @ApiProperty({ format: "uuid" }) id!: string;
   @ApiProperty({ format: "uuid" }) groupId!: string;
   @ApiProperty() name!: string;

@@ -13,10 +13,12 @@ type CartScreenBaseProps = {
   listScrollTop?: number;
   acceptsNewOrders?: boolean;
   itemsLocked?: boolean;
+  pendingTotal?: number | undefined;
   requiresPhoneConfirmation?: boolean;
   items: CartItem[];
   unavailableItemIds?: string[];
   optionsRequiredItemIds?: string[];
+  sizeRequiredItemIds?: string[];
 };
 
 type CartScreenReconfirmationProps = CartScreenBaseProps & {

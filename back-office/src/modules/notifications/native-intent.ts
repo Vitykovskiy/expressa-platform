@@ -82,6 +82,7 @@ export function parseNativeOrderIntent(
     type: value.type,
     id: value.id,
     orderId: value.orderId,
+    attention: "attention" in value && value.attention === true,
     lifetime: value.lifetime,
     expiresAt: value.expiresAt,
   };

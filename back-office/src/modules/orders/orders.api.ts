@@ -27,6 +27,10 @@ export async function readOrders(
 ): Promise<OrdersReadOutcome> {
   const params = new URLSearchParams();
 
+  if (query.date) {
+    params.set("date", query.date);
+  }
+
   if (query.number !== null) {
     params.set("number", query.number);
   }

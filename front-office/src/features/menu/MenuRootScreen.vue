@@ -8,29 +8,35 @@
       В меню пока нет категорий
     </p>
 
-    <ul v-else class="menu-root__categories" aria-label="Категории меню">
-      <li v-for="category in categories" :key="category.id">
-        <ui-btn
-          type="button"
-          class="menu-root__category-card"
-          :aria-label="`Открыть категорию ${category.name}`"
-          @click="emit('selectCategory', category.id)"
-        >
-          <span class="menu-root__category-info">
-            <span class="menu-root__category-name">{{ category.name }}</span>
-          </span>
-          <span class="menu-root__category-arrow" aria-hidden="true">
-            <ArrowRight />
-          </span>
-        </ui-btn>
-      </li>
-    </ul>
+    <div v-else class="menu-root__content">
+      <MenuInstallHint v-if="hint?.visible.value" :hint="hint" />
+      <ul class="menu-root__categories" aria-label="Категории меню">
+        <li v-for="category in categories" :key="category.id">
+          <ui-btn
+            type="button"
+            class="menu-root__category-card"
+            :aria-label="`Открыть категорию ${category.name}`"
+            @click="emit('selectCategory', category.id)"
+          >
+            <span class="menu-root__category-info">
+              <span class="menu-root__category-name">{{ category.name }}</span>
+            </span>
+            <span class="menu-root__category-arrow" aria-hidden="true">
+              <ArrowRight />
+            </span>
+          </ui-btn>
+        </li>
+      </ul>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import { inject } from "vue";
 import { ArrowRight } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
+import MenuInstallHint from "./installation/MenuInstallHint.vue";
+import { installHintKey } from "./installation/install-hint.constants";
 import type {
   MenuRootScreenEmits,
   MenuRootScreenProps,
@@ -39,6 +45,7 @@ import type {
 defineProps<MenuRootScreenProps>();
 
 const emit = defineEmits<MenuRootScreenEmits>();
+const hint = inject(installHintKey, null);
 </script>
 
 <style scoped lang="scss">
@@ -71,15 +78,18 @@ const emit = defineEmits<MenuRootScreenEmits>();
   font-weight: var(--customer-font-weight-bold);
   text-align: center;
 }
+.menu-root__content {
+  width: 100%;
+  min-height: 0;
+  padding: 0 var(--customer-space-9) var(--customer-space-9);
+  overflow-y: auto;
+}
 .menu-root__categories {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--customer-space-8);
-  width: 100%;
-  min-height: 0;
   margin: 0;
-  padding: 0 var(--customer-space-9) var(--customer-space-9);
-  overflow-y: auto;
+  padding: 0;
   list-style: none;
 }
 .menu-root__categories > li {
@@ -125,7 +135,7 @@ const emit = defineEmits<MenuRootScreenEmits>();
 }
 @media (min-width: 1024px) {
   .menu-root__header,
-  .menu-root__categories {
+  .menu-root__content {
     max-width: none;
     margin: 0;
     padding-right: 0;

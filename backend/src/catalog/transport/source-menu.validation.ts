@@ -55,6 +55,7 @@ export function parseSourceGroup(value: unknown): SourceGroupWrite {
   return {
     name: string(body.name, "name"),
     singleSelection: body.singleSelection,
+    tree: body.tree === undefined ? undefined : parseTree(body.tree),
     displayMode,
   };
 }
@@ -134,6 +135,8 @@ export function parseSourceProduct(
   return {
     name: string(body.name, "name"),
     categoryId: parseCatalogUuid(body.categoryId, "categoryId"),
+    optionRules:
+      body.optionRules === undefined ? undefined : parseRules(body.optionRules),
     image: body.removeImage === true ? null : file,
     ...(description === undefined ? {} : { description }),
     price: body.price === null ? null : integer(body.price, "price"),
@@ -203,4 +206,93 @@ function integer(value: unknown, path: string): number {
 
 function invalid(path: string, reason: string): never {
   throw validationError([{ path, reason }]);
+}
+
+function records(value: unknown, path: string) {
+  if (!Array.isArray(value)) {
+    invalid(path, "Must be an array");
+  }
+
+  return value.map((item: unknown) => object(item, path));
+}
+
+function flag(value: unknown, path: string) {
+  if (typeof value !== "boolean") {
+    invalid(path, "Must be a boolean");
+  }
+
+  return value;
+}
+
+function price(value: unknown) {
+  return value === null ? null : integer(value, "priceDelta");
+}
+
+function parseTree(raw: unknown) {
+  const tree = object(raw, "tree");
+
+  return {
+    required: flag(tree.required, "required"),
+    sections: records(tree.sections, "sections").map((s) => ({
+      id: parseCatalogUuid(s.id, "id"),
+      parentId:
+        s.parentId === null ? null : parseCatalogUuid(s.parentId, "parentId"),
+      name: string(s.name, "name").trim(),
+      priceDelta: price(s.priceDelta),
+      sortOrder: integer(s.sortOrder, "sortOrder"),
+    })),
+    options: records(tree.options, "options").map((o) => ({
+      id: o.id === undefined ? undefined : parseCatalogUuid(o.id, "id"),
+      sectionId:
+        o.sectionId === null
+          ? null
+          : parseCatalogUuid(o.sectionId, "sectionId"),
+      name: string(o.name, "name").trim(),
+      priceDelta: price(o.priceDelta),
+      isDefault: flag(o.isDefault, "isDefault"),
+      sortOrder: integer(o.sortOrder, "sortOrder"),
+    })),
+  };
+}
+
+function parseRules(
+  value: unknown,
+): NonNullable<SourceProductWrite["optionRules"]> {
+  const seen = new Set<string>();
+
+  return records(value, "optionRules").map((r) => {
+    const groupId = parseCatalogUuid(r.groupId, "groupId");
+
+    if (seen.has(groupId)) {
+      invalid("optionRules", "Duplicate assignment");
+    }
+
+    seen.add(groupId);
+    const mode = r.mode;
+
+    if (mode !== "include" && mode !== "exclude" && mode !== "inherit") {
+      invalid("mode", "Unknown assignment");
+    }
+
+    const options = records(r.options, "options").map((o) => ({
+      id: parseCatalogUuid(o.id, "id"),
+      hidden: flag(o.hidden, "hidden"),
+      priceDelta: price(o.priceDelta),
+    }));
+
+    if (new Set(options.map((o) => o.id)).size !== options.length) {
+      invalid("options", "Duplicate option");
+    }
+
+    return {
+      groupId,
+      mode,
+      required: r.required === null ? null : flag(r.required, "required"),
+      singleSelection:
+        r.singleSelection === null
+          ? null
+          : flag(r.singleSelection, "singleSelection"),
+      options,
+    };
+  });
 }

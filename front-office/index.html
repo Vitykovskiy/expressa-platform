@@ -17,12 +17,6 @@
       href="/favicon-coffee-16.png"
     />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-kiosk-192.png" />
-    <link
-      rel="preload"
-      href="/src/app/assets/startup-kiosk.gif"
-      as="image"
-      media="(prefers-reduced-motion: no-preference)"
-    />
     <title>%APP_NAME%</title>
     <style>
       #startup-splash {
@@ -90,7 +84,7 @@
       >
         Загрузка
       </span>
-      <div id="startup-splash-artwork">
+      <div id="startup-splash-artwork" hidden>
         <img
           src="/src/app/assets/startup-kiosk.png"
           width="390"

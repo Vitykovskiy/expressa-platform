@@ -56,36 +56,38 @@ function save() {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 24px;
+  container: settings / inline-size;
   min-height: 0;
-  padding: 32px 24px 24px;
+  padding: 28px var(--settings-gutter) 32px;
   overflow: auto;
 }
 
-.settings-form__footer {
-  flex-shrink: 0;
-  margin-bottom: 24px;
-  padding: 16px 16px 0;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
+.settings-form__save {
+  min-height: 44px;
+  min-width: 128px;
 }
 
-.settings-form__save {
-  width: 100%;
-  min-height: 40px;
+@media (min-width: 768px) {
+  .settings-form__footer {
+    position: absolute;
+    top: 20px;
+    right: var(--settings-gutter);
+  }
 }
 
 @media (max-width: 767px) {
-  .settings-form {
-    background: var(--color-background);
-  }
-
   .settings-form__scroll {
     padding: 16px;
   }
 
   .settings-form__footer {
-    margin-bottom: 0;
+    flex-shrink: 0;
+    padding: 12px 16px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  .settings-form__save {
+    width: 100%;
   }
 }
 </style>

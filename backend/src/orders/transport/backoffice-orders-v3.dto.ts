@@ -22,6 +22,7 @@ export class BackofficeOrdersV3QueryDto implements BackofficeOrdersV3Query {
     enum: ["CREATED", "ACCEPTED", "PREPARING", "READY", "ISSUED"],
   })
   stage?: "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED";
+  @ApiProperty({ required: false, format: "date" }) date?: string;
   @ApiProperty({ required: false }) number?: string;
   @ApiProperty({ required: false, enum: ["all", "new", "confirmed", "ready"] })
   view?: OrderQueueView;

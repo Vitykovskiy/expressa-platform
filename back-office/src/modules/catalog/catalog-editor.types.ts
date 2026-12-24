@@ -1,3 +1,4 @@
+import type { OptionNode, ProductRule } from "./option-tree.types";
 import type {
   CatalogCommand,
   CatalogTarget,
@@ -6,6 +7,8 @@ import type {
 import type { CatalogChoiceDraft } from "./catalog-pricing.types";
 
 export interface CatalogCategoryDraft {
+  readonly required: boolean;
+  readonly nodes: readonly OptionNode[];
   readonly name: string;
   readonly isOptionGroup: boolean;
   /** Порядок выбора участвует в атомарном сохранении связей категории. */
@@ -15,6 +18,7 @@ export interface CatalogCategoryDraft {
 }
 
 export interface CatalogProductDraft {
+  readonly optionRules: readonly ProductRule[];
   readonly categoryId: string;
   readonly name: string;
   readonly description: string;
@@ -44,7 +48,7 @@ export type CatalogEditor =
 export interface CatalogConfirmation {
   readonly version: number;
   readonly readRevision: number;
-  readonly command: CatalogCommand;
+  readonly command: CatalogCommand | "discard";
   readonly title: string;
   readonly description: string;
 }

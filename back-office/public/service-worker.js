@@ -38,7 +38,7 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/pwa/icon-192.png",
       badge: "/pwa/notification-badge-kiosk-96.png",
-      data: { orderId: payload.orderId },
+      data: { orderId: payload.orderId, attention: payload.attention === true },
     }),
   );
 });
@@ -50,7 +50,9 @@ self.addEventListener("notificationclick", (event) => {
 
   event.notification.close();
   if (isUuid(orderId)) {
-    event.waitUntil(handleOrderClick(orderId));
+    event.waitUntil(
+      handleOrderClick(orderId, event.notification.data?.attention === true),
+    );
   }
 });
 
@@ -123,6 +125,7 @@ async function handleMessage(event) {
     latestIntent.expiresAt > Date.now() &&
     data.intent?.id === latestIntent.id &&
     data.intent.orderId === latestIntent.orderId &&
+    (data.intent.attention === true) === latestIntent.attention &&
     data.intent.lifetime === latestIntent.lifetime &&
     data.intent.expiresAt === latestIntent.expiresAt;
 
@@ -138,7 +141,7 @@ async function handleMessage(event) {
   port.postMessage({ accepted: Boolean(matchesCurrentIntent) });
 }
 
-async function handleOrderClick(orderId) {
+async function handleOrderClick(orderId, attention) {
   // Новый клик заменяет прежнее намерение; поздний ответ прежнего клика не публикуется.
   const sequence = ++clickSequence;
   latestIntent = null;
@@ -169,6 +172,7 @@ async function handleOrderClick(orderId) {
       type: "expressa-order-click",
       id: self.crypto.randomUUID(),
       orderId,
+      attention,
       lifetime: ownedView.lifetime,
       expiresAt: Date.now() + INTENT_LIFETIME_MS,
     };
@@ -182,7 +186,11 @@ async function handleOrderClick(orderId) {
     return;
   }
 
-  await self.clients.openWindow(`/orders?order=${encodeURIComponent(orderId)}`);
+  await self.clients.openWindow(
+    attention
+      ? "/orders?attention=1"
+      : `/orders?order=${encodeURIComponent(orderId)}`,
+  );
 }
 
 function viewPriority(client) {

@@ -47,6 +47,7 @@ export type OrderCatalogPriceChoice = {
 };
 
 export type OrderCatalogModifierGroup = {
+  structured?: boolean;
   id: string;
   selectionType: CatalogModifierSelectionType;
   minSelect: number;

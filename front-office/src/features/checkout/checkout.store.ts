@@ -1,5 +1,10 @@
 import { defineStore } from "pinia";
 
+import {
+  cartSelection,
+  isCartSelection,
+  serializeSelections,
+} from "@/entities/customer/model/cart-selection";
 import { calculateCartLineTotal } from "@/entities/customer/model/cart-line-total";
 import {
   serializeCart,
@@ -55,7 +60,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       if (
         stored === null ||
         stored.customerId !== customerId ||
-        stored.cartFingerprint !== getCartFingerprint(cartItems)
+        !matchesCart(stored.cartFingerprint, cartItems)
       ) {
         return;
       }
@@ -154,9 +159,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
     },
     resetAfterCartChange(): void {
       if (this.attempt === null) {
-        Object.assign(this, initialCheckoutAttemptState, {
-          unavailableCartItemIds: this.unavailableCartItemIds,
-        });
+        Object.assign(this, initialCheckoutAttemptState);
       }
     },
     setError(code: CheckoutErrorCode, message: string): void {
@@ -375,23 +378,40 @@ function createAttempt(
   };
 }
 
-function getCartFingerprint(cartItems: readonly CartItem[]): string | null {
-  const request = createCheckoutRequest(cartItems);
+function matchesCart(
+  fingerprint: string,
+  cartItems: readonly CartItem[],
+): boolean {
+  const selection = serializeCart(cartItems);
 
-  return request === null
-    ? null
-    : JSON.stringify({ request, ids: cartItems.map((item) => item.id) });
+  if (fingerprint === selection) {
+    return true;
+  }
+
+  // До 1.3.0 отпечаток включал ещё сумму и локальные ключи строк.
+  try {
+    const previous = JSON.parse(fingerprint) as unknown;
+
+    const items: unknown =
+      isRecord(previous) && isRecord(previous.request)
+        ? previous.request.items
+        : previous;
+
+    return (
+      Array.isArray(items) &&
+      items.every(isCartSelection) &&
+      serializeSelections(items) === selection
+    );
+  } catch {
+    return false;
+  }
 }
 
 function persistAttempt(
   attempt: CheckoutAttempt,
   cartItems: readonly CartItem[],
 ): void {
-  const cartFingerprint = getCartFingerprint(cartItems);
-
-  if (cartFingerprint === null) {
-    return;
-  }
+  const cartFingerprint = serializeCart(cartItems);
 
   const stored: StoredCheckoutAttempt = {
     customerId: attempt.customerId,
@@ -465,16 +485,7 @@ function toCheckoutRequestItem(cartItem: CartItem): CreateOrderItem | null {
     return null;
   }
 
-  return {
-    modifierOptionIds: cartItem.selectedModifierOptions.map(
-      (option) => option.id,
-    ),
-    productId: cartItem.productId,
-    quantity: cartItem.quantity,
-    ...(cartItem.type === "PRICED" && cartItem.selectedPriceChoice !== null
-      ? { priceChoiceId: cartItem.selectedPriceChoice.id }
-      : {}),
-  };
+  return cartSelection(cartItem);
 }
 
 function canSubmitCartItem(item: CartItem): boolean {

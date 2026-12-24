@@ -39,9 +39,19 @@ export class PublicMenuV3Controller {
     type: Boolean,
     description: "Include optional pickers without automatic selection.",
   })
+  @ApiQuery({
+    name: "optionTree",
+    type: Boolean,
+    required: false,
+    description: "Enable nested options with explicit defaults.",
+  })
   async getMenu(
     @Query("optionLists") optionLists?: string,
+    @Query("optionTree") optionTree?: string,
   ): Promise<PublicMenuV3Dto> {
-    return this.getPublicMenu.executeV3(optionLists === "true");
+    return this.getPublicMenu.executeV3(
+      optionLists === "true",
+      optionTree === "true",
+    );
   }
 }

@@ -7,6 +7,15 @@
       @logout="logout"
       @session-expired="recoverStaffSession"
     />
+    <OrderReminderDialog
+      v-if="reminderContext && !isLogin"
+      :key="'reminders-' + sessionKey"
+      :context="reminderContext"
+      :online="online"
+      :blocked="navigationBusy || domains.notifications.firstEntryPrompt"
+      @session-expired="recoverStaffSession"
+      @open-order="openReminderOrder"
+    />
     <SessionRouteState
       v-if="showRouteState"
       :failed="restorePhase === 'failed'"
@@ -42,7 +51,11 @@
           :disabled="navigationBusy"
           @click="openNotification(noticeId)"
         >
-          Открыть выбранный заказ
+          {{
+            notificationIntent?.attention
+              ? "К заказам"
+              : "Открыть выбранный заказ"
+          }}
         </button>
       </template>
     </SourceToast>
@@ -73,10 +86,12 @@ import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
 import AppContent from "./AppContent.vue";
+import OrderReminderDialog from "../modules/orders/components/OrderReminderDialog.vue";
 import SessionRouteState from "./SessionRouteState.vue";
 import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
 import { formatAppDocumentTitle } from "../shared/app-document-title";
+import { useAppUpdate } from "./useAppUpdate";
 import { useApplicationDomains } from "./useApplicationDomains";
 
 const session = useSessionStore();
@@ -100,6 +115,13 @@ let disposed = false;
 
 const staffSession = computed(() =>
   session.state.kind === "staff" ? session.state.session : null,
+);
+const reminderContext = computed(
+  () =>
+    staffSession.value && {
+      identityId: staffSession.value.identity.id,
+      accessToken: staffSession.value.accessToken,
+    },
 );
 
 const authPending = computed(
@@ -152,6 +174,19 @@ const navigationBusy = computed(
     domains.availability.pendingChange !== null,
 );
 
+useAppUpdate(
+  () =>
+    restorePhase.value === "checking" ||
+    loggingOut.value ||
+    session.state.kind === "pending" ||
+    session.state.kind === "uncertain" ||
+    navigationBusy.value ||
+    domains.settings.dirty ||
+    domains.notifications.busy ||
+    domains.notifications.firstEntryPrompt ||
+    notificationIntent.value !== null,
+);
+
 const currentToast = computed(() => {
   const current = notice.current;
 
@@ -197,7 +232,9 @@ const foregroundNotice = computed(() => {
   return {
     id: intent.id,
     type: "info" as const,
-    message: notificationMessage.value,
+    message: intent.attention
+      ? "Заказы требуют внимания"
+      : notificationMessage.value,
   };
 });
 
@@ -443,10 +480,24 @@ async function openNotification(noticeId: string | number) {
 
   notificationIntent.value = null;
 
+  await navigateToOrder(intent.orderId, intent.attention);
+}
+
+function openReminderOrder(id?: string) {
+  const selected = notificationIntent.value;
+
+  if (selected && (selected.orderId === id || (!id && selected.attention))) {
+    dismissNotice(selected.id);
+  }
+
+  void navigateToOrder(id, !id);
+}
+
+async function navigateToOrder(id: string | undefined, attention = false) {
   try {
     await router.push({
       name: "orders",
-      query: { ...route.query, order: intent.orderId },
+      query: attention ? { attention: "1" } : { ...route.query, order: id },
       hash: route.hash,
     });
   } catch {

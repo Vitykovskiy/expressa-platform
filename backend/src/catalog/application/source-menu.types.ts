@@ -1,3 +1,7 @@
+import type {
+  OptionTree,
+  ProductOptionRule,
+} from "../domain/option-tree.types";
 import type { ModifierDisplayMode } from "../domain/catalog.types";
 import type { CategoriesRepository } from "./categories.repository.types";
 import type { CategoryModifiersRepository } from "./category-modifiers.repository.types";
@@ -27,6 +31,7 @@ export interface SourceCategoriesUnitOfWork {
 }
 export type PrepareProductImage = (source: Buffer) => Promise<Buffer>;
 export type SourceProductWrite = {
+  optionRules?: ProductOptionRule[];
   categoryId: string;
   name: string;
   description?: string;
@@ -36,6 +41,7 @@ export type SourceProductWrite = {
   priceChoices: { id?: string; portionLabel: string; price: number }[];
 };
 export type SourceGroupWrite = {
+  tree?: OptionTree;
   name: string;
   singleSelection: boolean;
   displayMode?: ModifierDisplayMode;

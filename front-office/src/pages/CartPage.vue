@@ -6,6 +6,14 @@
     @cancel="closeEditor"
     @save="saveItem"
   />
+  <UiReadError
+    v-else-if="waitingForMenu && menuStore.status === 'error'"
+    message="Не удалось обновить корзину"
+    @refresh="reloadMenu"
+  />
+  <p v-else-if="waitingForMenu" role="status" class="cart-loading">
+    Обновляем корзину…
+  </p>
   <CartScreen
     v-else
     v-bind="screenProps"
@@ -22,6 +30,8 @@
 import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 
+import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
+import { useUpdateBlocker } from "@/shared/useUpdateBlocker";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import CartScreen from "@/features/checkout/CartScreen.vue";
 import CartScreenEditor from "@/features/checkout/CartScreenEditor.vue";
@@ -33,6 +43,7 @@ import {
   checkoutStatuses,
 } from "@/features/checkout/checkout.store.constants";
 import { useCheckoutStore } from "@/features/checkout/checkout.store";
+import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
@@ -45,6 +56,16 @@ const cartStore = useCartStore();
 const checkoutStore = useCheckoutStore();
 const menuStore = useMenuStore();
 const sessionStore = useSessionStore();
+const hasLoadedMenu = shallowRef(menuStore.status === "ready");
+const hasPendingAttempt = computed(() =>
+  checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id),
+);
+const waitingForMenu = computed(
+  () =>
+    cartStore.items.length > 0 &&
+    !hasLoadedMenu.value &&
+    !(hasPendingAttempt.value && menuStore.status === "error"),
+);
 const editingItemId = shallowRef<string | null>(null);
 const cartListScrollTop = shallowRef(0);
 const { notify } = useCustomerNotifications();
@@ -62,7 +83,7 @@ const canCreateNewOrder = computed(
     !intakeClosed.value,
 );
 const configurationProblems = computed(() =>
-  menuStore.menu === null
+  menuStore.menu === null || hasPendingAttempt.value
     ? []
     : getCartConfigurationProblems(
         cartStore.items,
@@ -73,7 +94,7 @@ const unavailableItemIds = computed(() => {
   const unavailable = new Set(checkoutStore.unavailableCartItemIds);
 
   for (const { itemId, problem } of configurationProblems.value) {
-    if (problem === "unavailable") {
+    if (problem === "unavailable" || problem === "size-required") {
       unavailable.add(itemId);
     }
   }
@@ -82,6 +103,11 @@ const unavailableItemIds = computed(() => {
     .filter((item) => unavailable.has(item.id))
     .map((item) => item.id);
 });
+const sizeRequiredItemIds = computed(() =>
+  configurationProblems.value
+    .filter(({ problem }) => problem === "size-required")
+    .map(({ itemId }) => itemId),
+);
 const optionsRequiredItemIds = computed(() =>
   configurationProblems.value
     .filter(
@@ -96,23 +122,25 @@ const editingItem = computed(
   () => cartStore.items.find((item) => item.id === editingItemId.value) ?? null,
 );
 
+useUpdateBlocker(() => editingItem.value !== null);
+
 const screenProps = computed<CartScreenProps>(() => {
   const base = {
-    acceptsNewOrders:
-      checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id) ||
-      canCreateNewOrder.value,
+    acceptsNewOrders: hasPendingAttempt.value || canCreateNewOrder.value,
     intakeRecovery: {
       pending: menuStore.status === "idle" || menuStore.status === "loading",
       confirmedClosed: intakeClosed.value,
     },
     listScrollTop: cartListScrollTop.value,
-    itemsLocked: checkoutStore.hasPendingAttemptFor(
-      sessionStore.currentUser?.id,
-    ),
+    itemsLocked: hasPendingAttempt.value,
+    pendingTotal: hasPendingAttempt.value
+      ? checkoutStore.attempt?.request.expectedTotal
+      : undefined,
     items: cartStore.items,
     requiresPhoneConfirmation: sessionStore.status !== "authenticated",
     unavailableItemIds: unavailableItemIds.value,
     optionsRequiredItemIds: optionsRequiredItemIds.value,
+    sizeRequiredItemIds: sizeRequiredItemIds.value,
   } satisfies Omit<CartScreenProps, "checkoutState" | "reconfirmedTotalRub">;
 
   if (checkoutStore.status === checkoutStatuses.reconfirmationRequired) {
@@ -126,29 +154,38 @@ const screenProps = computed<CartScreenProps>(() => {
   return { ...base, checkoutState: checkoutStore.status };
 });
 
-onMounted(async () => {
+onMounted(() => {
+  document.addEventListener("visibilitychange", refreshVisibleCart);
   const customer = sessionStore.currentUser;
 
   if (customer !== null) {
     checkoutStore.restoreAttempt(customer.id, cartStore.items);
   }
 
-  if (
-    cartStore.items.length === 0 ||
-    checkoutStore.hasPendingAttemptFor(customer?.id)
-  ) {
-    return;
-  }
+  refreshVisibleCart();
+});
 
+function refreshVisibleCart(): void {
+  if (!document.hidden && !editingItem.value && cartStore.items.length) {
+    void reloadMenu();
+  }
+}
+
+async function reloadMenu(): Promise<void> {
   await menuStore.load(true);
 
-  if (mounted && menuStore.status === "error") {
+  if (menuStore.status === "ready") {
+    hasLoadedMenu.value = true;
+  }
+
+  if (mounted && menuStore.status === "error" && !waitingForMenu.value) {
     notify(checkoutMessages.menuReadFailed, "error");
   }
-});
+}
 
 onUnmounted(() => {
   mounted = false;
+  document.removeEventListener("visibilitychange", refreshVisibleCart);
 });
 
 function editItem(itemId: string, listScrollTop: number): void {
@@ -169,11 +206,15 @@ function saveItem(draft: ConfiguredCartItemDraft): void {
     return;
   }
 
-  if (cartStore.updateConfigured(editingItemId.value, draft)) {
-    checkoutStore.resetAfterCartChange();
+  if (!cartStore.updateConfigured(editingItemId.value, draft)) {
+    notify(checkoutMessages.reducePositionQuantity, "warning");
+
+    return;
   }
 
-  void closeEditor();
+  checkoutStore.resetAfterCartChange();
+  closeEditor();
+  refreshVisibleCart();
 }
 
 function removeItem(itemId: string): void {
@@ -183,9 +224,20 @@ function removeItem(itemId: string): void {
 
   checkoutStore.resetAfterCartChange();
   cartStore.replace(cartStore.items.filter((item) => item.id !== itemId));
+  refreshVisibleCart();
 }
 
 function updateQuantity(itemId: string, quantity: number): void {
+  const current = cartStore.items.find((item) => item.id === itemId);
+
+  if (
+    !current ||
+    quantity < 1 ||
+    (quantity > maximumCartPositionQuantity && quantity >= current.quantity)
+  ) {
+    return;
+  }
+
   if (checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id)) {
     return;
   }
@@ -196,6 +248,7 @@ function updateQuantity(itemId: string, quantity: number): void {
       item.id === itemId ? { ...item, quantity } : item,
     ),
   );
+  refreshVisibleCart();
 }
 
 function continueShopping(): void {
@@ -208,7 +261,12 @@ async function checkout(): Promise<void> {
   );
 
   if (!isRetry && unavailableItemIds.value.length > 0) {
-    notify(checkoutMessages.removeUnavailableItems, "warning");
+    notify(
+      sizeRequiredItemIds.value.length
+        ? checkoutMessages.chooseSize
+        : checkoutMessages.removeUnavailableItems,
+      "warning",
+    );
 
     return;
   }
@@ -252,3 +310,10 @@ function getReconfirmedTotalRub(): number {
   return checkoutStore.reconfirmedTotal;
 }
 </script>
+
+<style scoped>
+.cart-loading {
+  margin: auto;
+  color: var(--customer-text);
+}
+</style>

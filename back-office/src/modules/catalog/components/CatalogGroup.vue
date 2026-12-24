@@ -1,158 +1,205 @@
 <template>
-  <section class="catalog-group">
-    <div class="catalog-group__header">
-      <button
-        class="catalog-group__expand"
-        type="button"
-        :aria-expanded="expanded"
-        :aria-controls="itemsId"
-        @click="expanded = !expanded"
-      >
-        <img :src="chevron" alt="" />
-        <span class="catalog-group__label">
-          <span class="catalog-group__name">{{ props.group.name }}</span>
-          <span class="catalog-group__count">{{ props.group.countLabel }}</span>
-        </span>
-      </button>
-      <button
-        class="catalog-group__edit"
-        type="button"
-        :aria-label="editLabel"
-        :disabled="props.disabled"
-        @click="emit('edit', props.group.id)"
-      >
-        <img :src="CATALOG_ASSETS.edit" alt="" />
-      </button>
-    </div>
-    <div v-show="expanded" :id="itemsId">
-      <button
-        v-for="item in props.group.items"
-        :key="item.id"
-        class="catalog-group__item"
-        type="button"
-        :disabled="props.disabled"
-        @click="emit('editItem', { kind: item.kind, id: item.id })"
-      >
-        <span class="catalog-group__label">
-          <span class="catalog-group__item-name">{{ item.name }}</span>
-          <span class="catalog-group__count">{{ item.priceLabel }}</span>
-        </span>
-        <img :src="CATALOG_ASSETS.product" alt="" />
-      </button>
-    </div>
-  </section>
+  <tbody>
+    <tr :id="anchor" class="category" tabindex="-1">
+      <th colspan="3">
+        <div class="bar">
+          <button
+            type="button"
+            class="name"
+            :aria-label="'Редактировать «' + category.name + '»'"
+            :disabled="disabled"
+            @click="emit('edit')"
+          >
+            <span>{{ category.name }}</span>
+            <img :src="CATALOG_ASSETS.edit" alt="" />
+          </button>
+          <button
+            type="button"
+            class="catalog-add add-item"
+            :aria-label="'Добавить товар в «' + category.name + '»'"
+            :disabled="disabled"
+            @click="emit('createProduct')"
+          >
+            <span class="full">Добавить товар</span>
+            <span class="short">Товар</span>
+          </button>
+        </div>
+      </th>
+    </tr>
+    <tr v-if="!category.products.length">
+      <td class="missing" colspan="3">Нет товаров</td>
+    </tr>
+  </tbody>
+  <tbody
+    v-for="item in category.products"
+    :key="item.id"
+    class="record"
+    :aria-label="item.name"
+  >
+    <tr v-for="(price, index) in item.prices" :key="price.id">
+      <th v-if="!index" scope="rowgroup" :rowspan="item.prices.length">
+        <CatalogRowAction
+          :name="item.name"
+          :label="'Редактировать товар «' + item.name + '»'"
+          :disabled="disabled"
+          @edit="emit('editProduct', item.id)"
+        />
+      </th>
+      <template v-if="price.amount">
+        <td class="size">{{ price.size || "—" }}</td>
+        <td class="price">
+          <span :class="{ linked: price.size }">{{ price.amount }}</span>
+        </td>
+      </template>
+      <td v-else class="missing" colspan="2">Цена не задана</td>
+    </tr>
+  </tbody>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import CatalogRowAction from "./CatalogRowAction.vue";
 import { CATALOG_ASSETS } from "./CatalogMenu.constants";
-import type { CatalogGroupEmits, CatalogGroupProps } from "./CatalogMenu.types";
+import type { CatalogGroupProps } from "./CatalogMenu.types";
 
-const props = defineProps<CatalogGroupProps>();
-const emit = defineEmits<CatalogGroupEmits>();
-const itemsId = useId();
-// Раскрытие группы — локальное состояние просмотра, независимое от запрета редактирования.
-const expanded = ref(false);
-
-const chevron = computed(() =>
-  expanded.value ? CATALOG_ASSETS.expanded : CATALOG_ASSETS.collapsed,
-);
-
-const editLabel = computed(() => `Редактировать: ${props.group.name}`);
+defineProps<CatalogGroupProps>();
+const emit = defineEmits<{
+  edit: [];
+  createProduct: [];
+  editProduct: [id: string];
+}>();
 </script>
 
 <style scoped>
-.catalog-group + .catalog-group {
-  border-top: 1px solid var(--color-border);
-}
-.catalog-group__header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
+/* У категории своя строка с одним действием добавления и одним редактирования. */
+.category th {
+  padding: 0;
   background: var(--color-background);
 }
-.catalog-group__expand {
+.bar {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px var(--cell);
 }
-.catalog-group__label {
+.name {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-}
-.catalog-group__name,
-.catalog-group__item-name {
+  flex: 1;
+  min-height: var(--control-size);
+  padding-block: 5px;
   color: var(--color-foreground);
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 22.5px;
-}
-.catalog-group__item-name {
-  font-size: 14px;
-  line-height: 20px;
-}
-.catalog-group__count {
-  overflow-wrap: anywhere;
-  color: var(--color-foreground-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-}
-.catalog-group__edit {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.catalog-group__edit::before {
-  position: absolute;
-  inset: -9px;
-  content: "";
-}
-.catalog-group__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 12px 12px 48px;
-  border: 0;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
   text-align: left;
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: -0.2px;
+  font-weight: 600;
   cursor: pointer;
+  border-radius: 6px;
 }
-.catalog-group img {
-  display: block;
+.name span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.name img {
+  width: 16px;
   flex: none;
+  filter: grayscale(1);
+  opacity: 0.7;
 }
-.catalog-group button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+.name:enabled:is(:hover, :focus-visible) {
+  color: var(--color-primary);
 }
-.catalog-group button:disabled {
+.name:enabled:is(:hover, :focus-visible) img {
+  opacity: 1;
+  filter: none;
+}
+button:disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
 }
-@media (max-width: 767px) {
-  .catalog-group__edit {
-    /* Отступ после иконки сохраняет исходную узкую компоновку; токен для 18px отсутствует. */
-    margin-right: 18px;
+button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.bar .catalog-add.add-item {
+  flex: none;
+  min-height: var(--compact-size);
+  padding: 6px 10px;
+  font-size: 13px;
+  background: var(--color-surface);
+}
+.short {
+  display: none;
+}
+.record th {
+  padding: 0 10px 0 calc(var(--cell) + 14px);
+}
+.size,
+.price {
+  text-align: right;
+  padding-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.size {
+  color: var(--color-foreground-muted);
+}
+.price {
+  font-weight: 600;
+  --dot-spacing: 6px;
+  padding-inline: var(--dot-spacing) var(--action);
+}
+.linked {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dot-spacing);
+}
+.linked::before {
+  content: "";
+  pointer-events: none;
+  flex: 1;
+  height: 2px;
+  background: radial-gradient(
+      circle,
+      var(--color-foreground-muted) 0.5px,
+      transparent 1px
+    )
+    left bottom / var(--dot-spacing) 100% round no-repeat;
+  opacity: 0.7;
+}
+.record tr:first-child td {
+  padding-top: 11px;
+}
+.record tr:last-child td {
+  padding-bottom: 11px;
+}
+.missing {
+  color: var(--color-foreground-muted);
+  font-weight: 400;
+  font-size: 13px;
+  padding: 13px var(--cell);
+}
+@container area (max-width: 480px) {
+  .full {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+  .record th {
+    padding-inline: var(--cell) 5px;
+  }
+  .bar .catalog-add.add-item {
+    padding-inline: 9px;
+    min-height: var(--control-size);
+  }
+  .size {
+    font-size: 13px;
+  }
+  .price {
+    --dot-spacing: 4px;
   }
 }
 </style>

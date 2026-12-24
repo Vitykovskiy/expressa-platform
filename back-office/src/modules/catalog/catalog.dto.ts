@@ -1,3 +1,4 @@
+import type { ProductRule } from "./option-tree.types";
 import { CATALOG_UUID, MAX_CATALOG_MONEY } from "./catalog.constants";
 import type {
   CatalogCategory,
@@ -131,14 +132,12 @@ function parseCatalogProduct(value: unknown): CatalogProduct {
     throw new TypeError("Некорректная ценовая модель");
   }
 
-  if (row.portionLabel !== null) {
-    text(row.portionLabel);
-  }
-
   flag(row.isAvailable);
 
   return {
     ...categoryFields,
+    portionLabel: row.portionLabel === null ? null : text(row.portionLabel),
+    optionRules: rows(row.optionRules ?? []).map(parseProductRule),
     categoryId: catalogId(row.categoryId),
     description: text(row.description, true),
     imageId: row.imageId == null ? null : catalogId(row.imageId),
@@ -177,6 +176,20 @@ export function parseGroup(value: unknown): CatalogModifierGroup {
     name: text(row.name),
     displayMode,
     selectionType: row.selectionType,
+    sections:
+      row.sections == null
+        ? undefined
+        : rows(row.sections).map((item) => {
+            const s = catalogObject(item);
+
+            return {
+              id: catalogId(s.id),
+              name: text(s.name),
+              parentId: s.parentId === null ? null : catalogId(s.parentId),
+              priceDelta: s.priceDelta === null ? null : integer(s.priceDelta),
+              sortOrder: integer(s.sortOrder),
+            };
+          }),
     minSelect,
     maxSelect,
   };
@@ -193,6 +206,9 @@ export function parseOption(value: unknown): CatalogOption {
     groupId: catalogId(row.groupId),
     name: text(row.name),
     priceDelta: integer(row.priceDelta),
+    isDefault: flag(row.isDefault),
+    sectionId: row.sectionId == null ? null : catalogId(row.sectionId),
+    inheritsPrice: flag(row.inheritsPrice ?? false),
     sortOrder: integer(row.sortOrder),
   };
 }
@@ -264,5 +280,30 @@ function parseCategoryAssociation(value: unknown): CatalogAssociation {
     categoryId: catalogId(row.categoryId),
     groupId: catalogId(row.groupId),
     sortOrder: integer(row.sortOrder),
+  };
+}
+
+function parseProductRule(value: unknown): ProductRule {
+  const r = catalogObject(value);
+
+  if (r.mode !== "exclude" && r.mode !== "include" && r.mode !== "inherit") {
+    throw new TypeError("Некорректная настройка товара");
+  }
+
+  return {
+    groupId: catalogId(r.groupId),
+    mode: r.mode,
+    required: r.required === null ? null : flag(r.required),
+    singleSelection:
+      r.singleSelection === null ? null : flag(r.singleSelection),
+    options: rows(r.options).map((item) => {
+      const o = catalogObject(item);
+
+      return {
+        id: catalogId(o.id),
+        hidden: flag(o.hidden),
+        priceDelta: o.priceDelta === null ? null : integer(o.priceDelta),
+      };
+    }),
   };
 }

@@ -10,6 +10,7 @@ export class SmsDeliveryError extends Error {
 }
 
 export interface SmsSender {
+  readonly testMode?: boolean;
   /** Returns false only for a locally known recipient refusal before any send. */
   canSendTo?(phone: RussianPhone): boolean | Promise<boolean>;
   send(phone: RussianPhone, code: string): Promise<void>;

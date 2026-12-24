@@ -5,6 +5,10 @@ export function registerPwa(): void {
     return;
   }
 
-  // Open documents keep their release; the next launch reads a fresh shell.
-  registerSW({ immediate: true, onNeedReload: () => undefined });
+  // Активация precache не должна перезагружать окна с незавершённой работой.
+  const activate = registerSW({
+    immediate: true,
+    onNeedRefresh: () => void activate(false),
+    onNeedReload: () => undefined,
+  });
 }

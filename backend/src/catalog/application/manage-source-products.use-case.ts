@@ -118,6 +118,7 @@ export class ManageSourceProductsUseCase {
       name: input.name,
       description: input.description ?? before?.description ?? "",
       price: input.price,
+      optionRules: input.optionRules,
       portionLabel:
         priceChoices.length === 0 ? (before?.portionLabel ?? null) : null,
       priceChoices,

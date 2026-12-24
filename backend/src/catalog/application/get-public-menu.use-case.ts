@@ -22,7 +22,10 @@ export class GetPublicMenuUseCase {
     return this.repository.findImage(imageId);
   }
 
-  async executeV3(optionLists = true): Promise<PublicMenuV3> {
+  async executeV3(
+    optionLists = true,
+    optionTree = true,
+  ): Promise<PublicMenuV3> {
     const candidates = await this.repository.findV3Candidates();
     const activeGroups = new Map(
       candidates.modifierGroups
@@ -35,8 +38,8 @@ export class GetPublicMenuUseCase {
             group.minSelect > 0,
         )
         .map((group) => [
-          group.id,
-          createModifierGroup(group, candidates.modifierOptions),
+          (group.productId ?? "") + group.id,
+          createModifierGroup(group, candidates.modifierOptions, optionTree),
         ]),
     );
 
@@ -55,28 +58,28 @@ function createV3Category(
   candidates: PublicMenuV3Candidates,
   activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
 ) {
-  const { modifierGroups, hasInvalidGroup } = getCategoryModifierGroups(
-    category.id,
-    candidates.categoryModifierGroups,
-    activeGroups,
-  );
-  const hasInvalidRequiredGroup = modifierGroups.some(
-    (group) => !hasRequiredModifierDefaults(group, group.options),
+  const assignments = candidates.categoryModifierGroups.filter(
+    (item) => item.categoryId === category.id,
   );
 
   return {
     id: category.id,
     name: category.name,
     description: category.description,
-    products:
-      hasInvalidGroup || hasInvalidRequiredGroup
-        ? []
-        : candidates.products
-            .filter((product) => product.categoryId === category.id)
-            .filter(isPublishedCatalogEntity)
-            .flatMap<PublicMenuV3Product>((product) =>
-              createV3Product(product, candidates, modifierGroups),
-            ),
+    products: candidates.products
+      .filter((product) => product.categoryId === category.id)
+      .filter(isPublishedCatalogEntity)
+      .flatMap<PublicMenuV3Product>((product) => {
+        const groups = getProductModifierGroups(
+          product.id,
+          assignments,
+          activeGroups,
+        );
+
+        return groups === null
+          ? []
+          : createV3Product(product, candidates, groups);
+      }),
   };
 }
 
@@ -128,10 +131,14 @@ function createV3Product(
 function createModifierGroup(
   group: CatalogModifierGroupCandidate,
   options: CatalogModifierOptionCandidate[],
+  optionTree: boolean,
 ): PublicMenuModifierGroup | null {
   const publicOptions = options
     .filter(
-      (option) => option.groupId === group.id && option.archivedAt === null,
+      (option) =>
+        option.productId === group.productId &&
+        option.groupId === group.id &&
+        option.archivedAt === null,
     )
     .map(toPublicModifierOption);
   const publicGroup: PublicMenuModifierGroup = {
@@ -142,37 +149,52 @@ function createModifierGroup(
     minSelect: group.minSelect,
     maxSelect: group.maxSelect,
     options: publicOptions,
+    sections: optionTree ? group.sections : undefined,
   };
 
   return isValidModifierGroup(publicGroup) ? publicGroup : null;
 }
 
-function getCategoryModifierGroups(
-  categoryId: string,
+function getProductModifierGroups(
+  productId: string,
   assignments: CatalogCategoryModifierGroupCandidate[],
   activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
-): { modifierGroups: PublicMenuModifierGroup[]; hasInvalidGroup: boolean } {
-  const modifierGroups: PublicMenuModifierGroup[] = [];
-  let hasInvalidGroup = false;
+): PublicMenuModifierGroup[] | null {
+  const groups: PublicMenuModifierGroup[] = [];
 
-  for (const assignment of assignments.filter(
-    (item) => item.categoryId === categoryId,
-  )) {
-    const group = activeGroups.get(assignment.groupId);
+  for (const assignment of assignments) {
+    if (
+      assignment.productId !== undefined &&
+      assignment.productId !== productId
+    ) {
+      continue;
+    }
+
+    const group = activeGroups.get(
+      (assignment.productId ?? "") + assignment.groupId,
+    );
 
     if (group === undefined) {
       continue;
     }
 
-    if (group === null) {
-      hasInvalidGroup = true;
-      continue;
+    if (
+      group === null ||
+      (!group.sections && !hasRequiredModifierDefaults(group, group.options))
+    ) {
+      return null;
     }
 
-    modifierGroups.push(group);
+    if (group.options.filter((o) => o.isAvailable).length < group.minSelect) {
+      return null;
+    }
+
+    if (group.options.length) {
+      groups.push(group);
+    }
   }
 
-  return { modifierGroups, hasInvalidGroup };
+  return groups;
 }
 
 function isPublishedCatalogEntity(candidate: {
@@ -205,6 +227,8 @@ function toPublicModifierOption(
     id: option.id,
     name: option.name,
     priceDelta: option.priceDelta,
+    sectionId: option.sectionId,
+    sortOrder: option.sortOrder,
     isDefault: option.isDefault,
     isAvailable: option.isAvailable,
   };

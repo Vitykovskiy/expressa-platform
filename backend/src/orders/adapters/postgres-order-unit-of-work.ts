@@ -325,33 +325,15 @@ async function readCurrentCatalog(
       [productIds],
     ),
     client.query<OrderRow>(
-      `SELECT DISTINCT assignments.category_id, groups.id, groups.selection_type, groups.min_select, groups.max_select
-       FROM category_modifier_groups assignments
-       JOIN modifier_groups groups ON groups.id = assignments.group_id
-       JOIN categories ON categories.id = assignments.category_id
-       JOIN products ON products.category_id = categories.id
-       WHERE groups.archived_at IS NULL AND groups.is_active
-         AND categories.archived_at IS NULL AND categories.is_active
-         AND products.archived_at IS NULL AND products.is_active
-         AND products.id = ANY($1)
-`,
+      `SELECT product_id,id,selection_type,min_select,max_select,sections IS NOT NULL AS structured
+ FROM menu_product_groups WHERE product_id=ANY($1) AND is_active ORDER BY additional,sort_order`,
       [productIds],
     ),
     client.query<OrderRow>(
-      `SELECT options.group_id, options.id, CASE WHEN groups.display_mode = 'picker' THEN groups.name || ' · ' || options.name ELSE options.name END AS name, options.price_delta, options.is_default, options.is_available
-       FROM modifier_options options
-       JOIN modifier_groups groups ON groups.id = options.group_id
-       WHERE options.archived_at IS NULL AND groups.archived_at IS NULL AND groups.is_active
-         AND EXISTS (
-           SELECT 1
-           FROM category_modifier_groups assignments
-           JOIN categories ON categories.id = assignments.category_id
-           JOIN products ON products.category_id = categories.id
-           WHERE assignments.group_id = options.group_id
-             AND categories.archived_at IS NULL AND categories.is_active
-             AND products.archived_at IS NULL AND products.is_active
-             AND products.id = ANY($1)
-         )`,
+      `SELECT o.product_id,o.group_id,o.id,
+ CASE WHEN g.display_mode='picker' AND g.selection_type='multiple' THEN g.name || ' · ' || o.name ELSE o.name END AS name,
+ o.price_delta,o.is_default,o.is_available FROM menu_product_options o JOIN modifier_groups g ON g.id=o.group_id
+ WHERE o.product_id=ANY($1) AND g.is_active`,
       [productIds],
     ),
   ]);
@@ -392,7 +374,8 @@ function buildCatalogProducts(
 
   for (const row of optionRows) {
     const groupId = readString(row, "group_id");
-    const options = optionsByGroupId.get(groupId) ?? [];
+    const key = readString(row, "product_id") + groupId;
+    const options = optionsByGroupId.get(key) ?? [];
 
     options.push({
       id: readString(row, "id"),
@@ -401,30 +384,29 @@ function buildCatalogProducts(
       isDefault: readBoolean(row, "is_default"),
       isAvailable: readBoolean(row, "is_available"),
     });
-    optionsByGroupId.set(groupId, options);
+    optionsByGroupId.set(key, options);
   }
 
-  const groupsByCategoryId = new Map<string, OrderCatalogModifierGroup[]>();
+  const groupsByProductId = new Map<string, OrderCatalogModifierGroup[]>();
 
   for (const row of groupRows) {
-    const categoryId = readString(row, "category_id");
+    const productId = readString(row, "product_id");
     const groupId = readString(row, "id");
-    const groups = groupsByCategoryId.get(categoryId) ?? [];
+    const groups = groupsByProductId.get(productId) ?? [];
 
     groups.push({
       id: groupId,
       selectionType: readSelectionType(row),
       minSelect: readNonNegativeInteger(row, "min_select"),
       maxSelect: readNonNegativeInteger(row, "max_select"),
-      options: optionsByGroupId.get(groupId) ?? [],
+      structured: readBoolean(row, "structured"),
+      options: optionsByGroupId.get(productId + groupId) ?? [],
     });
-    groupsByCategoryId.set(categoryId, groups);
+    groupsByProductId.set(productId, groups);
   }
 
   return productRows.map((row) => {
     const productId = readString(row, "id");
-    const categoryGroups =
-      groupsByCategoryId.get(readString(row, "category_id")) ?? [];
 
     return {
       id: productId,
@@ -433,7 +415,7 @@ function buildCatalogProducts(
       portionLabel: readNullableString(row, "portion_label"),
       isAvailable: readBoolean(row, "is_available"),
       priceChoices: choicesByProductId.get(productId) ?? [],
-      modifierGroups: categoryGroups,
+      modifierGroups: groupsByProductId.get(productId) ?? [],
     };
   });
 }

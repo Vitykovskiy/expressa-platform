@@ -28,7 +28,15 @@ export type PublicMenuPriceChoice = {
   price: number;
   isAvailable: boolean;
 };
+export interface PublicOptionSection {
+  id: string;
+  name: string;
+  parentId: string | null;
+  priceDelta: number | null;
+  sortOrder: number;
+}
 export type PublicMenuModifierGroup = {
+  sections?: PublicOptionSection[];
   id: string;
   name: string;
   displayMode?: "buttons" | "picker";
@@ -38,6 +46,8 @@ export type PublicMenuModifierGroup = {
   options: PublicMenuModifierOption[];
 };
 export type PublicMenuModifierOption = {
+  sectionId?: string | null;
+  sortOrder?: number;
   id: string;
   name: string;
   priceDelta: number;

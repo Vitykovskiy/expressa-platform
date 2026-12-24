@@ -86,6 +86,12 @@ export class BackofficeOrdersV3Controller {
     required: false,
     enum: ["CREATED", "ACCEPTED", "PREPARING", "READY", "ISSUED"],
   })
+  @ApiQuery({
+    name: "date",
+    required: false,
+    type: String,
+    description: "Дата создания заказа в Москве (YYYY-MM-DD)",
+  })
   @ApiQuery({ name: "number", required: false })
   @ApiQuery({
     name: "view",
@@ -102,6 +108,7 @@ export class BackofficeOrdersV3Controller {
   ): Promise<BackofficeOrderV3Dto[]> {
     assertQuery(query);
     const orders = await this.getOrders.list({
+      date: query.date,
       stage: query.stage,
       number: query.number,
       view: query.view,
@@ -253,9 +260,24 @@ export class BackofficeOrdersV3Controller {
 function assertQuery(query: BackofficeOrdersV3QueryDto): void {
   if (
     !isOrderRequestObject(query) ||
-    Object.keys(query).some((key) => !["stage", "number", "view"].includes(key))
+    Object.keys(query).some(
+      (key) => !["stage", "number", "view", "date"].includes(key),
+    )
   ) {
     throwBackofficeOrderValidationError();
+  }
+
+  if (query.date !== undefined) {
+    const date = query.date;
+
+    if (
+      typeof date !== "string" ||
+      !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date
+    ) {
+      throwBackofficeOrderValidationError();
+    }
   }
 
   if (

@@ -1,3 +1,4 @@
+import { replaceProductRules, readProductRules } from "./product-option-rules";
 import type { PoolClient } from "pg";
 import type {
   V3ProductsUnitOfWork,
@@ -105,6 +106,10 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
     );
     const id = requiredId(created.rows[0]);
 
+    if (details.optionRules) {
+      await replaceProductRules(this.client, id, details.optionRules);
+    }
+
     await this.syncChoices(id, details);
     await this.saveImage(id, image);
 
@@ -129,6 +134,10 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
         details.isAvailable,
       ],
     );
+    if (details.optionRules) {
+      await replaceProductRules(this.client, id, details.optionRules);
+    }
+
     await this.syncChoices(id, details);
     await this.saveImage(id, image);
 
@@ -237,6 +246,8 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
       choicesByProduct.set(choice.productId, productChoices);
     }
 
+    const rules = await readProductRules(this.client, productIds);
+
     return products.rows.map((row) => {
       const id = readString(row, "id");
 
@@ -253,6 +264,7 @@ class PostgresV3ProductsTransactionRepository implements V3ProductsRepository {
         isAvailable: readBoolean(row, "is_available"),
         archivedAt: readNullableDate(row, "archived_at"),
         priceChoices: choicesByProduct.get(id) ?? [],
+        optionRules: rules.get(id) ?? [],
       };
     });
   }

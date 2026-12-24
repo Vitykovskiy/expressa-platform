@@ -21,15 +21,12 @@ export async function readProductImage(
             WHERE pc.product_id = p.id AND pc.archived_at IS NULL
           )
           AND NOT EXISTS (
-            SELECT 1 FROM category_modifier_groups link
-            JOIN modifier_groups g ON g.id = link.group_id
-            LEFT JOIN modifier_options o ON o.group_id = g.id
-              AND o.archived_at IS NULL AND o.is_default AND o.is_available
-            WHERE link.category_id = c.id AND g.is_active
-              AND g.archived_at IS NULL AND g.min_select > 0
-            GROUP BY g.id
-            HAVING count(o.id) NOT BETWEEN g.min_select AND g.max_select
-                OR max(o.price_delta) > 0
+            SELECT 1 FROM menu_product_groups g
+            LEFT JOIN menu_product_options o ON o.group_id=g.id AND o.product_id=g.product_id
+              AND o.is_available AND (g.sections IS NOT NULL OR o.is_default)
+            WHERE g.product_id=p.id AND g.is_active AND g.min_select>0
+            GROUP BY g.id,g.min_select,g.max_select,g.sections
+            HAVING count(o.id)<g.min_select OR (g.sections IS NULL AND (count(o.id)>g.max_select OR max(o.price_delta)>0))
           )
         ))`,
     [imageId, audience],

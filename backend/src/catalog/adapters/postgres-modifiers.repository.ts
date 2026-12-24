@@ -1,3 +1,5 @@
+import { readSections } from "./option-sections";
+import { readNullableString } from "./catalog-row";
 import type { PoolClient } from "pg";
 import type {
   ModifierAuditEvent,
@@ -48,7 +50,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup> {
     const result = await this.client.query<CatalogRow>(
-      "INSERT INTO modifier_groups (name, selection_type, min_select, max_select, is_active, display_mode) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+      "INSERT INTO modifier_groups (name, selection_type, min_select, max_select, is_active, display_mode, sections) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id",
       [
         details.name,
         details.selectionType,
@@ -56,6 +58,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
         details.maxSelect,
         details.isActive,
         details.displayMode,
+        JSON.stringify(details.sections ?? null),
       ],
     );
     const id = requiredId(result.rows[0]);
@@ -70,7 +73,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     options: readonly ModifierOptionInput[],
   ): Promise<AdminModifierGroup> {
     await this.client.query(
-      "UPDATE modifier_groups SET name = $2, selection_type = $3, min_select = $4, max_select = $5, is_active = $6, display_mode = $7 WHERE id = $1 AND archived_at IS NULL",
+      "UPDATE modifier_groups SET name = $2, selection_type = $3, min_select = $4, max_select = $5, is_active = $6, display_mode = $7, sections = $8::jsonb WHERE id = $1 AND archived_at IS NULL",
       [
         id,
         details.name,
@@ -79,6 +82,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
         details.maxSelect,
         details.isActive,
         details.displayMode,
+        JSON.stringify(details.sections ?? null),
       ],
     );
     await this.syncOptions(id, options);
@@ -112,7 +116,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     values: unknown[],
   ): Promise<AdminModifierGroup[]> {
     const result = await this.client.query<CatalogRow>(
-      `SELECT id, name, display_mode, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups ${where} ORDER BY id`,
+      `SELECT id, sections, name, display_mode, selection_type, min_select, max_select, is_active, archived_at FROM modifier_groups ${where} ORDER BY id`,
       values,
     );
     const groups = result.rows.map(parseGroup);
@@ -136,7 +140,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     values: unknown[],
   ): Promise<AdminModifierOption[]> {
     const result = await this.client.query<CatalogRow>(
-      `SELECT id, group_id, name, price_delta, sort_order, is_default, is_available, archived_at FROM modifier_options ${where} ORDER BY sort_order, id`,
+      `SELECT id, group_id, section_id, inherits_price, name, price_delta, sort_order, is_default, is_available, archived_at FROM modifier_options ${where} ORDER BY sort_order, id`,
       values,
     );
 
@@ -148,7 +152,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
     details: ModifierOptionDetails,
   ): Promise<void> {
     const result = await this.client.query<CatalogRow>(
-      "INSERT INTO modifier_options (group_id, name, price_delta, sort_order, is_default, is_available) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+      "INSERT INTO modifier_options (group_id, name, price_delta, sort_order, is_default, is_available, section_id, inherits_price) VALUES ($1, $2, $3, $4, $5, $6,$7,$8) RETURNING id",
       [
         groupId,
         details.name,
@@ -156,6 +160,8 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
         details.sortOrder,
         details.isDefault,
         details.isAvailable,
+        details.sectionId ?? null,
+        details.inheritsPrice ?? false,
       ],
     );
 
@@ -179,7 +185,7 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
         await this.createOption(groupId, option);
       } else {
         await this.client.query(
-          "UPDATE modifier_options SET name = $3, price_delta = $4, sort_order = $5, is_default = $6, is_available = $7, archived_at = NULL WHERE id = $1 AND group_id = $2",
+          "UPDATE modifier_options SET name = $3, price_delta = $4, sort_order = $5, is_default = $6, is_available = $7, section_id=$8,inherits_price=$9, archived_at = NULL WHERE id = $1 AND group_id = $2",
           [
             option.id,
             groupId,
@@ -188,6 +194,8 @@ class PostgresModifiersTransactionRepository implements ModifiersRepository {
             option.sortOrder,
             option.isDefault,
             option.isAvailable,
+            option.sectionId ?? null,
+            option.inheritsPrice ?? false,
           ],
         );
       }
@@ -231,6 +239,7 @@ function parseGroup(row: CatalogRow): AdminModifierGroup {
     id: readUuid(row, "id"),
     name: readNonBlankString(row, "name"),
     displayMode: readModifierDisplayMode(row),
+    sections: readSections(row),
     selectionType,
     minSelect,
     maxSelect,
@@ -244,6 +253,8 @@ function parseOption(row: CatalogRow): AdminModifierOption {
   return {
     id: readUuid(row, "id"),
     groupId: readUuid(row, "group_id"),
+    sectionId: readNullableString(row, "section_id"),
+    inheritsPrice: readBoolean(row, "inherits_price"),
     name: readNonBlankString(row, "name"),
     priceDelta: readNonNegativeInteger(row, "price_delta"),
     sortOrder: readNonNegativeInteger(row, "sort_order"),

@@ -22,7 +22,9 @@
           :disabled="isEditingLocked"
           :item="item"
           :options-required="props.optionsRequiredItemIds?.includes(item.id)"
+          :size-required="props.sizeRequiredItemIds?.includes(item.id)"
           :price-outdated="needsReconfirmation"
+          :pending="props.itemsLocked"
           :unavailable="unavailableItemIdSet.has(item.id)"
           @edit-item="editItem"
           @remove-item="emit('removeItem', $event)"
@@ -38,13 +40,13 @@
         <div class="cart-note">
           <label :for="noteId" class="cart-note__label">
             <MessageSquareText :size="18" aria-hidden="true" />
-            Комментарий к заказу
+            Пожелание к заказу
           </label>
           <textarea
             :id="noteId"
             v-model="comment"
             class="cart-note__field"
-            placeholder="Напишите пожелание бариста"
+            placeholder="Например, подпишите стаканы"
             :disabled="isEditingLocked"
             rows="2"
             :maxlength="maximumCommentLength"
@@ -62,8 +64,12 @@
         </div>
         <div class="cart-screen__summary">
           <p class="cart-screen__total">
-            <span>Итого</span
-            ><strong>{{ formatRubles(checkoutTotalRub) }}</strong>
+            <span>{{
+              props.itemsLocked ? "Итог отправленного заказа" : "Итого"
+            }}</span>
+            <strong>{{
+              checkoutTotalRub === null ? "—" : formatRubles(checkoutTotalRub)
+            }}</strong>
           </p>
           <p class="cart-screen__payment">Оплата на кассе при получении</p>
         </div>
@@ -115,11 +121,25 @@ const unavailableItemIdSet = computed(
   () => new Set(props.unavailableItemIds ?? []),
 );
 const checkoutTotalRub = computed(() => {
+  if (props.pendingTotal !== undefined) {
+    return props.pendingTotal;
+  }
+
   if (
     props.checkoutState === "reconfirmation-required" &&
     unavailableItemIdSet.value.size === 0
   ) {
     return props.reconfirmedTotalRub;
+  }
+
+  if (
+    props.items.every(
+      (item) =>
+        unavailableItemIdSet.value.has(item.id) ||
+        props.optionsRequiredItemIds?.includes(item.id),
+    )
+  ) {
+    return null;
   }
 
   return props.items.reduce(
@@ -239,46 +259,62 @@ function emitCheckout(): void {
   border-radius: var(--customer-radius-xl);
 }
 .cart-note {
+  display: grid;
   grid-column: 1 / -1;
-  padding-bottom: var(--customer-space-9);
-  border-bottom: 1px solid var(--customer-border-subtle-on-surface);
+  background: var(--customer-surface-info);
+  border-radius: var(--customer-radius-md);
+}
+.cart-note:focus-within {
+  outline: 2px solid var(--customer-background);
 }
 .cart-note__label {
   display: flex;
   align-items: center;
   gap: var(--customer-space-5);
-  margin-bottom: var(--customer-space-7);
-  font-size: var(--customer-font-size-lg);
-  font-weight: var(--customer-font-weight-extrabold);
+  padding: var(--customer-space-6) var(--customer-space-8) 0;
+  font-size: var(--customer-font-size-body);
+  font-weight: var(--customer-font-weight-bold);
+  cursor: text;
 }
 .cart-note__label svg {
   color: var(--customer-background);
 }
 .cart-note__field {
-  display: block;
   width: 100%;
   min-width: 0;
   color-scheme: light;
   resize: none;
-  background: var(--customer-surface-info);
+  background: transparent;
   color: var(--customer-text-on-surface);
   border: 0;
-  border-radius: var(--customer-radius-md);
-  padding: var(--customer-space-7) var(--customer-space-8);
+  padding: var(--customer-space-3) var(--customer-space-8)
+    var(--customer-space-6);
   font: inherit;
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-semibold);
   line-height: 1.375;
+  outline: none;
 }
 .cart-note__field::placeholder {
   color: var(--customer-color-text-secondary-on-surface);
+  font-size: var(--customer-font-size-md);
 }
-.cart-note__field:focus-visible {
-  outline: 2px solid var(--customer-background);
+.cart-note:has(:placeholder-shown:not(:focus)) .cart-note__label {
+  grid-area: 1 / 1;
+  padding-block: var(--customer-space-6);
+  color: var(--customer-color-text-secondary-on-surface);
+  font-size: var(--customer-font-size-lg);
+  font-weight: var(--customer-font-weight-semibold);
+}
+.cart-note__field:placeholder-shown:not(:focus) {
+  grid-area: 1 / 1;
+  height: calc(var(--customer-space-12) * 2);
+}
+.cart-note__field:not(:focus)::placeholder {
+  color: transparent;
 }
 .cart-note__count {
-  display: block;
-  margin-top: var(--customer-space-3);
+  padding: 0 var(--customer-space-8) var(--customer-space-6);
   color: var(--customer-color-text-secondary-on-surface);
   text-align: right;
   font-size: var(--customer-font-size-xs);
@@ -289,17 +325,18 @@ function emitCheckout(): void {
   justify-content: space-between;
   gap: var(--customer-space-7);
   margin: 0;
-  font-size: var(--customer-font-size-lg);
-  font-weight: var(--customer-font-weight-bold);
+  font-size: var(--customer-font-size-3xl);
+  font-weight: var(--customer-font-weight-extrabold);
 }
 .cart-screen__total strong {
+  white-space: nowrap;
   font-size: var(--customer-font-size-5xl);
   font-weight: var(--customer-font-weight-extrabold);
 }
 .cart-screen__payment {
-  margin: var(--customer-space-3) 0 0;
+  margin: 0;
   color: var(--customer-color-text-secondary-on-surface);
-  font-size: var(--customer-font-size-xs);
+  font-size: var(--customer-font-size-sm);
 }
 .cart-screen__actions {
   display: grid;
@@ -316,7 +353,7 @@ function emitCheckout(): void {
   min-height: var(--customer-size-control-xl);
   color: var(--customer-text);
   background: var(--customer-primary);
-  border-radius: var(--customer-radius-sm);
+  border-radius: var(--customer-radius-md);
   font-weight: var(--customer-font-weight-extrabold);
 }
 @media (min-width: 1024px) {
@@ -356,15 +393,6 @@ function emitCheckout(): void {
   .cart-screen__checkout-footer {
     row-gap: var(--customer-space-5);
     padding-block: var(--customer-space-7);
-  }
-  .cart-note {
-    padding-bottom: var(--customer-space-5);
-  }
-  .cart-note__label {
-    margin-bottom: var(--customer-space-5);
-  }
-  .cart-note__field {
-    padding-block: var(--customer-space-5);
   }
 }
 @media (max-height: 35rem) {

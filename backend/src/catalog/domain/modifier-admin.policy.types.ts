@@ -1,3 +1,4 @@
+import type { OptionSection } from "./option-tree.types";
 import type {
   CatalogModifierSelectionType,
   ModifierDisplayMode,
@@ -11,6 +12,7 @@ export type ModifierAdminErrorCode =
   | "MODIFIER_INVALID"
   | "MODIFIER_REORDER_INVALID";
 export type ModifierGroupDetails = {
+  sections?: OptionSection[];
   name: string;
   displayMode: ModifierDisplayMode;
   selectionType: CatalogModifierSelectionType;
@@ -19,6 +21,8 @@ export type ModifierGroupDetails = {
   isActive: boolean;
 };
 export type ModifierOptionDetails = {
+  sectionId?: string | null;
+  inheritsPrice?: boolean;
   name: string;
   priceDelta: number;
   sortOrder: number;

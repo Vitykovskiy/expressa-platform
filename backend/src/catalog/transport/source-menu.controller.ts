@@ -130,7 +130,8 @@ export class SourceMenuController {
 
   @Post("option-groups")
   @ApiOperation({
-    summary: "Create an empty option group with selection and display settings",
+    summary:
+      "Create an option category with optional nested sections and options",
   })
   @ApiBody({ type: SourceGroupDto })
   @ApiResponse({ status: 201, type: ModifierGroupResponseDto })

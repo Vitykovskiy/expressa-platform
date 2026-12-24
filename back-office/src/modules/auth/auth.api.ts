@@ -5,11 +5,12 @@ import type { OtpRequestOutcome, RequestOtpDto } from "./auth.api.types";
 
 export async function requestOtp(
   phone: string,
+  intent: "continue" | "resend",
   signal: AbortSignal,
 ): Promise<OtpRequestOutcome> {
   const response = await requestApi(OTP_REQUEST_ENDPOINT, {
     method: "POST",
-    body: { phone },
+    body: { phone, intent },
     signal,
   });
 
@@ -24,7 +25,7 @@ export async function requestOtp(
   const error = parseApiHttpError(response.body);
 
   if (response.status === 202 && isOtpRequestResponse(response.body)) {
-    return { kind: "sent", retryAfterSeconds: response.body.retryAfterSeconds };
+    return { ...response.body, kind: "active" };
   }
 
   if (response.status === 429 && error?.code === "AUTH_RATE_LIMITED") {
@@ -32,6 +33,10 @@ export async function requestOtp(
       kind: "rate-limited",
       retryAfterSeconds: parseRetryAfterSeconds(response.retryAfter),
     };
+  }
+
+  if (response.status === 503) {
+    return { kind: "unavailable" };
   }
 
   if (response.status === 400 && error?.code === "VALIDATION_ERROR") {
@@ -64,7 +69,14 @@ function isOtpRequestResponse(value: unknown): value is RequestOtpDto {
     return false;
   }
 
-  return true;
+  return (
+    "reused" in value &&
+    typeof value.reused === "boolean" &&
+    "delivery" in value &&
+    (value.delivery === "sent" ||
+      value.delivery === "unconfirmed" ||
+      value.delivery === "test")
+  );
 }
 
 function parseRetryAfterSeconds(value: string | null): number | null {

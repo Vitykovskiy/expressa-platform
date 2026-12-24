@@ -8,6 +8,7 @@
         type="button"
         :disabled="props.pending"
         :aria-label="props.deleteLabel"
+        :title="props.deleteLabel"
         @click="emit('delete')"
       >
         <img :src="CATALOG_DELETE_ICON" alt="" />
@@ -33,7 +34,7 @@ const emit = defineEmits<CatalogDialogHeaderEmits>();
 .catalog-dialog-header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
   width: 100%;
 }
 .catalog-dialog-header__row {
@@ -46,7 +47,8 @@ const emit = defineEmits<CatalogDialogHeaderEmits>();
   min-width: 0;
   margin: 0;
   color: var(--color-foreground);
-  font-size: 18px;
+  font-size: 20px;
+  letter-spacing: -0.45px;
   font-weight: 600;
   line-height: 28px;
 }
@@ -62,13 +64,25 @@ const emit = defineEmits<CatalogDialogHeaderEmits>();
   align-items: center;
   justify-content: center;
   flex: none;
-  padding: 8px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  margin-right: -8px;
   border: 0;
   background: transparent;
   cursor: pointer;
 }
 .catalog-dialog-header__delete img {
   display: block;
+  width: 19px;
+}
+.catalog-dialog-header__delete:hover:enabled {
+  background: var(--operations-danger-surface);
+}
+@media (max-width: 480px) {
+  .catalog-dialog-header h2 {
+    font-size: 18px;
+  }
 }
 .catalog-dialog-header__delete:disabled {
   opacity: var(--opacity-disabled);

@@ -2,6 +2,10 @@
   <article
     :id="props.order.id"
     class="order-card"
+    :class="{
+      'order-card--warning': attention && !attention.critical,
+      'order-card--critical': attention?.critical,
+    }"
     :aria-busy="props.pending"
     :aria-label="`Заказ ${props.order.number}`"
     tabindex="-1"
@@ -12,8 +16,32 @@
         <OperationsBadge :label="stageLabel" :tone="props.order.stage" />
       </div>
       <div class="order-card__times">
-        <span>{{ props.order.createdLabel }}</span>
-        <span class="order-card__pickup">
+        <span
+          :class="{
+            'order-card__attention': attention && attention.reason !== 'pickup',
+          }"
+        >
+          <svg
+            v-if="attention && attention.reason !== 'pickup'"
+            class="order-card__timer"
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="11.5" r="7" />
+            <path d="M8 1.5h4M10 8v4M15 6.5l2-2" />
+          </svg>
+          {{ props.order.createdLabel }}
+        </span>
+        <span
+          class="order-card__pickup"
+          :class="{ 'order-card__attention': attention?.reason === 'pickup' }"
+        >
           <img :src="ORDER_CLOCK_ICON" alt="" />
           {{ props.order.pickupLabel }}
         </span>
@@ -67,51 +95,23 @@
       <p>{{ props.order.comment }}</p>
     </details>
     <section class="order-card__section" aria-label="Состав заказа">
-      <div :id="`${props.order.id}-composition`">
-        <ul
-          class="order-card__lines"
-          :class="{ 'order-card__lines--preview': !compositionOpen }"
-          aria-label="Сохранённый состав"
+      <ul class="order-card__lines" aria-label="Сохранённый состав">
+        <li
+          v-for="line in props.order.lines"
+          :key="line.key"
+          class="order-card__line"
         >
-          <li
-            v-for="line in visibleLines"
-            :key="line.key"
-            class="order-card__line"
-          >
-            <div class="order-card__item">
-              <span class="order-card__item-label">{{ line.label }}</span>
-              <span class="order-card__price">{{ line.total }}</span>
-            </div>
-            <p
-              v-if="compositionOpen && line.modifiers"
-              class="order-card__detail-copy"
-            >
-              {{ line.modifiers }}
-            </p>
-          </li>
-        </ul>
-        <p
-          v-if="
-            !compositionOpen &&
-            props.order.lines.length > ORDER_PREVIEW_LINE_COUNT
-          "
-          class="order-card__more"
-        >
-          …
-        </p>
-      </div>
+          <div class="order-card__item">
+            <span class="order-card__item-label">{{ line.label }}</span>
+            <span class="order-card__price">{{ line.total }}</span>
+          </div>
+          <p v-if="line.modifiers" class="order-card__detail-copy">
+            {{ line.modifiers }}
+          </p>
+        </li>
+      </ul>
     </section>
     <div class="order-card__summary">
-      <button
-        class="order-card__disclosure"
-        type="button"
-        :aria-expanded="compositionOpen"
-        :aria-controls="`${props.order.id}-composition`"
-        @click="compositionOpen = !compositionOpen"
-      >
-        Состав
-        <span class="order-card__chevron" aria-hidden="true" />
-      </button>
       <button
         class="order-card__disclosure"
         type="button"
@@ -180,36 +180,32 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import OperationsBadge from "../../../shared/ui/operations/OperationsBadge.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import { ORDER_CANCEL_ACTION_LABEL } from "../orders.constants";
-import {
-  ORDER_CLOCK_ICON,
-  ORDER_PREVIEW_LINE_COUNT,
-  ORDER_STAGE_LABELS,
-} from "./OrderCard.constants";
+import { useOrderRemindersStore } from "../order-reminders.store";
+import { ORDER_CLOCK_ICON, ORDER_STAGE_LABELS } from "./OrderCard.constants";
 import type { OrderCardProps, OrderCardEmits } from "./OrderCard.types";
 
 const props = defineProps<OrderCardProps>();
 const emit = defineEmits<OrderCardEmits>();
-const compositionOpen = ref(props.linked);
 const statusesOpen = ref(false);
+const reminders = useOrderRemindersStore();
+const attention = computed(() => {
+  const item = reminders.byOrder.get(props.order.id);
 
-watch(
-  () => props.linked,
-  (linked) => {
-    compositionOpen.value = linked;
-  },
-);
+  if (!item) {
+    return null;
+  }
+
+  const expected = item.reason === "confirmation" ? "created" : "confirmed";
+
+  return props.order.stage === expected ? item : null;
+});
 
 const stageLabel = computed(() => ORDER_STAGE_LABELS[props.order.stage]);
 const unavailable = computed(() => props.disabled || props.pending);
-const visibleLines = computed(() =>
-  compositionOpen.value
-    ? props.order.lines
-    : props.order.lines.slice(0, ORDER_PREVIEW_LINE_COUNT),
-);
 
 const actionable = computed(
   () => props.order.stage !== "closed" && props.order.stage !== "rejected",
@@ -276,6 +272,32 @@ function openCustomer(event: MouseEvent) {
   color: var(--color-foreground-muted);
   font-size: 13px;
   line-height: 19.5px;
+}
+.order-card:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 9%, transparent);
+}
+.order-card--warning {
+  --order-accent: #9f5100;
+}
+.order-card--critical {
+  --order-accent: var(--color-danger);
+}
+.order-card--warning,
+.order-card--critical {
+  border-color: color-mix(
+    in srgb,
+    var(--order-accent) 26%,
+    var(--color-border)
+  );
+}
+.order-card__attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--order-accent);
+  font-weight: 600;
 }
 .order-card__pickup {
   display: inline-flex;
@@ -351,13 +373,14 @@ function openCustomer(event: MouseEvent) {
 
 /* Подробности сохраняют собственные отступы, списки и текстовые уровни без новых токенов темы. */
 .order-card__section {
+  padding-block: 4px;
   overflow-wrap: anywhere;
 }
 .order-card__comment {
   /* Тёплая подложка отличает пожелания от статусов и действий заказа. */
   background: #fff4d9;
   border-radius: var(--radius-control);
-  margin-block: 4px 12px;
+  margin-block: 4px 8px;
   font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -451,21 +474,20 @@ function openCustomer(event: MouseEvent) {
   list-style: none;
 }
 .order-card__section .order-card__lines {
-  gap: 6px;
+  gap: 10px;
 }
-.order-card__line,
-.order-card__more {
+.order-card__line {
   font-size: 14px;
   line-height: 20px;
 }
 .order-card__line > .order-card__detail-copy {
-  padding-inline-start: 12px;
+  text-wrap: pretty;
 }
 .order-card__item {
   display: flex;
   align-items: baseline;
   column-gap: 7px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .order-card__item::after {
   order: 1;
@@ -486,17 +508,9 @@ function openCustomer(event: MouseEvent) {
 .order-card__item-label {
   min-width: 0;
 }
-.order-card__lines--preview .order-card__item-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .order-card__price {
   order: 2;
   flex-shrink: 0;
   white-space: nowrap;
-}
-.order-card__more {
-  margin: 2px 0 0;
 }
 </style>

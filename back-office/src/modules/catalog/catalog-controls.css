@@ -1,0 +1,378 @@
+/* Модальные формы передаются через Teleport. Стили ограничены разделом меню. */
+.catalog-menu,
+.catalog-dialog {
+  --control-size: 44px;
+  --compact-size: 36px;
+  --catalog-stroke: color-mix(
+    in srgb,
+    var(--color-primary) 16%,
+    var(--color-surface)
+  );
+  --catalog-tint: color-mix(
+    in srgb,
+    var(--color-primary) 5%,
+    var(--color-surface)
+  );
+  --catalog-hover: color-mix(
+    in srgb,
+    var(--color-primary) 10%,
+    var(--color-surface)
+  );
+  --catalog-line: color-mix(
+    in srgb,
+    var(--color-border) 70%,
+    var(--color-surface)
+  );
+}
+
+:is(.catalog-menu, .catalog-dialog) .catalog-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--control-size);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--catalog-stroke);
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  background: var(--catalog-tint);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.catalog-add::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1.6px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1.6px 100% no-repeat;
+}
+:is(.catalog-menu, .catalog-dialog) .catalog-add:enabled:hover {
+  background: var(--catalog-hover);
+}
+.catalog-dialog.operations-modal {
+  --dialog-gutter: 24px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow:
+    0 24px 80px #11132926,
+    0 3px 14px #1113290f;
+}
+.catalog-dialog.operations-modal .operations-modal__header {
+  flex: none;
+  padding: 16px var(--dialog-gutter) 14px;
+  border-bottom: 1px solid var(--catalog-line);
+}
+.catalog-dialog.operations-modal .operations-modal__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--dialog-gutter) 22px;
+  scroll-padding-block: 12px;
+}
+.catalog-dialog .operations-modal__body > form {
+  flex: none;
+}
+.catalog-dialog .operations-modal__actions {
+  flex: none;
+  padding: 16px var(--dialog-gutter);
+  gap: 10px;
+  border-top: 1px solid var(--catalog-line);
+}
+.catalog-dialog.operations-modal--confirmation .operations-modal__header {
+  padding-block: 22px;
+  border-bottom: none;
+  overflow-y: auto;
+  flex: auto;
+}
+.catalog-dialog .operations-modal__actions .operations-button {
+  min-height: var(--control-size);
+  padding-inline: 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.catalog-dialog .operations-modal__actions .operations-button--ghost {
+  color: var(--color-foreground);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.catalog-dialog .operations-button--primary:enabled {
+  box-shadow: 0 2px 5px
+    color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+.catalog-dialog .operations-button--primary:disabled {
+  background: var(--catalog-hover);
+  color: color-mix(
+    in srgb,
+    var(--color-foreground-muted) 80%,
+    var(--color-surface)
+  );
+  opacity: 1;
+}
+.catalog-dialog .operations-button:enabled:hover {
+  filter: brightness(0.95);
+}
+.catalog-dialog .operations-field__label,
+.catalog-dialog .catalog-product-image__label {
+  color: var(--color-foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.catalog-dialog .operations-field__input,
+.catalog-dialog .catalog-input {
+  min-width: 0;
+  min-height: var(--control-size);
+  color: var(--color-foreground);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* Локальные действия со строкой и основная кнопка имеют одну высоту. */
+.catalog-dialog .catalog-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: var(--radius-control);
+  color: var(--color-foreground-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.catalog-dialog .catalog-icon-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.catalog-dialog .catalog-icon-button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.catalog-dialog .catalog-icon-button.remove:hover:enabled {
+  color: var(--color-danger);
+  background: var(--operations-danger-surface);
+}
+.catalog-dialog :is(.catalog-input, .operations-field__input)::placeholder {
+  color: color-mix(
+    in srgb,
+    var(--color-foreground-muted) 82%,
+    var(--color-surface)
+  );
+  opacity: 1;
+}
+.catalog-dialog :is(.catalog-input, .operations-field__input):enabled:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--color-border) 65%,
+    var(--color-foreground-muted)
+  );
+}
+.catalog-dialog :is(.catalog-input, .operations-field__input):enabled:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--catalog-hover);
+}
+.catalog-dialog .operations-field__input[aria-invalid="true"]:enabled {
+  border-color: var(--color-danger);
+}
+.catalog-dialog .operations-field__input[aria-invalid="true"]:enabled:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 10%, transparent);
+}
+.catalog-dialog input[inputmode="numeric"] {
+  font-variant-numeric: tabular-nums;
+}
+.catalog-dialog .catalog-input:disabled {
+  background-color: var(--color-background);
+  opacity: var(--opacity-disabled);
+}
+.catalog-switches {
+  display: grid;
+  border-radius: 14px;
+  background: var(--color-background);
+  padding: 4px 14px;
+}
+.catalog-switches > label {
+  min-height: var(--control-size);
+  padding-block: 6px;
+}
+.catalog-switches > label + label {
+  border-top: 1px solid var(--color-border);
+}
+.catalog-dialog button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .catalog-dialog
+    :is(.operations-field__input, .catalog-input, .option, button),
+  .catalog-menu button {
+    transition:
+      background-color 0.16s,
+      border-color 0.16s,
+      color 0.16s,
+      box-shadow 0.16s,
+      transform 0.12s,
+      filter 0.16s;
+  }
+  .catalog-menu .catalog-add:enabled:active,
+  .catalog-dialog button:enabled:active {
+    transform: translateY(1px);
+  }
+}
+@media (min-width: 551px) {
+  .catalog-switches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 16px;
+  }
+  .catalog-switches > label + label {
+    border-top: 0;
+    padding-left: 16px;
+    position: relative;
+  }
+  .catalog-switches > label + label::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 1px;
+    background: var(--color-border);
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .catalog-menu,
+  .catalog-dialog {
+    --compact-size: var(--control-size);
+  }
+}
+@media (max-width: 767px) {
+  .catalog-dialog.operations-modal--sheet {
+    --dialog-gutter: 16px;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+    border-radius: 20px 20px 0 0;
+  }
+  .catalog-dialog.operations-modal .operations-modal__header {
+    padding-block: 14px 12px;
+  }
+  .catalog-dialog .operations-modal__actions {
+    padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .catalog-dialog .operations-modal__actions .operations-button {
+    flex: 1 1 auto;
+    padding-inline: 12px;
+    white-space: normal;
+  }
+  .catalog-dialog .operations-field__input,
+  .catalog-dialog .catalog-input {
+    font-size: 16px;
+  }
+}
+@media (max-height: 460px) {
+  .catalog-dialog.operations-modal {
+    display: block;
+    overflow-y: auto;
+  }
+  .catalog-dialog.operations-modal .operations-modal__body {
+    overflow: visible;
+  }
+}
+
+@media (forced-colors: active) {
+  .catalog-dialog :is(.catalog-input, .operations-field__input):enabled:focus {
+    outline: 2px solid Highlight;
+  }
+}
+
+.catalog-menu .catalog-input {
+  font-size: 14px;
+  line-height: 20px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 10px 12px;
+  min-height: var(--control-size);
+  min-width: 0;
+}
+.catalog-menu .catalog-input.trigger {
+  gap: 6px;
+  padding-inline: 10px;
+}
+.catalog-menu .catalog-input[aria-expanded="true"] {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--catalog-hover);
+}
+
+/* В обзоре строки и шапки групп принадлежат двум разным компонентам.
+   Поля OperationsInput не задают размеры поиска через параметры. */
+.catalog-menu .operations-field--search .operations-field__input {
+  min-height: var(--control-size);
+  font-size: 14px;
+  background: var(--color-surface);
+}
+.catalog-menu .filled .operations-field__input {
+  padding-right: var(--control-size);
+}
+.catalog-menu .operations-field__input::-webkit-search-cancel-button {
+  display: none;
+}
+.catalog-menu .frame tbody,
+.catalog-menu .frame .record {
+  border-top: 1px solid var(--catalog-line);
+}
+.catalog-menu .frame th,
+.catalog-menu .frame td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.catalog-menu .record {
+  position: relative;
+}
+.catalog-menu .record:focus-within,
+.catalog-menu .record:has(.open-row:enabled:hover) {
+  background: var(--catalog-tint);
+}
+.catalog-menu .frame tr[tabindex] {
+  outline: none;
+  scroll-margin-top: 88px;
+}
+.catalog-menu .frame tr[tabindex]:focus > :first-child {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.catalog-menu .frame tr[tabindex]:focus > * {
+  background-color: var(--catalog-tint);
+}
+@media (max-width: 767px) {
+  .catalog-menu .operations-field--search .operations-field__input {
+    font-size: 16px;
+  }
+  .catalog-menu .frame tr[tabindex] {
+    scroll-margin-top: 124px;
+  }
+}
+@media (max-width: 389px) {
+  .catalog-menu .operations-field--search .operations-field__input {
+    padding-inline-start: 9px;
+  }
+  .catalog-menu .operations-field__search {
+    display: none;
+  }
+  .catalog-menu .operations-field__input::placeholder {
+    font-size: 14px;
+  }
+}

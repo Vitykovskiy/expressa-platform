@@ -201,6 +201,7 @@ async function sendCatalogCommand(
     case "save-group": {
       const body: CatalogGroupWriteDto = {
         name: command.name,
+        tree: command.tree,
         singleSelection: command.singleSelection,
         displayMode: command.displayMode,
       };
@@ -305,6 +306,7 @@ function mapProductWrite(values: CatalogProductValues): CatalogProductWriteDto {
   const product = {
     name,
     categoryId,
+    optionRules: values.optionRules,
     ...(description === undefined ? {} : { description }),
   };
   const pricing = values.pricing;
@@ -389,7 +391,7 @@ function matchesSavedCommand(
         if (
           group.selectionType !== selectionType ||
           group.displayMode !== command.displayMode ||
-          (command.target.kind === "new-group" && group.minSelect !== 0) ||
+          group.minSelect !== Number(command.tree.required) ||
           group.maxSelect !== maxSelect
         ) {
           return false;

@@ -3,7 +3,7 @@ title: "Просмотр меню и сбор корзины"
 type: feature
 owner: root
 implementation_status: current
-last_verified: 2026-08-11
+last_verified: 2026-12-22
 sources:
   - ../../front-office/docs/30-features/Menu-and-configuration.md
 knowledge_role: implementation
@@ -19,7 +19,15 @@ scope: system
 Экран покрывает loading/error/empty и недоступные варианты. [Front menu](../../front-office/docs/30-features/Menu-and-configuration.md),
 [маршрут](../../front-office/src/app/router.ts), [API](../../backend/openapi/openapi.json).
 
-Корзина объединяет только одинаковую конфигурацию и передаёт её в отдельный
-checkout-сценарий; revalidation цены, доступности и приёма заказов происходит
-на `POST /api/v3/orders`. [Cart/checkout](../../front-office/docs/30-features/Cart-and-checkout.md),
+В [списке категорий](../50-interfaces/Front-office-UI.md#установка-из-меню)
+покупатель может установить «Экспрессу» или закрыть подсказку и сразу
+выбирать товары. Из Telegram можно скопировать публичную ссылку на меню.
+Ссылка не переносит корзину или авторизацию между браузерами.
+
+Корзина объединяет одинаковые конфигурации до 30 единиц в строке. На устройстве
+сохраняются только идентификаторы товара, порции, добавок и количество.
+Когда покупатель открывает корзину или меняет позицию, приложение запрашивает
+актуальное меню. При недоступности порции можно выбрать другую, сохранив
+подходящие опции. Сервер повторно проверяет цену и доступность при
+`POST /api/v3/orders`. [Cart/checkout](../../front-office/docs/30-features/Cart-and-checkout.md),
 [orders](../../backend/docs/30-domains/Orders.md).

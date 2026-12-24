@@ -57,6 +57,11 @@ export const router = createRouter({
       component: OrdersPage,
       meta: { requiresCustomer: true, title: "История заказов" },
     },
+    {
+      path: "/:pathMatch(.*)*",
+      component: () => import("../pages/NotFoundPage.vue"),
+      meta: { title: "Страница не найдена" },
+    },
   ],
 });
 

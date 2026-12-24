@@ -67,7 +67,15 @@ expressa/
 - [Поставка](docs/70-deployment/INDEX.md) — окружения, CI/CD и эксплуатация.
 - [Бэклог](docs/10-overview/backlog/INDEX.md) — планы следующих этапов и карточки работ.
 - [Правила работы](AGENTS.md) — обязательные инструкции для агентов.
-- [Агентная система](docs/80-conventions/Agent-system.md) — skills, роли и оркестрация.
+- [Агентная система](docs/80-conventions/Agent-system.md) — передача задач, продолжение работы и независимая приёмка.
+
+## Подключение к серверам
+
+Для ручной работы с development и staging используйте `ssh timeweb`. Для
+production на FirstVDS — `ssh expressa-production`. Перед изменением проверьте
+[среду, пользователя и каталог](docs/70-deployment/Access-and-deployment-state.md#подключение-по-ssh).
+[Поставка через GitHub Actions](docs/70-deployment/CI-CD.md#настройки-сервера-поставки)
+использует настройки выбранного окружения.
 
 ## Границы проверки и данных
 

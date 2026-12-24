@@ -11,11 +11,14 @@ export async function saveModifierOptions(
   group: AdminModifierGroup,
   options: readonly ModifierOptionInput[],
 ): Promise<AdminModifierGroup> {
-  const normalized = normalizeModifierDefaults(options);
+  const normalized = group.sections
+    ? options
+    : normalizeModifierDefaults(options);
   const details = {
     ...group,
     maxSelect:
-      group.selectionType === "multiple" && group.minSelect === 0
+      group.selectionType === "multiple" &&
+      (group.minSelect === 0 || group.sections !== undefined)
         ? normalized.length
         : group.maxSelect,
   };

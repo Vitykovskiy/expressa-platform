@@ -9,6 +9,7 @@ import {
 import { useRoute } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
+import { routePaths } from "@/shared/config/customer-routes.constants";
 import { apiClientKey } from "@/shared/api/client";
 import { createOrdersApi } from "@/shared/api/orders.api";
 import { activeOrderCountIntervalMs } from "./App.constants";
@@ -18,7 +19,9 @@ export function useActiveOrderCount() {
   const orders = client === undefined ? undefined : createOrdersApi(client);
   const session = useSessionStore();
   const route = useRoute();
-  const accountId = computed(() => session.currentProfile?.id ?? null);
+  const accountId = computed(() =>
+    session.currentProfile?.registered ? session.currentProfile.id : null,
+  );
   const count = shallowRef(0);
   let accountRevision = 0;
   let mounted = false;
@@ -38,18 +41,28 @@ export function useActiveOrderCount() {
 
   onMounted(() => {
     mounted = true;
-    document.addEventListener("visibilitychange", requestRefresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     pollTimer = window.setInterval(requestRefresh, activeOrderCountIntervalMs);
     requestRefresh();
   });
 
   onUnmounted(() => {
     mounted = false;
-    document.removeEventListener("visibilitychange", requestRefresh);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     window.clearInterval(pollTimer);
   });
 
-  function requestRefresh(): void {
+  function onVisibilityChange(): void {
+    void refresh();
+  }
+
+  function requestRefresh(activeCount?: number): void {
+    if (activeCount !== undefined && accountId.value !== null) {
+      count.value = activeCount;
+
+      return;
+    }
+
     void refresh();
   }
 
@@ -59,6 +72,7 @@ export function useActiveOrderCount() {
     if (
       !mounted ||
       customer === null ||
+      route.path === routePaths.orders ||
       orders === undefined ||
       document.hidden
     ) {
@@ -75,7 +89,10 @@ export function useActiveOrderCount() {
 
     pendingRevision = revision;
     const isCurrent = () =>
-      mounted && revision === accountRevision && accountId.value === customer;
+      mounted &&
+      route.path !== routePaths.orders &&
+      revision === accountRevision &&
+      accountId.value === customer;
 
     try {
       const nextCount = await session.readProtected(

@@ -19,6 +19,7 @@ import { clockPort } from "../../auth/application/clock.constants";
 import type { Clock } from "../../auth/application/clock.types";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { ManageOperatingSettingsUseCase } from "../application/manage-operating-settings.use-case";
+import { isOrderReminderSettings } from "../domain/order-reminders";
 import {
   InvalidOperatingSettingsError,
   isWeeklyHours,
@@ -100,15 +101,26 @@ function parseInput(value: unknown): OperatingSettingsInput {
     !("slotCapacity" in value) ||
     typeof value.slotCapacity !== "number" ||
     Object.keys(value).some(
-      (key) => !["weeklyHours", "slotCapacity"].includes(key),
+      (key) => !["weeklyHours", "slotCapacity", "orderReminders"].includes(key),
     )
   ) {
     invalid("Параметры настроек недопустимы.");
   }
 
+  const orderReminders =
+    "orderReminders" in value ? value.orderReminders : undefined;
+
+  if (
+    orderReminders !== undefined &&
+    !isOrderReminderSettings(orderReminders)
+  ) {
+    invalid("Проверьте интервалы напоминаний о заказах.");
+  }
+
   return {
     weeklyHours: value.weeklyHours,
     slotCapacity: value.slotCapacity,
+    ...(orderReminders ? { orderReminders } : {}),
   };
 }
 

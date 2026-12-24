@@ -8,6 +8,7 @@ import type { ApiResult } from "../../shared/api/request.types";
 import { SETTINGS_ENDPOINT } from "./settings.constants";
 import { isSettingsDto } from "./settings.dto";
 import { mapSettings, sameWeeklyHours } from "./settings.mapper";
+import { sameReminders } from "./reminder-settings";
 import type {
   SettingsInput,
   SettingsReadOutcome,
@@ -63,10 +64,11 @@ export async function saveSettings(
 
   const settings = mapSettingsResponse(result);
 
-  // Только ответ записи с теми же часами и вместимостью подтверждает команду.
+  // Подтверждаем запись только после сверки сохранённых значений.
   if (
     settings === null ||
     settings.slotCapacity !== input.slotCapacity ||
+    !sameReminders(settings.orderReminders, input.orderReminders) ||
     !sameWeeklyHours(settings.weeklyHours, input.weeklyHours)
   ) {
     return { kind: "failed" };

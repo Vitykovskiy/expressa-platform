@@ -45,6 +45,7 @@ CREATE TABLE otp_challenges (
   consumed_at timestamptz,
   sent_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  delivery text CHECK (delivery IN ('sent', 'test')),
   CHECK (expires_at > sent_at),
   CHECK (consumed_at IS NULL OR consumed_at >= sent_at)
 );
@@ -284,3 +285,149 @@ CREATE TABLE auth_otp_security_throttles (
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   PRIMARY KEY (scope, throttle_key)
 );
+
+CREATE TABLE product_modifier_groups (
+  product_id uuid NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
+  group_id uuid NOT NULL REFERENCES modifier_groups (id) ON DELETE RESTRICT,
+  sort_order integer NOT NULL CHECK (sort_order >= 0),
+  PRIMARY KEY (product_id, group_id),
+  UNIQUE (product_id, sort_order)
+);
+
+-- Общие настройки категории и дополнительные группы конкретного товара.
+CREATE VIEW menu_modifier_groups AS
+  SELECT category_id, NULL::uuid AS product_id, group_id, sort_order
+  FROM category_modifier_groups
+  UNION ALL
+  SELECT p.category_id, link.product_id, link.group_id, link.sort_order
+  FROM product_modifier_groups link
+  JOIN products p ON p.id = link.product_id
+  WHERE NOT EXISTS (
+    SELECT FROM category_modifier_groups c
+    WHERE c.category_id = p.category_id AND c.group_id = link.group_id
+  );
+
+CREATE INDEX orders_created_at_id_idx ON orders (created_at DESC, id ASC);
+
+CREATE TABLE order_push_queue (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  subscription_id uuid NOT NULL REFERENCES push_subscriptions (id) ON DELETE CASCADE,
+  subscription_version uuid NOT NULL,
+  stage text NOT NULL CHECK (stage IN ('CREATED', 'ACCEPTED', 'READY', 'ISSUED', 'REJECTED')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  next_attempt_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  failed_at timestamptz,
+  UNIQUE (order_id, subscription_id, stage)
+);
+CREATE INDEX order_push_queue_due_idx ON order_push_queue (next_attempt_at, id) WHERE failed_at IS NULL;
+
+-- Смена статуса и постановка в очередь фиксируются одной транзакцией.
+CREATE FUNCTION enqueue_order_push() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  event_stage text := NEW.stage::text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.stage = NEW.stage AND OLD.rejected_at IS NOT DISTINCT FROM NEW.rejected_at THEN
+    RETURN NEW;
+  END IF;
+
+  DELETE FROM order_push_queue WHERE order_id = NEW.id;
+  IF NEW.rejected_at IS NOT NULL THEN
+    IF NEW.rejected_by = NEW.customer_id THEN
+      RETURN NEW;
+    END IF;
+    event_stage := 'REJECTED';
+  ELSIF NEW.stage = 'PREPARING' THEN
+    RETURN NEW;
+  END IF;
+
+  INSERT INTO order_push_queue (order_id, subscription_id, subscription_version, stage)
+  SELECT NEW.id, s.id, s.association_version, event_stage
+  FROM push_subscriptions s
+  JOIN users u ON u.id = s.user_id
+  WHERE (event_stage = 'CREATED' AND s.context = 'staff' AND u.blocked_at IS NULL
+      AND EXISTS (SELECT FROM employees e WHERE e.user_id = s.user_id AND e.access_disabled_at IS NULL))
+    OR (event_stage <> 'CREATED' AND s.context = 'customer' AND s.user_id = NEW.customer_id);
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER order_push_on_change
+  AFTER INSERT OR UPDATE OF stage, rejected_at ON orders
+  FOR EACH ROW EXECUTE FUNCTION enqueue_order_push();
+
+-- A NULL layout keeps compatibility with groups created by older administrators.
+ALTER TABLE modifier_groups ADD COLUMN sections jsonb
+  CHECK (sections IS NULL OR jsonb_typeof(sections) = 'array');
+ALTER TABLE modifier_options ADD COLUMN section_id uuid,
+  ADD COLUMN inherits_price boolean NOT NULL DEFAULT false;
+
+CREATE TABLE product_modifier_rules (
+  product_id uuid NOT NULL REFERENCES products(id),
+  group_id uuid NOT NULL REFERENCES modifier_groups(id),
+  excluded boolean NOT NULL DEFAULT false,
+  required boolean,
+  single_selection boolean,
+  PRIMARY KEY (product_id, group_id)
+);
+CREATE TABLE product_option_rules (
+  product_id uuid NOT NULL REFERENCES products(id),
+  option_id uuid NOT NULL REFERENCES modifier_options(id),
+  hidden boolean NOT NULL DEFAULT false,
+  price_delta integer CHECK (price_delta >= 0),
+  PRIMARY KEY (product_id, option_id)
+);
+
+-- One source for the public menu, photo access and order validation.
+CREATE VIEW menu_product_groups AS
+  SELECT p.id AS product_id, p.category_id, g.id, g.name, g.display_mode,
+    CASE WHEN r.product_id IS NULL THEN g.sections ELSE COALESCE(g.sections,'[]'::jsonb) END AS sections,
+    g.is_active, g.archived_at, a.sort_order, a.product_id IS NOT NULL AS additional,
+    CASE WHEN r.single_selection IS NULL THEN g.selection_type
+      WHEN r.single_selection THEN 'single'::modifier_selection_type
+      ELSE 'multiple'::modifier_selection_type END AS selection_type,
+    COALESCE(r.required::int, g.min_select) AS min_select,
+    CASE WHEN r.single_selection IS NULL THEN g.max_select
+      WHEN r.single_selection THEN 1 ELSE greatest(1,
+        (SELECT count(*)::int FROM modifier_options o WHERE o.group_id=g.id AND o.archived_at IS NULL))
+      END AS max_select
+  FROM menu_modifier_groups a
+  JOIN products p ON p.category_id=a.category_id AND (a.product_id IS NULL OR a.product_id=p.id)
+  JOIN modifier_groups g ON g.id=a.group_id
+  LEFT JOIN product_modifier_rules r ON r.group_id=g.id AND r.product_id=p.id
+  WHERE NOT COALESCE(r.excluded,false) AND g.archived_at IS NULL AND p.archived_at IS NULL;
+
+CREATE VIEW menu_product_options AS
+  SELECT g.product_id, o.group_id, o.id, o.name, o.section_id, o.sort_order,
+    o.is_available, o.archived_at, COALESCE(r.price_delta,o.price_delta) AS price_delta,
+    o.is_default AND COALESCE(r.price_delta,o.price_delta)=0 AS is_default
+  FROM menu_product_groups g
+  JOIN modifier_options o ON o.group_id=g.id
+  LEFT JOIN product_option_rules r ON r.product_id=g.product_id AND r.option_id=o.id
+  WHERE o.archived_at IS NULL AND NOT COALESCE(r.hidden,false);
+
+-- Интервалы кофейни. У старых клиентов PUT без этого поля сохраняет прежние значения.
+ALTER TABLE service_operating_settings
+  ADD COLUMN order_reminders jsonb NOT NULL DEFAULT
+    '{"firstSeconds":30,"secondSeconds":90,"criticalSeconds":180,"checkMinutes":2,"criticalMinutes":5,"pickupMinutes":5}'::jsonb
+    CHECK (jsonb_typeof(order_reminders) = 'object');
+
+-- Факт наступления срока не зависит от числа подписок и попыток доставки.
+CREATE TABLE order_reminder_events (
+  order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('first', 'second', 'unconfirmed', 'check', 'waiting', 'upcoming', 'pickup')),
+  fired_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (order_id, kind)
+);
+
+ALTER TABLE order_push_queue
+  DROP CONSTRAINT order_push_queue_stage_check,
+  ADD CHECK (stage IN ('CREATED', 'ACCEPTED', 'PREPARING', 'READY', 'ISSUED', 'REJECTED')),
+  ADD COLUMN reminder_kind text,
+  ADD COLUMN expires_at timestamptz,
+  ADD FOREIGN KEY (order_id, reminder_kind) REFERENCES order_reminder_events(order_id, kind) ON DELETE CASCADE,
+  ADD CHECK ((reminder_kind IS NULL) = (expires_at IS NULL));
+
+CREATE INDEX orders_waiting_reminder_idx ON orders (created_at, id)
+  WHERE rejected_at IS NULL AND stage IN ('CREATED', 'ACCEPTED', 'PREPARING');

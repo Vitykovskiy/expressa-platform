@@ -60,6 +60,24 @@ export function createOrdersApi(client: ApiRequestClient): CustomerOrdersApi {
 
       return toCustomerOrder(response);
     },
+    async listActiveOrders(accessToken, tracked) {
+      const path =
+        tracked.length === 0
+          ? ordersPaths.active
+          : `${ordersPaths.active}?tracked=${tracked.join(",")}`;
+      const response = await client.request(
+        path,
+        (value): value is CustomerOrderResponse[] =>
+          isArrayOf(value, isCustomerOrderResponse),
+        {
+          expectedStatus: ordersStatuses.success,
+          headers: bearerHeaders(accessToken),
+          method: "GET",
+        },
+      );
+
+      return response.map(toCustomerOrder);
+    },
     async getActiveOrderCount(accessToken): Promise<number> {
       const { count } = await client.request(
         ordersPaths.activeCount,

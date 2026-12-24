@@ -9,9 +9,15 @@ import {
   ORDER_STAGE_VIEWS,
   ORDER_ACTION_ALLOWED_STAGES,
   ORDER_WRITE_ERRORS,
-  ORDER_SERVICE_DATE_FORMAT,
 } from "./orders.constants";
+import {
+  formatServiceDate,
+  ordersForDate,
+  filterAndSortOrders,
+  matchesOrdersQuery,
+} from "./orders-queue";
 import { toOrderRecord } from "./orders.mapper";
+import { useOrderRemindersStore } from "./order-reminders.store";
 import type {
   OrderRecord,
   OrderDto,
@@ -36,6 +42,7 @@ export const useOrdersStore = defineStore("orders", () => {
   const sessionExpired = shallowRef(false);
   const intent = shallowRef<OrdersIntent>({ kind: "invalid" });
   const filter = shallowRef<OrderFilter>("active");
+  let beforeAttention: OrderFilter = "active";
   const today = shallowRef(formatServiceDate(new Date()));
   const historicalDate = shallowRef<string | null>(null);
   const pendingOrderId = shallowRef<string | null>(null);
@@ -71,16 +78,21 @@ export const useOrdersStore = defineStore("orders", () => {
       detailFailure.value === null,
   );
 
+  const reminders = useOrderRemindersStore();
   const view = computed(() =>
-    filter.value === "active" || filter.value === "completed"
+    filter.value === "active" ||
+    filter.value === "completed" ||
+    filter.value === "attention"
       ? "all"
       : filter.value,
   );
 
+  const selectedDate = computed(() => historicalDate.value ?? today.value);
   const query = computed<OrdersQuery | null>(() =>
     intent.value.kind === "valid"
       ? {
           number: intent.value.number,
+          date: intent.value.number === null ? selectedDate.value : null,
           stage: intent.value.stage,
           view: view.value,
         }
@@ -88,12 +100,10 @@ export const useOrdersStore = defineStore("orders", () => {
   );
 
   const numberSearch = computed(() => query.value?.number ?? null);
-  const selectedDate = computed(() => historicalDate.value ?? today.value);
   const dayOrders = computed(() =>
-    orders.value.filter(
-      (order) =>
-        numberSearch.value !== null ||
-        formatServiceDate(new Date(order.createdAt)) === selectedDate.value,
+    ordersForDate(
+      orders.value,
+      numberSearch.value === null ? selectedDate.value : null,
     ),
   );
 
@@ -106,23 +116,13 @@ export const useOrdersStore = defineStore("orders", () => {
       : null,
   );
 
-  const visibleOrders = computed(() =>
-    dayOrders.value
-      .filter((order) => {
-        const completed = order.rejection !== null || order.stage === "ISSUED";
+  const visibleOrders = computed(() => {
+    const rows = filterAndSortOrders(dayOrders.value, filter.value);
 
-        if (filter.value === "active") {
-          return !completed;
-        }
-
-        return filter.value !== "completed" || completed;
-      })
-      .sort(
-        (left, right) =>
-          Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
-          left.id.localeCompare(right.id),
-      ),
-  );
+    return filter.value === "attention"
+      ? rows.filter((row) => reminders.byOrder.has(row.id))
+      : rows;
+  });
 
   const commandsDisabled = computed(
     () =>
@@ -194,6 +194,7 @@ export const useOrdersStore = defineStore("orders", () => {
     sessionExpired.value = false;
     intent.value = { kind: "invalid" };
     filter.value = "active";
+    beforeAttention = "active";
     today.value = formatServiceDate(new Date());
     historicalDate.value = null;
     pendingOrderId.value = null;
@@ -227,7 +228,8 @@ export const useOrdersStore = defineStore("orders", () => {
       (previousIntent.kind === "valid" &&
         nextIntent.kind === "valid" &&
         (previousIntent.number !== nextIntent.number ||
-          previousIntent.stage !== nextIntent.stage));
+          previousIntent.stage !== nextIntent.stage ||
+          previousIntent.attention !== nextIntent.attention));
     const orderChanged =
       previousIntent.kind === "valid" &&
       nextIntent.kind === "valid" &&
@@ -262,7 +264,12 @@ export const useOrdersStore = defineStore("orders", () => {
     }
 
     if (nextIntent.kind === "valid" && queueChanged) {
-      if (nextIntent.stage !== null) {
+      if (nextIntent.attention) {
+        beforeAttention =
+          filter.value === "attention" ? "active" : filter.value;
+        historicalDate.value = null;
+        filter.value = "attention";
+      } else if (nextIntent.stage !== null) {
         filter.value = ORDER_STAGE_VIEWS[nextIntent.stage];
       } else if (nextIntent.number !== null) {
         filter.value = "all";
@@ -308,6 +315,8 @@ export const useOrdersStore = defineStore("orders", () => {
 
   async function refresh(mode: QueueReadMode = "foreground") {
     const owner = context;
+
+    today.value = formatServiceDate(new Date());
     const selectedQuery = query.value;
 
     if (!active || owner === null || selectedQuery === null) {
@@ -387,7 +396,6 @@ export const useOrdersStore = defineStore("orders", () => {
         currentRecovery.kind === "loaded" ||
         currentRecovery.kind === "not-found")
     ) {
-      today.value = formatServiceDate(new Date());
       orders.value = result.orders.map(toOrderRecord);
 
       if (
@@ -467,6 +475,7 @@ export const useOrdersStore = defineStore("orders", () => {
     }
 
     return {
+      attention: intent.value.attention === true,
       number: intent.value.number,
       stage: intent.value.stage,
       orderId: intent.value.orderId,
@@ -481,14 +490,25 @@ export const useOrdersStore = defineStore("orders", () => {
     const previousView = view.value;
     const previousStage = intent.value.stage;
 
-    filter.value = nextFilter;
+    if (nextFilter === "attention" && filter.value !== "attention") {
+      beforeAttention = filter.value;
+    }
+
+    filter.value =
+      nextFilter === "attention" && filter.value === "attention"
+        ? beforeAttention
+        : nextFilter;
+    const attention =
+      filter.value === "attention" && intent.value.number === null;
+    const attentionChanged = attention !== intent.value.attention;
+
+    intent.value = { ...intent.value, attention, stage: null };
 
     if (previousStage === null && previousView === view.value) {
-      return null;
+      return attentionChanged ? navigationRequest() : null;
     }
 
     stopReads();
-    intent.value = { ...intent.value, stage: null };
     orders.value = [];
     phase.value = "idle";
     await refresh();
@@ -497,10 +517,22 @@ export const useOrdersStore = defineStore("orders", () => {
     return navigationRequest();
   }
 
-  function selectDate(date: string | null) {
-    if (!readsPaused.value && (date === null || date <= today.value)) {
-      historicalDate.value = date === today.value ? null : date;
+  async function selectDate(date: string | null) {
+    if (
+      readsPaused.value ||
+      numberSearch.value !== null ||
+      (date ?? today.value) === selectedDate.value ||
+      (date !== null && date > today.value)
+    ) {
+      return;
     }
+
+    stopReads();
+    historicalDate.value = date === today.value ? null : date;
+    orders.value = [];
+    phase.value = "idle";
+    await refresh();
+    await loadSelectedOrder();
   }
 
   async function loadSelectedOrder(background = false) {
@@ -626,29 +658,11 @@ export const useOrdersStore = defineStore("orders", () => {
   function publishOrder(order: OrderRecord, commandIntent: OrdersIntent) {
     orders.value = orders.value
       .map((row) => (row.id === order.id ? order : row))
-      .filter(matchesQuery);
+      .filter((row) => matchesOrdersQuery(row, query.value));
 
     if (intent.value === commandIntent && selectedOrderId.value === order.id) {
       detail.value = order;
     }
-  }
-
-  function matchesQuery(order: OrderRecord) {
-    const current = query.value;
-
-    if (current === null) {
-      return false;
-    }
-
-    if (current.stage !== null) {
-      return order.stage === current.stage;
-    }
-
-    return (
-      current.view === "all" ||
-      (order.rejection === null &&
-        ORDER_STAGE_VIEWS[order.stage] === current.view)
-    );
   }
 
   async function perform(id: string, action: OrderAction, reason = "") {
@@ -728,6 +742,7 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
+    reminders.orderChanged(id);
     publishOrder(toOrderRecord(result.order), commandIntent);
     clearDialog();
     notice.show("success", ORDER_ACTION_MESSAGES[action].success, "orders");
@@ -788,17 +803,6 @@ export const useOrdersStore = defineStore("orders", () => {
     rememberScroll,
   };
 });
-
-function formatServiceDate(date: Date) {
-  const parts = Object.fromEntries(
-    ORDER_SERVICE_DATE_FORMAT.formatToParts(date).map(({ type, value }) => [
-      type,
-      value,
-    ]),
-  );
-
-  return `${parts.year}-${parts.month}-${parts.day}`;
-}
 
 function canApplyOrderAction(
   order: OrderRecord | null,

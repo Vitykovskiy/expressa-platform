@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import {
   minimumOrderItemQuantity,
+  maximumOrderItemQuantity,
   maximumOrderCommentLength,
 } from "../domain/order.constants";
 import type {
@@ -18,7 +19,11 @@ export class CreateOrderV3ItemDto implements CreateOrderV3Item {
     uniqueItems: true,
   })
   modifierOptionIds!: string[];
-  @ApiProperty({ minimum: minimumOrderItemQuantity, type: "integer" })
+  @ApiProperty({
+    minimum: minimumOrderItemQuantity,
+    maximum: maximumOrderItemQuantity,
+    type: "integer",
+  })
   quantity!: number;
 }
 

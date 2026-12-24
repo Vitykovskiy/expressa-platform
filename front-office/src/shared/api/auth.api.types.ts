@@ -4,7 +4,7 @@ export type AuthApi = {
   getCurrentUser(accessToken: string): Promise<CurrentUserProfile>;
   logout(pushSubscription: LogoutPushSubscription | null): Promise<void>;
   refresh(): Promise<AccessSession>;
-  requestOtp(phone: string): Promise<OtpRequestMetadata>;
+  requestOtp(phone: string, intent: OtpIntent): Promise<OtpRequestMetadata>;
   verifyOtp(phone: string, code: string): Promise<AccessSession>;
 };
 
@@ -39,7 +39,11 @@ export type CurrentUserProfile = CurrentUserIdentity &
       }
   );
 
+export type OtpIntent = "continue" | "resend";
+
 export type OtpRequestMetadata = {
+  delivery: "sent" | "unconfirmed" | "test";
+  reused: boolean;
   expiresInSeconds: number;
   retryAfterSeconds: number;
 };

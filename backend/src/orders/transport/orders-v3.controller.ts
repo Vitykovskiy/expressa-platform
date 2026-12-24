@@ -3,7 +3,7 @@ import {
   toOrderV3ItemDto,
 } from "./order-response.mapper";
 import { GetPickupSlotsUseCase } from "../application/get-pickup-slots.use-case";
-import { GetActiveOrderCountUseCase } from "../application/get-active-order-count.use-case";
+import { GetActiveOrdersUseCase } from "../application/get-active-orders.use-case";
 import { CustomerPickupSlotsDto } from "./pickup-slots.dto";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import type { RequestWithId } from "../../platform/observability/request-observability.middleware.types";
@@ -92,7 +92,7 @@ export class OrdersV3Controller {
   constructor(
     private readonly createOrder: CreateOrderUseCase,
     private readonly getOrders: GetOrdersUseCase,
-    private readonly getActiveOrderCount: GetActiveOrderCountUseCase,
+    private readonly activeOrders: GetActiveOrdersUseCase,
     private readonly getPickupSlots: GetPickupSlotsUseCase,
     private readonly cancelCustomerOrder: CancelCustomerOrderUseCase,
     @Inject(clockPort) private readonly clock: Clock,
@@ -189,13 +189,43 @@ export class OrdersV3Controller {
     }
   }
 
+  @Get("active")
+  @Header("Cache-Control", "no-store")
+  @ApiQuery({
+    name: "tracked",
+    required: false,
+    type: String,
+    description:
+      "Идентификаторы ранее активных заказов через запятую. Включает их конечные статусы.",
+  })
+  @ApiResponse({ status: 200, type: CustomerOrderV3ResponseDto, isArray: true })
+  @ApiResponse({ status: 400, type: ApiHttpErrorDto })
+  async active(
+    @CurrentAuth() auth: CurrentAuthData,
+    @Query("tracked") tracked?: unknown,
+  ): Promise<CustomerOrderV3Dto[]> {
+    if (tracked !== undefined && typeof tracked !== "string") {
+      invalid();
+    }
+
+    const ids = tracked?.split(",") ?? [];
+
+    if (!ids.every(isOrderUuid)) {
+      invalid();
+    }
+
+    const orders = await this.activeOrders.list(auth.userId, ids);
+
+    return orders.map(toCustomerDto);
+  }
+
   @Get("active-count")
   @Header("Cache-Control", "no-store")
   @ApiResponse({ status: 200, type: CustomerActiveOrderCountResponseDto })
   async activeCount(
     @CurrentAuth() auth: CurrentAuthData,
   ): Promise<CustomerActiveOrderCountDto> {
-    return { count: await this.getActiveOrderCount.execute(auth.userId) };
+    return { count: await this.activeOrders.count(auth.userId) };
   }
 
   @Get("pickup-slots")

@@ -10,6 +10,7 @@ import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import type {
   AccessSession,
   CurrentUserProfile,
+  OtpIntent,
 } from "@/shared/api/auth.api.types";
 import type { CompleteCustomerRegistration } from "@/shared/api/customer-registration.api.types";
 import {
@@ -36,11 +37,14 @@ export const useSessionStore = defineStore("session", {
     otpExpiresAt(state): number | null {
       return getOtpRequest(state, state.pendingPhone ?? "")?.expiresAt ?? null;
     },
-    otpDeliveryUnconfirmed(state): boolean {
+    otpDeliveryUnconfirmed(): boolean {
       return (
-        getOtpRequest(state, state.pendingPhone ?? "")?.deliveryUnconfirmed ===
-        true
+        this.currentOtp?.delivery === "unconfirmed" &&
+        this.currentOtp.expiresAt === null
       );
+    },
+    currentOtp(state): OtpRequestState | undefined {
+      return getOtpRequest(state, state.pendingPhone ?? "");
     },
     needsCustomerRegistration(): boolean {
       return this.currentProfile?.registered === false;
@@ -163,10 +167,11 @@ export const useSessionStore = defineStore("session", {
       return expiresAt != null && now < expiresAt;
     },
     canEnterOtp(phone: string, now: number): boolean {
-      return (
-        getOtpRequest(this, phone)?.deliveryUnconfirmed === true ||
-        this.hasUsableOtp(phone, now)
-      );
+      const request = getOtpRequest(this, phone);
+
+      return request?.expiresAt === null
+        ? request.delivery === "unconfirmed"
+        : this.hasUsableOtp(phone, now);
     },
     resumeOtp(phone: string): boolean {
       const now = getSessionDependencies().now();
@@ -179,7 +184,7 @@ export const useSessionStore = defineStore("session", {
 
       return true;
     },
-    async requestOtp(phone: string): Promise<void> {
+    async requestOtp(phone: string, intent: OtpIntent): Promise<void> {
       const phoneKey = normalizeOtpPhone(phone);
 
       if (phoneKey === null || logoutPromises.has(this)) {
@@ -192,8 +197,10 @@ export const useSessionStore = defineStore("session", {
       this.errorMessage = null;
 
       try {
-        const metadata =
-          await getSessionDependencies().authApi.requestOtp(phoneKey);
+        const metadata = await getSessionDependencies().authApi.requestOtp(
+          phoneKey,
+          intent,
+        );
 
         if (this.generation !== generation || this.otpRequestId !== requestId) {
           return;
@@ -207,7 +214,8 @@ export const useSessionStore = defineStore("session", {
           [phoneKey]: {
             expiresAt: requestedAt + metadata.expiresInSeconds * 1000,
             cooldownUntil: requestedAt + metadata.retryAfterSeconds * 1000,
-            deliveryUnconfirmed: false,
+            delivery: metadata.delivery,
+            reused: metadata.reused,
           },
         };
       } catch (error) {
@@ -227,10 +235,10 @@ export const useSessionStore = defineStore("session", {
           this.otpRequests = {
             ...this.otpRequests,
             [phoneKey]: {
-              expiresAt: previousRequest?.expiresAt ?? null,
+              expiresAt: null,
               cooldownUntil: requestedAt + error.retryAfterSeconds * 1000,
-              deliveryUnconfirmed:
-                previousRequest?.deliveryUnconfirmed ?? false,
+              delivery: null,
+              reused: false,
             },
           };
         } else if (isOtpDeliveryUnconfirmed(error)) {
@@ -239,9 +247,14 @@ export const useSessionStore = defineStore("session", {
             [phoneKey]: {
               expiresAt: null,
               cooldownUntil: previousRequest?.cooldownUntil ?? 0,
-              deliveryUnconfirmed: true,
+              delivery: "unconfirmed",
+              reused: false,
             },
           };
+        }
+
+        if (error instanceof ApiError && error.status === 503) {
+          delete this.otpRequests[phoneKey];
         }
 
         this.errorMessage = getErrorMessage("requestOtp", error);
@@ -275,6 +288,19 @@ export const useSessionStore = defineStore("session", {
         this.clearOtpRequest();
       } catch (error) {
         if (this.generation === generation) {
+          const request = getOtpRequest(this, phone);
+
+          if (
+            request &&
+            error instanceof ApiError &&
+            error.code === sessionErrorCodes.expiredOtpCode
+          ) {
+            // Сервер закрыл ввод кода. Ожидание новой отправки может быть дольше срока кода.
+            request.expiresAt = null;
+            request.delivery = null;
+            request.reused = false;
+          }
+
           this.errorMessage = getErrorMessage("verifyOtp", error);
         }
 
@@ -530,7 +556,7 @@ function isOtpDeliveryUnconfirmed(error: unknown): boolean {
     error instanceof ApiError &&
     (error.code === networkErrorCode ||
       error.status === authStatuses.requestOtp ||
-      (error.status !== null && error.status >= 500))
+      (error.status !== null && error.status >= 500 && error.status !== 503))
   );
 }
 

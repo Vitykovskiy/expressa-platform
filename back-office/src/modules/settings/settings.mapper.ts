@@ -1,4 +1,5 @@
 import { parseSettingsCapacity } from "./settings.validation";
+import { mapReminderFields } from "./reminder-settings";
 import type { OperatingSettingsDto } from "./settings.dto.types";
 import type {
   DailyHours,
@@ -13,11 +14,17 @@ export function mapSettings(dto: OperatingSettingsDto): SettingsInput {
       closesAt,
     })),
     slotCapacity: dto.slotCapacity,
+    ...(dto.orderReminders && { orderReminders: dto.orderReminders }),
   };
 }
 
 export function settingsToDraft(settings: SettingsInput): SettingsDraft {
+  const reminders = settings.orderReminders;
+
   return {
+    orderReminders: reminders
+      ? mapReminderFields((key) => String(reminders[key]))
+      : null,
     weeklyHours: settings.weeklyHours,
     slotCapacity: String(settings.slotCapacity),
   };
@@ -34,7 +41,18 @@ export function rebaseSettingsDraft(
     (draftCapacity !== parseSettingsCapacity(baseline.slotCapacity) &&
       draftCapacity !== parseSettingsCapacity(fresh.slotCapacity));
 
+  const currentReminders = fresh.orderReminders;
+
   return {
+    orderReminders:
+      currentReminders &&
+      mapReminderFields((key) => {
+        const value = draft.orderReminders?.[key];
+
+        return value !== undefined && value !== baseline.orderReminders?.[key]
+          ? value
+          : currentReminders[key];
+      }),
     weeklyHours: draft.weeklyHours.map((day, index) => {
       const original = baseline.weeklyHours[index];
       const server = fresh.weeklyHours[index];

@@ -35,6 +35,7 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
+import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
@@ -409,7 +410,13 @@ async function addConfigured(item: ConfiguredCartItemDraft): Promise<void> {
   }
 
   try {
-    cartStore.addConfigured(item);
+    if (!cartStore.addConfigured(item)) {
+      notify(
+        `В одной позиции может быть не больше ${maximumCartPositionQuantity} штук.`,
+      );
+
+      return;
+    }
   } catch {
     notify(addCartFailedMessage);
 

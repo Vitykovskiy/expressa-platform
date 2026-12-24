@@ -105,6 +105,22 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
     return readNonNegativeInteger(row, "active_count");
   }
 
+  async listActiveForCustomer(
+    customerId: string,
+    tracked: readonly string[],
+  ): Promise<readonly CustomerOrder[]> {
+    const result = await this.dependencies.pool.query<OrderRow>(
+      `SELECT ${customerOrderHeaderColumns} FROM orders
+       WHERE customer_id = $1 AND (
+         (rejected_at IS NULL AND stage <> 'ISSUED') OR id = ANY($2::uuid[])
+       )
+       ORDER BY created_at DESC, id DESC`,
+      [customerId, tracked],
+    );
+
+    return readCustomerOrders(this.dependencies.pool, result.rows);
+  }
+
   async listForCustomer(
     customerId: string,
     cursor: CustomerOrdersCursor | null,
@@ -400,6 +416,10 @@ async function readStaffQueue(
      FROM orders LEFT JOIN users ON users.id = orders.customer_id
      WHERE ($1::order_stage IS NULL OR orders.stage = $1)
        AND ($2::text IS NULL OR orders.number ILIKE '%' || $2 || '%')
+       AND ($4::date IS NULL OR (
+         orders.created_at >= ($4::date::timestamp AT TIME ZONE 'Europe/Moscow') AND
+         orders.created_at < (($4::date + 1)::timestamp AT TIME ZONE 'Europe/Moscow')
+       ))
        AND ($3::text IS NULL OR $3 = 'all' OR
          (orders.rejected_at IS NULL AND (
            ($3 = 'new' AND orders.stage = 'CREATED') OR
@@ -407,7 +427,12 @@ async function readStaffQueue(
            ($3 = 'ready' AND orders.stage = 'READY')
          )))
      ORDER BY orders.created_at DESC, orders.id ASC`,
-    [query.stage ?? null, query.number ?? null, query.view ?? null],
+    [
+      query.stage ?? null,
+      query.number ?? null,
+      query.view ?? null,
+      query.date ?? null,
+    ],
   );
   const orders = result.rows.map(toStaffOrderHeader);
 

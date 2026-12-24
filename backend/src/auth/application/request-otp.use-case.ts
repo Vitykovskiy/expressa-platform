@@ -16,6 +16,8 @@ import { normalizeRussianPhone } from "../domain/phone";
 import type { RussianPhone } from "../domain/phone.types";
 import type {
   OtpDeliveryDiagnostics,
+  OtpDelivery,
+  OtpIntent,
   RequestOtpResult,
 } from "./request-otp.use-case.types";
 
@@ -27,7 +29,13 @@ export class OtpDeliveryUnavailableError extends Error {
 
 export class RequestOtpUseCase {
   constructor(
-    private readonly repository: AuthRepository,
+    private readonly repository: Pick<
+      AuthRepository,
+      | "recordRejectedOtpRequest"
+      | "reserveOtpChallenge"
+      | "confirmOtpDelivery"
+      | "invalidateOtpChallenge"
+    >,
     private readonly codeGenerator: OtpCodeGenerator,
     private readonly crypto: AuthCrypto,
     private readonly smsSender: SmsSender,
@@ -35,7 +43,11 @@ export class RequestOtpUseCase {
     private readonly diagnostics: OtpDeliveryDiagnostics,
   ) {}
 
-  async execute(phone: string, sourceId: string): Promise<RequestOtpResult> {
+  async execute(
+    phone: string,
+    sourceId: string,
+    intent?: OtpIntent,
+  ): Promise<RequestOtpResult> {
     const phoneE164 = normalizeRussianPhone(phone);
     const sentAt = this.clock.now();
 
@@ -57,10 +69,20 @@ export class RequestOtpUseCase {
       sentAt,
       challengeId,
       sourceId,
+      intent,
     );
 
     if (reservation.status === "rate_limited") {
       throw new OtpRateLimitedError(reservation.retryAfterSeconds);
+    }
+
+    if (reservation.status === "active") {
+      return this.describeCode(
+        reservation.expiresAt,
+        reservation.retryAt,
+        reservation.delivery,
+        true,
+      );
     }
 
     // После долгого COMMIT просроченный код не отправляем и не отменяем принятую запись.
@@ -70,11 +92,43 @@ export class RequestOtpUseCase {
 
     const failure = await this.send(phoneE164, code);
 
-    await this.completeDelivery(challengeId, failure);
+    const delivery = await this.completeDelivery(challengeId, failure);
+
+    if (intent !== undefined) {
+      return this.describeCode(expiresAt, reservation.retryAt, delivery, false);
+    }
+
+    if (failure !== null) {
+      throw new OtpDeliveryUnavailableError();
+    }
 
     return {
       retryAfterSeconds: otpResendIntervalMs / 1_000,
       expiresInSeconds: otpLifetimeMs / 1_000,
+    };
+  }
+
+  private describeCode(
+    expiresAt: Date,
+    retryAt: Date,
+    delivery: OtpDelivery,
+    reused: boolean,
+  ): RequestOtpResult {
+    const now = this.clock.now().getTime();
+    const expiresInSeconds = Math.ceil((expiresAt.getTime() - now) / 1_000);
+
+    if (expiresInSeconds <= 0) {
+      throw new OtpDeliveryUnavailableError();
+    }
+
+    return {
+      expiresInSeconds,
+      retryAfterSeconds: Math.max(
+        0,
+        Math.ceil((retryAt.getTime() - now) / 1_000),
+      ),
+      delivery,
+      reused,
     };
   }
 
@@ -94,16 +148,34 @@ export class RequestOtpUseCase {
   private async completeDelivery(
     challengeId: string,
     failure: SmsDeliveryFailureKind | null,
-  ): Promise<void> {
+  ): Promise<OtpDelivery> {
     if (failure === null) {
-      return;
+      const delivery = this.smsSender.testMode ? "test" : "sent";
+      let active: boolean;
+
+      try {
+        active = await this.repository.confirmOtpDelivery(
+          challengeId,
+          delivery,
+        );
+      } catch {
+        this.diagnostics.confirmationFailed();
+
+        return "unconfirmed";
+      }
+
+      if (!active) {
+        throw new OtpDeliveryUnavailableError();
+      }
+
+      return delivery;
     }
 
     this.diagnostics.deliveryFailed(failure);
 
     if (failure !== "rejected") {
       // Провайдер мог принять отправку. Код остаётся доступным для проверки.
-      throw new OtpDeliveryUnavailableError();
+      return "unconfirmed";
     }
 
     try {

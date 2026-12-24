@@ -5,6 +5,7 @@ import type {
 } from "../domain/auth.types";
 import type { LogoutPushSubscription } from "./logout.use-case.types";
 import type { RussianPhone } from "../domain/phone.types";
+import type { OtpDelivery, OtpIntent } from "./request-otp.use-case.types";
 
 export type AuthUser = AuthIdentity & {
   id: string;
@@ -22,10 +23,12 @@ export type OtpReservationRateLimit = {
 };
 
 export type OtpChallengeReservation =
-  | { status: "created"; challenge: StoredOtpChallenge }
+  | { status: "created"; retryAt: Date }
+  | { status: "active"; retryAt: Date; expiresAt: Date; delivery: OtpDelivery }
   | OtpReservationRateLimit;
 
 export type OtpRequest = {
+  intent?: OtpIntent;
   phoneE164: RussianPhone;
   sourceId: string;
   sentAt: Date;
@@ -79,7 +82,12 @@ export interface AuthRepository {
     sentAt: Date,
     challengeId: string,
     sourceId: string,
+    intent?: OtpIntent,
   ): Promise<OtpChallengeReservation>;
+  confirmOtpDelivery(
+    challengeId: string,
+    delivery: Exclude<OtpDelivery, "unconfirmed">,
+  ): Promise<boolean>;
   invalidateOtpChallenge(challengeId: string, now: Date): Promise<void>;
   verifyOtpAndCreateSessionForChallenge(
     phoneE164: string,

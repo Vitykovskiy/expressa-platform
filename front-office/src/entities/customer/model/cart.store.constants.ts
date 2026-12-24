@@ -4,4 +4,4 @@ export const cartStoreId = "cart";
 
 export const cartConfigurationSeparator = ":";
 
-export const maximumCartPositionQuantity = 20;
+export const maximumCartPositionQuantity = 30;

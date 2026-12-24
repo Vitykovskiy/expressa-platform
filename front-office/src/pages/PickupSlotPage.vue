@@ -181,6 +181,19 @@ onMounted(async () => {
     return;
   }
 
+  if (menu.status !== "ready") {
+    await menu.load();
+    if (!mounted) {
+      return;
+    }
+
+    if (menu.status === "error") {
+      await router.replace(routePaths.cart);
+
+      return;
+    }
+  }
+
   if (hasPickupConflict.value) {
     await pickup.recoverConflict(checkout.rejectedPickupSlotStart);
 
@@ -262,13 +275,16 @@ async function submit(): Promise<void> {
       return;
     }
 
-    if (
-      getCartConfigurationProblems(cart.items, products).some(
-        ({ problem }) => problem === "options-required",
-      )
-    ) {
+    const [invalid] = getCartConfigurationProblems(cart.items, products);
+
+    if (invalid) {
       await router.push(routePaths.cart);
-      notify(checkoutMessages.chooseRequiredOptions, "warning");
+      notify(
+        invalid.problem === "options-required"
+          ? checkoutMessages.chooseRequiredOptions
+          : checkoutMessages.itemUnavailable,
+        "warning",
+      );
 
       return;
     }
@@ -336,6 +352,15 @@ async function submit(): Promise<void> {
     if (mounted && !readFailed.value && conflictMessage !== null) {
       notify(conflictMessage, "warning");
     }
+
+    return;
+  }
+
+  if (checkout.errorCode === checkoutErrorCodes.itemUnavailable) {
+    const message = checkout.errorMessage ?? checkoutMessages.itemUnavailable;
+
+    await router.replace(routePaths.cart);
+    notify(message, "error");
 
     return;
   }

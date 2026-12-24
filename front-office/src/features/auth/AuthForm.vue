@@ -166,6 +166,18 @@ const canSendCode = computed(
   () =>
     normalizeOtpPhone(props.state.phone) !== null && !phoneActionWaiting.value,
 );
+const resendWait = computed(() => {
+  const minutes = Math.floor(props.resendRemainingSeconds / 60);
+  const seconds = props.resendRemainingSeconds % 60;
+
+  if (!minutes) {
+    return `${seconds}\u00a0с`;
+  }
+
+  return seconds
+    ? `${minutes}\u00a0мин ${seconds}\u00a0с`
+    : `${minutes}\u00a0мин`;
+});
 const phoneActionLabel = computed(() => {
   if (isLoading.value) {
     return "Отправляем…";
@@ -176,7 +188,7 @@ const phoneActionLabel = computed(() => {
   }
 
   if (phoneActionWaiting.value) {
-    return `Запросить код через ${props.resendRemainingSeconds} с`;
+    return `Запросить код через ${resendWait.value}`;
   }
 
   return "Получить код";
@@ -187,7 +199,9 @@ const resendActionLabel = computed(() => {
   }
 
   if (props.resendRemainingSeconds > 0) {
-    return `Отправить ещё раз через ${props.resendRemainingSeconds} с`;
+    return props.resendRemainingSeconds >= 60
+      ? `Повтор через ${resendWait.value}`
+      : `Отправить ещё раз через ${resendWait.value}`;
   }
 
   return "Отправить код ещё раз";
