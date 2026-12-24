@@ -1,4 +1,5 @@
 import { editNodes, makeTree, nodeError } from "./option-tree";
+import { sameProductRules } from "./product-option-order";
 import { computed, readonly, shallowRef } from "vue";
 import { getOperationsFormState } from "../../shared/ui/operations/operations-form-state";
 import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
@@ -6,7 +7,6 @@ import { useCatalogStore } from "./catalog.store";
 import type {
   CatalogCommand,
   CatalogProductValues,
-  CatalogItemIdentity,
   CatalogTarget,
 } from "./catalog.types";
 import {
@@ -66,31 +66,12 @@ export function useCatalogEditor() {
       };
     });
   });
-  const productOptions = computed(() => {
-    const data = catalog.data;
-
-    if (data === null) {
-      return [];
-    }
-
-    const current = editor.value;
-
-    const categories = data.categories.map((category) => ({
-      value: `category:${category.id}`,
-      label: category.name,
-    }));
-    const groups = data.modifierGroups.map((group) => ({
-      value: `group:${group.id}`,
-      label: `Опции: ${group.name}`,
-      selectedLabel: group.name,
-    }));
-
-    return current?.target.kind === "option" ? groups : categories;
-  });
-  const productOption = computed(
+  const productCategories = computed(
     () =>
-      editor.value?.kind === "product" &&
-      editor.value.draft.categoryId.startsWith("group:"),
+      catalog.data?.categories.map(({ id, name }) => ({
+        value: id,
+        label: name,
+      })) ?? [],
   );
 
   const saveCommand = computed<CatalogCommand | null>(() => {
@@ -143,7 +124,7 @@ export function useCatalogEditor() {
       }
     }
 
-    const hasCurrentParent = productOptions.value.some(
+    const hasCurrentParent = productCategories.value.some(
       (option) => option.value === current.draft.categoryId,
     );
 
@@ -228,90 +209,39 @@ export function useCatalogEditor() {
     version += 1;
   }
 
-  function openProduct(target: CatalogItemIdentity | null, parent = "") {
+  function openProduct(id: string | null, categoryId = "") {
     const data = editableCatalog();
 
     if (data === null) {
       return;
     }
 
-    if (target === null) {
-      const draft: CatalogProductDraft = {
-        categoryId: parent ? "category:" + parent : "",
-        optionRules: [],
-        name: "",
-        description: "",
-        image: null,
-        hasSizes: false,
-        price: "",
-        choices: createChoiceDrafts([]),
-      };
+    const product =
+      id === null ? undefined : data.products.find((row) => row.id === id);
 
-      editor.value = {
-        kind: "product",
-        target: { kind: "new-product" },
-        draft,
-        initialDraft: draft,
-        summary: null,
-      };
-    } else if (target.kind === "product") {
-      const product = data.products.find((row) => row.id === target.id);
-
-      if (product === undefined) {
-        return;
-      }
-
-      const choices = createChoiceDrafts(product.priceChoices);
-
-      const draft: CatalogProductDraft = {
-        categoryId: `category:${product.categoryId}`,
-        optionRules: product.optionRules,
-        name: product.name,
-        description: product.description,
-        image: product.imageId,
-        hasSizes: product.price === null,
-        price: product.price === null ? "" : String(product.price),
-        choices,
-      };
-
-      editor.value = {
-        kind: "product",
-        target: { kind: "product", id: product.id },
-        draft,
-        initialDraft: draft,
-        summary: null,
-      };
-    } else if (target.kind === "option") {
-      const option = data.modifierOptions.find((row) => row.id === target.id);
-
-      if (option === undefined) {
-        return;
-      }
-
-      const group = data.modifierGroups.find(
-        (row) => row.id === option.groupId,
-      );
-
-      const draft: CatalogProductDraft = {
-        categoryId: `group:${option.groupId}`,
-        optionRules: [],
-        name: option.name,
-        description: "",
-        image: null,
-        hasSizes: false,
-        price: String(option.priceDelta),
-        choices: createChoiceDrafts([]),
-      };
-
-      editor.value = {
-        kind: "product",
-        target: { kind: "option", id: option.id },
-        draft,
-        initialDraft: draft,
-        summary: group === undefined ? null : `Группа: «${group.name}»`,
-      };
+    if (id !== null && product === undefined) {
+      return;
     }
 
+    const draft: CatalogProductDraft = {
+      categoryId: product?.categoryId ?? categoryId,
+      optionRules: product?.optionRules ?? [],
+      name: product?.name ?? "",
+      description: product?.description ?? "",
+      image: product?.imageId ?? null,
+      hasSizes: product?.price === null,
+      price: product?.price?.toString() ?? "",
+      choices: createChoiceDrafts(product?.priceChoices ?? []),
+    };
+
+    editor.value = {
+      kind: "product",
+      target: product
+        ? { kind: "product", id: product.id }
+        : { kind: "new-product" },
+      draft,
+      initialDraft: draft,
+    };
     version += 1;
   }
 
@@ -358,7 +288,7 @@ export function useCatalogEditor() {
                   rule.mode === "include" ||
                   catalog.data?.categoryModifierGroups.some(
                     (link) =>
-                      "category:" + link.categoryId === draft.categoryId &&
+                      link.categoryId === draft.categoryId &&
                       link.groupId === rule.groupId,
                   ),
               ),
@@ -438,32 +368,6 @@ export function useCatalogEditor() {
     name: string,
   ): CatalogCommand | null {
     const id = "id" in current.target ? current.target.id : null;
-    const [kind, parentId] = current.draft.categoryId.split(":");
-
-    if (parentId === undefined) {
-      return null;
-    }
-
-    if (kind === "group") {
-      const amount = parseCatalogMoney(current.draft.price);
-
-      if (amount === null) {
-        return null;
-      }
-
-      return {
-        action: "save-option",
-        target: id === null ? { kind: "new-option" } : { kind: "option", id },
-        groupId: parentId,
-        name,
-        amount,
-      };
-    }
-
-    if (kind !== "category") {
-      return null;
-    }
-
     const target =
       id === null
         ? { kind: "new-product" as const }
@@ -471,7 +375,7 @@ export function useCatalogEditor() {
     const { description, image } = current.draft;
     const product = {
       name,
-      categoryId: parentId,
+      categoryId: current.draft.categoryId,
       optionRules: current.draft.optionRules,
       image: getImageChange(image, current.initialDraft.image),
       ...(id === null || description !== current.initialDraft.description
@@ -705,8 +609,7 @@ export function useCatalogEditor() {
     mode,
     canSave,
     categoryOptions,
-    productOptions,
-    productOption,
+    productCategories,
     openCategory,
     openProduct,
     updateCategory,
@@ -768,12 +671,10 @@ function hasDraftChanges(current: CatalogEditor | null): boolean {
   const { draft, initialDraft } = current;
 
   if (
-    JSON.stringify(draft.optionRules) !==
-      JSON.stringify(initialDraft.optionRules) ||
+    !sameProductRules(draft.optionRules, initialDraft.optionRules) ||
     draft.categoryId !== initialDraft.categoryId ||
     draft.description !== initialDraft.description ||
-    (!draft.categoryId.startsWith("group:") &&
-      draft.image !== initialDraft.image) ||
+    draft.image !== initialDraft.image ||
     draft.hasSizes !== initialDraft.hasSizes
   ) {
     return true;

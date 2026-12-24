@@ -2,6 +2,7 @@ import type { PushSubscriptionRequest } from "./push.api.types";
 
 export type AuthApi = {
   getCurrentUser(accessToken: string): Promise<CurrentUserProfile>;
+  updateName(accessToken: string, name: string): Promise<CurrentUserProfile>;
   logout(pushSubscription: LogoutPushSubscription | null): Promise<void>;
   refresh(): Promise<AccessSession>;
   requestOtp(phone: string, intent: OtpIntent): Promise<OtpRequestMetadata>;

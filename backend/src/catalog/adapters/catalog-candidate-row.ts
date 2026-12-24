@@ -76,9 +76,6 @@ export function parseModifierGroup(
     name: readString(row, "name"),
     displayMode: readModifierDisplayMode(row),
     sections: readSections(row),
-    ...(row.product_id == null
-      ? {}
-      : { productId: readString(row, "product_id") }),
     selectionType: readModifierSelectionType(row),
     minSelect: readNonNegativeInteger(row, "min_select"),
     maxSelect: readNonNegativeInteger(row, "max_select"),
@@ -97,9 +94,6 @@ export function parseModifierOption(
     priceDelta: readInteger(row, "price_delta"),
     sectionId: row.section_id == null ? null : readString(row, "section_id"),
     inheritsPrice: row.inherits_price === true,
-    ...(row.product_id == null
-      ? {}
-      : { productId: readString(row, "product_id") }),
     sortOrder: readNonNegativeInteger(row, "sort_order"),
     isDefault: readBoolean(row, "is_default"),
     isAvailable: readBoolean(row, "is_available"),
@@ -111,9 +105,6 @@ export function parseCategoryModifierGroup(
   row: CatalogRow,
 ): CatalogCategoryModifierGroupCandidate {
   return {
-    ...(row.product_id == null
-      ? {}
-      : { productId: readString(row, "product_id") }),
     categoryId: readString(row, "category_id"),
     groupId: readString(row, "group_id"),
     sortOrder: readNonNegativeInteger(row, "sort_order"),

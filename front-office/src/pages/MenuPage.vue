@@ -11,7 +11,13 @@
         <UiSkeleton v-for="index in 4" :key="index" />
       </div>
     </div>
-    <MenuRootScreen v-else-if="menuStore.status === 'error'" :categories="[]" />
+    <div v-else-if="menuStore.status === 'error'" class="menu-page__error">
+      <h1>Меню</h1>
+      <UiReadError
+        :message="menuMessages.loadFailed"
+        @refresh="menuStore.load()"
+      />
+    </div>
     <template v-else-if="menuStore.menu">
       <p
         v-if="!menuStore.menu.acceptsNewOrders"
@@ -31,9 +37,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, watch } from "vue";
+import { computed, onMounted } from "vue";
 import MenuFlow from "@/features/menu/MenuFlow.vue";
-import MenuRootScreen from "@/features/menu/MenuRootScreen.vue";
+import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import type {
   MenuFlowEmits,
   MenuShellCommand,
@@ -41,10 +47,8 @@ import type {
 import { useMenuStore } from "@/entities/customer/model/menu.store";
 import { menuMessages } from "@/entities/customer/model/menu.store.constants";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
-import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const menuStore = useMenuStore();
-const { notify } = useCustomerNotifications();
 const props = defineProps<{
   menuShellCommand?: MenuShellCommand | null;
 }>();
@@ -56,15 +60,6 @@ const isLoading = computed(
 onMounted(() => {
   void menuStore.load();
 });
-
-watch(
-  () => menuStore.status,
-  (status) => {
-    if (status === "error") {
-      notify(menuMessages.loadFailed);
-    }
-  },
-);
 </script>
 
 <style scoped lang="scss">
@@ -74,6 +69,7 @@ watch(
   flex-direction: column;
   min-height: 0;
 }
+.menu-page__error,
 .menu-page__loading {
   display: flex;
   flex: 0 1 auto;
@@ -82,6 +78,14 @@ watch(
   padding: var(--customer-space-11) var(--customer-space-9);
 }
 
+.menu-page__error {
+  flex: 1;
+  overflow-y: auto;
+}
+.menu-page__error .ui-read-error {
+  flex: 1;
+}
+.menu-page__error h1,
 .menu-page__loading h1 {
   flex: none;
   margin-bottom: var(--customer-space-11);

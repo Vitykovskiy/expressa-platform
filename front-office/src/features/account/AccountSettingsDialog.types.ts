@@ -4,6 +4,7 @@ export type AccountSettingsDialogProps = {
   accountId: string | null;
   accountLabel: string;
   authenticated: boolean;
+  compact?: boolean;
   logoutError: string | null;
   logoutPending: boolean;
   modelValue: boolean;
@@ -12,6 +13,6 @@ export type AccountSettingsDialogProps = {
 
 export type AccountSettingsDialogEmits = {
   "update:modelValue": [open: boolean];
-  feedback: [message: string];
+  operationError: [message: string];
   signOut: [];
 };

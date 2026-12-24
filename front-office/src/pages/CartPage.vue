@@ -68,7 +68,11 @@ const waitingForMenu = computed(
 );
 const editingItemId = shallowRef<string | null>(null);
 const cartListScrollTop = shallowRef(0);
-const { notify } = useCustomerNotifications();
+// После ответа сервера новое чтение меню уточнит, у каких позиций есть проблема.
+const returnedForReview = shallowRef(
+  checkoutStore.errorCode === checkoutErrorCodes.itemUnavailable,
+);
+const { notifyError } = useCustomerNotifications();
 let mounted = true;
 
 const intakeClosed = computed(
@@ -108,15 +112,17 @@ const sizeRequiredItemIds = computed(() =>
     .filter(({ problem }) => problem === "size-required")
     .map(({ itemId }) => itemId),
 );
-const optionsRequiredItemIds = computed(() =>
-  configurationProblems.value
-    .filter(
-      ({ itemId, problem }) =>
-        problem === "options-required" &&
-        !unavailableItemIds.value.includes(itemId),
-    )
-    .map(({ itemId }) => itemId),
-);
+const optionHints = computed(() => {
+  const hints = new Map<string, string>();
+
+  for (const { itemId, optionHint } of configurationProblems.value) {
+    if (optionHint && !unavailableItemIds.value.includes(itemId)) {
+      hints.set(itemId, optionHint);
+    }
+  }
+
+  return hints;
+});
 
 const editingItem = computed(
   () => cartStore.items.find((item) => item.id === editingItemId.value) ?? null,
@@ -139,8 +145,13 @@ const screenProps = computed<CartScreenProps>(() => {
     items: cartStore.items,
     requiresPhoneConfirmation: sessionStore.status !== "authenticated",
     unavailableItemIds: unavailableItemIds.value,
-    optionsRequiredItemIds: optionsRequiredItemIds.value,
+    optionHints: optionHints.value,
     sizeRequiredItemIds: sizeRequiredItemIds.value,
+    reviewChanges:
+      returnedForReview.value &&
+      menuStore.status === "ready" &&
+      !unavailableItemIds.value.length &&
+      !optionHints.value.size,
   } satisfies Omit<CartScreenProps, "checkoutState" | "reconfirmedTotalRub">;
 
   if (checkoutStore.status === checkoutStatuses.reconfirmationRequired) {
@@ -179,7 +190,7 @@ async function reloadMenu(): Promise<void> {
   }
 
   if (mounted && menuStore.status === "error" && !waitingForMenu.value) {
-    notify(checkoutMessages.menuReadFailed, "error");
+    notifyError(checkoutMessages.menuReadFailed);
   }
 }
 
@@ -202,29 +213,40 @@ function closeEditor(): void {
 }
 
 function saveItem(draft: ConfiguredCartItemDraft): void {
-  if (editingItemId.value === null) {
+  const itemId = editingItemId.value;
+
+  if (itemId !== null) {
+    changeCart(() => cartStore.updateConfigured(itemId, draft));
+  }
+}
+
+function changeCart(save: () => boolean | void): void {
+  if (hasPendingAttempt.value) {
     return;
   }
 
-  if (!cartStore.updateConfigured(editingItemId.value, draft)) {
-    notify(checkoutMessages.reducePositionQuantity, "warning");
+  try {
+    if (save() === false) {
+      notifyError(checkoutMessages.cartSaveFailed);
+
+      return;
+    }
+  } catch {
+    notifyError(checkoutMessages.cartSaveFailed);
 
     return;
   }
 
+  returnedForReview.value = false;
   checkoutStore.resetAfterCartChange();
   closeEditor();
   refreshVisibleCart();
 }
 
 function removeItem(itemId: string): void {
-  if (checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id)) {
-    return;
-  }
-
-  checkoutStore.resetAfterCartChange();
-  cartStore.replace(cartStore.items.filter((item) => item.id !== itemId));
-  refreshVisibleCart();
+  changeCart(() =>
+    cartStore.replace(cartStore.items.filter((item) => item.id !== itemId)),
+  );
 }
 
 function updateQuantity(itemId: string, quantity: number): void {
@@ -238,17 +260,13 @@ function updateQuantity(itemId: string, quantity: number): void {
     return;
   }
 
-  if (checkoutStore.hasPendingAttemptFor(sessionStore.currentUser?.id)) {
-    return;
-  }
-
-  checkoutStore.resetAfterCartChange();
-  cartStore.replace(
-    cartStore.items.map((item) =>
-      item.id === itemId ? { ...item, quantity } : item,
+  changeCart(() =>
+    cartStore.replace(
+      cartStore.items.map((item) =>
+        item.id === itemId ? { ...item, quantity } : item,
+      ),
     ),
   );
-  refreshVisibleCart();
 }
 
 function continueShopping(): void {
@@ -260,30 +278,13 @@ async function checkout(): Promise<void> {
     sessionStore.currentUser?.id,
   );
 
-  if (!isRetry && unavailableItemIds.value.length > 0) {
-    notify(
-      sizeRequiredItemIds.value.length
-        ? checkoutMessages.chooseSize
-        : checkoutMessages.removeUnavailableItems,
-      "warning",
-    );
-
-    return;
-  }
-
-  if (!isRetry && optionsRequiredItemIds.value.length > 0) {
-    notify(checkoutMessages.chooseRequiredOptions, "warning");
-
-    return;
-  }
-
-  if (!isRetry && cartStore.hasOversizedPosition) {
-    notify(checkoutMessages.reducePositionQuantity, "warning");
-
-    return;
-  }
-
-  if (!isRetry && !canCreateNewOrder.value) {
+  if (
+    !isRetry &&
+    (!canCreateNewOrder.value ||
+      unavailableItemIds.value.length > 0 ||
+      optionHints.value.size > 0 ||
+      cartStore.hasOversizedPosition)
+  ) {
     return;
   }
 

@@ -1,6 +1,15 @@
 export const refreshCookieName = "expressa_refresh";
 export const refreshCookiePath = "/api/v2/auth";
 
+export const customerNameBody = {
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["name"],
+    properties: { name: { type: "string", minLength: 1 } },
+  },
+};
+
 export const authErrorResponses = {
   accessDenied: {
     code: "ACCESS_DENIED",

@@ -47,8 +47,9 @@ export const useOrdersStore = defineStore("orders", () => {
   const historicalDate = shallowRef<string | null>(null);
   const pendingOrderId = shallowRef<string | null>(null);
   const dialog = shallowRef<OrderDialog | null>(null);
-  const dialogSelectionChanged = shallowRef(false);
-  const dialogNeedsRefresh = shallowRef(false);
+  const dialogNeedsRefresh = computed(
+    () => dialog.value?.needsRefresh === true,
+  );
   const detail = shallowRef<OrderRecord | null>(null);
   const detailFailure = shallowRef<"failed" | "not-found" | null>(null);
   const backgroundLoading = shallowRef(false);
@@ -138,7 +139,7 @@ export const useOrdersStore = defineStore("orders", () => {
     return (
       current !== null &&
       (!canApplyOrderAction(current.order, current.mode) ||
-        (dialogSelectionChanged.value && pendingOrderId.value === null))
+        (current.selectionChanged && pendingOrderId.value === null))
     );
   });
 
@@ -174,7 +175,7 @@ export const useOrdersStore = defineStore("orders", () => {
       detailFailure.value = null;
 
       if (dialog.value !== null) {
-        dialogSelectionChanged.value = true;
+        dialog.value = { ...dialog.value, selectionChanged: true };
       }
     }
 
@@ -198,7 +199,7 @@ export const useOrdersStore = defineStore("orders", () => {
     today.value = formatServiceDate(new Date());
     historicalDate.value = null;
     pendingOrderId.value = null;
-    clearDialog();
+    dialog.value = null;
     detail.value = null;
     detailFailure.value = null;
     detailNeedsRefresh = false;
@@ -279,19 +280,16 @@ export const useOrdersStore = defineStore("orders", () => {
     }
 
     if (queueChanged) {
-      stopReads();
-      orders.value = [];
-      phase.value = "idle";
+      resetQueue();
     }
 
     if (pollingTimer === null) {
       pollingTimer = globalThis.setInterval(() => {
-        void refresh("background").then(() => loadSelectedOrder(true));
+        void refresh("poll");
       }, ORDERS_POLL_INTERVAL);
     }
 
     await refresh();
-    await loadSelectedOrder();
   }
 
   function deactivate() {
@@ -308,12 +306,23 @@ export const useOrdersStore = defineStore("orders", () => {
   function invalidateDetail() {
     detailNeedsRefresh = true;
 
-    if (dialog.value !== null) {
-      dialogNeedsRefresh.value = true;
+    if (dialog.value !== null && !dialog.value.needsRefresh) {
+      dialog.value = { ...dialog.value, needsRefresh: true };
     }
   }
 
+  function resetQueue() {
+    stopReads();
+    orders.value = [];
+    phase.value = "idle";
+  }
+
   async function refresh(mode: QueueReadMode = "foreground") {
+    await readQueue(mode);
+    await loadSelectedOrder(mode === "poll");
+  }
+
+  async function readQueue(mode: QueueReadMode) {
     const owner = context;
 
     today.value = formatServiceDate(new Date());
@@ -333,14 +342,16 @@ export const useOrdersStore = defineStore("orders", () => {
     }
 
     const controller = new AbortController();
-    const background = mode === "background";
+    // При ручном обновлении сохраняем загруженные карточки, но перечитываем выбранный заказ.
+    const background =
+      mode === "poll" || (mode === "manual" && phase.value === "ready");
     const recoveryIntent = intent.value;
     const interruptedDialog = mode === "recover-dialog" ? dialog.value : null;
     const ownsDialogRecovery = () =>
       interruptedDialog !== null &&
       dialog.value === interruptedDialog &&
       intent.value === recoveryIntent &&
-      !dialogSelectionChanged.value;
+      !interruptedDialog.selectionChanged;
 
     listReadController = controller;
     backgroundLoading.value = background;
@@ -428,9 +439,13 @@ export const useOrdersStore = defineStore("orders", () => {
       // Устаревший черновик можно закрыть после успешного чтения очереди.
       if (
         mode === "recover-dialog" &&
-        (currentRecovery !== null || dialogSelectionChanged.value)
+        dialog.value !== null &&
+        (currentRecovery !== null || dialog.value.selectionChanged)
       ) {
-        dialogNeedsRefresh.value = !globalThis.navigator.onLine;
+        dialog.value = {
+          ...dialog.value,
+          needsRefresh: !globalThis.navigator.onLine,
+        };
       }
 
       phase.value = "ready";
@@ -448,25 +463,15 @@ export const useOrdersStore = defineStore("orders", () => {
   }
 
   async function refreshManually() {
-    const recoverDialog = dialogNeedsRefresh.value && dialog.value !== null;
-
     if (
       pendingOrderId.value !== null ||
-      (readsPaused.value && !recoverDialog)
+      (dialog.value !== null && !dialogNeedsRefresh.value)
     ) {
       return;
     }
 
     stopReads();
-
-    if (recoverDialog) {
-      await refresh("recover-dialog");
-    } else {
-      // После загрузки очереди фоновое обновление сохраняет показанные карточки.
-      await refresh(phase.value === "ready" ? "background" : "foreground");
-    }
-
-    await loadSelectedOrder();
+    await refresh(dialogNeedsRefresh.value ? "recover-dialog" : "manual");
   }
 
   function navigationRequest(): OrderNavigationRequest | null {
@@ -508,11 +513,8 @@ export const useOrdersStore = defineStore("orders", () => {
       return attentionChanged ? navigationRequest() : null;
     }
 
-    stopReads();
-    orders.value = [];
-    phase.value = "idle";
+    resetQueue();
     await refresh();
-    await loadSelectedOrder();
 
     return navigationRequest();
   }
@@ -527,12 +529,9 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    stopReads();
+    resetQueue();
     historicalDate.value = date === today.value ? null : date;
-    orders.value = [];
-    phase.value = "idle";
     await refresh();
-    await loadSelectedOrder();
   }
 
   async function loadSelectedOrder(background = false) {
@@ -626,7 +625,14 @@ export const useOrdersStore = defineStore("orders", () => {
 
     // Черновик отмены и подтверждение выдачи используют прочитанный снимок до завершения диалога.
     stopReads();
-    dialog.value = { orderId: id, mode, reason: "", order };
+    dialog.value = {
+      orderId: id,
+      mode,
+      reason: "",
+      order,
+      selectionChanged: false,
+      needsRefresh: false,
+    };
   }
 
   function updateReason(reason: string) {
@@ -640,19 +646,13 @@ export const useOrdersStore = defineStore("orders", () => {
       return;
     }
 
-    clearDialog();
+    dialog.value = null;
 
     if (phase.value === "idle") {
-      void refresh().then(() => loadSelectedOrder());
+      void refresh();
     } else if (selectedOrderPending.value) {
       void loadSelectedOrder();
     }
-  }
-
-  function clearDialog() {
-    dialog.value = null;
-    dialogSelectionChanged.value = false;
-    dialogNeedsRefresh.value = false;
   }
 
   function publishOrder(order: OrderRecord, commandIntent: OrdersIntent) {
@@ -691,7 +691,7 @@ export const useOrdersStore = defineStore("orders", () => {
       (activeDialog !== null &&
         (activeDialog.orderId !== id ||
           activeDialog.mode !== action ||
-          dialogSelectionChanged.value))
+          activeDialog.selectionChanged))
     ) {
       return;
     }
@@ -736,7 +736,6 @@ export const useOrdersStore = defineStore("orders", () => {
 
       if (phase.value === "idle") {
         await refresh();
-        await loadSelectedOrder();
       }
 
       return;
@@ -744,10 +743,9 @@ export const useOrdersStore = defineStore("orders", () => {
 
     reminders.orderChanged(id);
     publishOrder(toOrderRecord(result.order), commandIntent);
-    clearDialog();
+    dialog.value = null;
     notice.show("success", ORDER_ACTION_MESSAGES[action].success, "orders");
-    await refresh(phase.value === "ready" ? "background" : "foreground");
-    await loadSelectedOrder();
+    await refresh("manual");
   }
 
   async function submitDialog() {
@@ -778,7 +776,7 @@ export const useOrdersStore = defineStore("orders", () => {
     dayTotal,
     pendingOrderId: readonly(pendingOrderId),
     dialog: readonly(dialog),
-    dialogNeedsRefresh: readonly(dialogNeedsRefresh),
+    dialogNeedsRefresh,
     dialogUnavailable,
     selectedOrder,
     selectedOrderId,

@@ -6,6 +6,7 @@
   >
     <ui-text-field
       id="auth-phone"
+      :aria-describedby="messageId"
       autocomplete="tel"
       aria-label="Номер телефона"
       autofocus
@@ -25,6 +26,9 @@
         <Phone class="auth-form__field-icon" aria-hidden="true" />
       </template>
     </ui-text-field>
+    <p v-if="messageId" :id="messageId" class="auth-form__message" role="alert">
+      {{ props.state.errorMessage }}
+    </p>
     <ui-btn
       block
       class="auth-form__primary-button auth-form__send-button"
@@ -51,7 +55,10 @@
     @submit.prevent="verifyOtp"
   >
     <ui-text-field
+      id="auth-otp"
       autocomplete="one-time-code"
+      :aria-invalid="props.state.invalidCode || undefined"
+      :aria-describedby="messageId"
       aria-label="Шестизначный код из сообщения"
       autofocus
       base-color="var(--customer-border)"
@@ -67,6 +74,9 @@
       :model-value="props.otp"
       @update:model-value="updateOtp"
     />
+    <p v-if="messageId" :id="messageId" class="auth-form__message" role="alert">
+      {{ props.state.errorMessage }}
+    </p>
     <ui-btn
       block
       class="auth-form__primary-button"
@@ -115,6 +125,7 @@
   >
     <ui-text-field
       id="auth-name"
+      :aria-describedby="messageId"
       autocomplete="name"
       aria-label="Ваше имя"
       autofocus
@@ -133,6 +144,9 @@
         <UserRound class="auth-form__field-icon" aria-hidden="true" />
       </template>
     </ui-text-field>
+    <p v-if="messageId" :id="messageId" class="auth-form__message" role="alert">
+      {{ props.state.errorMessage }}
+    </p>
     <ui-btn
       block
       class="auth-form__primary-button"
@@ -148,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { ArrowLeft, LoaderCircle, Phone, UserRound } from "lucide-vue-next";
 import { normalizeOtpPhone } from "@/shared/lib/otp-phone";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
@@ -158,6 +172,26 @@ import type { AuthFormEmits, AuthFormProps } from "./AuthForm.types";
 
 const props = defineProps<AuthFormProps>();
 const emit = defineEmits<AuthFormEmits>();
+const messageId = computed(() =>
+  props.state.errorMessage ? `auth-${props.state.step}-message` : undefined,
+);
+
+watch(
+  () => props.state.invalidCode,
+  (invalid) => {
+    if (!invalid) {
+      return;
+    }
+
+    const input = document.getElementById("auth-otp");
+
+    if (input instanceof HTMLInputElement) {
+      input.focus();
+      input.select();
+    }
+  },
+  { flush: "post" },
+);
 
 const phoneActionWaiting = computed(
   () => !props.canResumeOtp && props.resendRemainingSeconds > 0,
@@ -199,9 +233,7 @@ const resendActionLabel = computed(() => {
   }
 
   if (props.resendRemainingSeconds > 0) {
-    return props.resendRemainingSeconds >= 60
-      ? `Повтор через ${resendWait.value}`
-      : `Отправить ещё раз через ${resendWait.value}`;
+    return `Повтор через ${resendWait.value}`;
   }
 
   return "Отправить код ещё раз";
@@ -293,6 +325,15 @@ function submitName() {
   gap: var(--customer-space-6);
 }
 
+.auth-form__message {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--customer-text);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-bold);
+  text-align: center;
+  text-wrap: balance;
+}
 .auth-form__field-icon {
   width: 1.0625rem;
   height: 1.0625rem;
@@ -376,22 +417,31 @@ function submitName() {
   font-size: var(--customer-font-size-lg);
 }
 
-@media (max-height: 32rem) {
-  .auth-form--otp {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--customer-space-4);
-  }
-
-  .auth-form--otp .auth-form__field,
-  .auth-form--otp .auth-form__primary-button {
+@mixin compact-otp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--customer-space-3);
+  .auth-form__field,
+  .auth-form__primary-button {
     grid-column: 1 / -1;
   }
-
+  .auth-form__message {
+    line-height: var(--customer-line-height-label);
+  }
   .auth-form__ghost-button {
     min-width: 0;
     padding-inline: var(--customer-space-5);
     white-space: normal;
+  }
+}
+
+/* Мобильная клавиатура может менять только VisualViewport. */
+.auth-dialog--compact .auth-form--otp {
+  @include compact-otp;
+}
+@media (max-height: 32rem) {
+  .auth-form--otp {
+    @include compact-otp;
   }
 }
 </style>

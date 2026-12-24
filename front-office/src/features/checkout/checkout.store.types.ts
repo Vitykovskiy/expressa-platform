@@ -1,5 +1,5 @@
 import type { CartItem } from "@/entities/customer/model/customer.types";
-import type { CreateOrderRequest, OrdersApi } from "@/shared/api/orders.api";
+import type { CreateOrderRequest } from "@/shared/api/orders.api";
 
 export type CheckoutStatus =
   "idle" | "submitting" | "reconfirmation-required" | "succeeded" | "error";
@@ -51,11 +51,6 @@ export type CheckoutState = {
   status: CheckoutStatus;
   submitPromise: Promise<void> | null;
   unavailableCartItemIds: string[];
-};
-
-export type CheckoutStoreDependencies = {
-  createIdempotencyKey(): string;
-  ordersApi: OrdersApi;
 };
 
 export type CheckoutSubmission = {

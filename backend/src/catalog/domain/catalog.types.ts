@@ -34,7 +34,6 @@ export type CatalogV3ProductCandidate = CatalogProductCandidate & {
 };
 
 export type CatalogModifierGroupCandidate = {
-  productId?: string;
   sections?: OptionSection[];
   id: string;
   name: string;
@@ -47,7 +46,6 @@ export type CatalogModifierGroupCandidate = {
 };
 
 export type CatalogModifierOptionCandidate = {
-  productId?: string;
   sectionId?: string | null;
   inheritsPrice?: boolean;
   id: string;
@@ -61,7 +59,6 @@ export type CatalogModifierOptionCandidate = {
 };
 
 export type CatalogCategoryModifierGroupCandidate = {
-  productId?: string;
   categoryId: string;
   groupId: string;
   sortOrder: number;

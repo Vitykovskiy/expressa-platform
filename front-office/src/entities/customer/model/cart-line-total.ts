@@ -1,12 +1,7 @@
+import type { ConfiguredCartItemDraft } from "./customer.types";
+
 export function calculateCartLineTotal(
-  unitTotal: number,
-  quantity: number,
+  item: Pick<ConfiguredCartItemDraft, "unitTotal" | "quantity">,
 ): number {
-  return unitTotal * quantity;
-}
-
-export function getCartItemTotals(unitTotal: number, quantity: number) {
-  const lineTotal = calculateCartLineTotal(unitTotal, quantity);
-
-  return { lineTotalRub: lineTotal, unitTotal, lineTotal };
+  return item.unitTotal * item.quantity;
 }

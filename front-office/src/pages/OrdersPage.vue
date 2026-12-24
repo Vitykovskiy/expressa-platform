@@ -3,6 +3,7 @@
     v-bind="screenProps"
     @continue-shopping="continueShopping"
     @load-more="loadMore"
+    @refresh="loadPage()"
     @repeat="repeatOrder"
     @cancel="openCancellation"
   />
@@ -59,7 +60,7 @@ const ordersApi =
 const router = useRouter();
 const sessionStore = useSessionStore();
 const refreshActiveOrdersCount = inject(activeOrderCountRefreshKey);
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 const {
   confirmationOpen,
   failedOrderId,
@@ -75,6 +76,7 @@ const activeOrders = computed(() =>
 );
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
+const initialLoadFailed = ref(false);
 const activeRefreshPending = ref(false);
 const cancellationOrder = shallowRef<CustomerOrder | null>(null);
 const cancellationPending = ref(false);
@@ -102,6 +104,7 @@ const screenProps = computed<OrdersHistoryScreenProps>(() => ({
   loadingMoreDisabled:
     activeRefreshPending.value || cancellationOrder.value !== null,
   loading: loading.value,
+  initialLoadFailed: initialLoadFailed.value,
   orders: orders.value,
   pendingRepeatId: pendingOrderId.value,
   failedRepeatId: failedOrderId.value,
@@ -245,7 +248,7 @@ async function cancelOrder(): Promise<void> {
 
     applyCancellationOrder(current);
     if (!isOrderRejected(current)) {
-      notify(
+      notifyError(
         canCustomerCancelOrder(current)
           ? "Отмена заказа не подтверждена."
           : "Заказ уже приняли. Отменить его нельзя.",
@@ -257,7 +260,7 @@ async function cancelOrder(): Promise<void> {
         unconfirmedCancellations.value.add(order.id);
       }
 
-      notify("Не удалось проверить статус заказа.");
+      notifyError("Не удалось проверить статус заказа.");
     }
   } finally {
     if (ownsCancellation()) {
@@ -314,11 +317,16 @@ async function loadPage(cursor?: string): Promise<void> {
     ];
     nextCursor.value = page.nextCursor;
     if (cursor === undefined) {
+      initialLoadFailed.value = false;
       refreshActiveOrdersCount?.(activeOrders.value.length);
     }
   } catch {
-    if (ownsRead()) {
-      showHistoryError("Не удалось загрузить историю заказов.");
+    if (ownsRead() && sessionStore.status === "authenticated") {
+      if (cursor === undefined) {
+        initialLoadFailed.value = true;
+      } else {
+        notifyError("Не удалось загрузить ещё заказы. Попробуйте ещё раз.");
+      }
     }
   } finally {
     if (ownsRead()) {
@@ -340,6 +348,7 @@ function resumePolling(): void {
 
 function syncPolling(): void {
   if (
+    initialLoadFailed.value ||
     document.hidden ||
     cancellationOrder.value !== null ||
     !sessionStore.currentProfile?.registered
@@ -367,13 +376,15 @@ function stopPolling(): void {
 
 function clearHistory(): void {
   stopPolling();
+  initialLoadFailed.value = false;
+  refreshWarningShown = false;
   orders.value = [];
   nextCursor.value = null;
 }
 
 function showHistoryError(message: string): void {
   if (sessionStore.status === "authenticated") {
-    notify(message);
+    notifyError(message);
   }
 }
 
@@ -390,6 +401,7 @@ function ownsProtectedRead(
 
 async function refreshActiveOrders(): Promise<void> {
   if (
+    initialLoadFailed.value ||
     loading.value ||
     activeRefreshPending.value ||
     cancellationOrder.value !== null ||

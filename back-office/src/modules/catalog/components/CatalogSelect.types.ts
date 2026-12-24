@@ -1,7 +1,6 @@
 export interface CatalogSelectOption {
   readonly value: string;
   readonly label: string;
-  readonly selectedLabel?: string;
   readonly hint?: string;
   readonly disabled?: boolean;
 }

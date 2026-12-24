@@ -8,6 +8,7 @@ sources:
   - ../20-architecture/ADR/ADR-019-separate-customer-and-staff-accounts.md
   - ../../backend/openapi/openapi.json
   - ../../backend/src/auth/transport/auth.controller.ts
+  - ../../backend/src/auth/transport/me.controller.ts
   - ../../backend/src/staff-users/transport/staff-users.controller.ts
 knowledge_role: requirements
 scope: system
@@ -33,6 +34,7 @@ transport и DTO. Наличие текста не означает runtime-пр
 | `POST /api/v2/auth/otp/verify`  | `{phone:string,code:string,context:'customer'\|'staff'}`; `200 AccessTokenDto` |
 | `POST /api/v2/auth/refresh`     | refresh cookie; `200 AccessTokenDto`                                           |
 | `POST /api/v2/auth/logout`      | обязательный body ниже; `204`                                                  |
+| `PATCH /api/v2/me`              | Покупатель меняет своё имя, ответ `200 CurrentUserDto`                         |
 | `GET /api/v2/me`                | Bearer; `200 CurrentUserDto`                                                   |
 
 `AccessTokenDto={accessToken:string,tokenType:'Bearer',expiresInSeconds:number}`.
@@ -97,7 +99,7 @@ Refresh/logout защищены OriginGuard, `/me` и бизнес-методы 
 
 ## Профиль и участия
 
-`GET /api/v2/me` и `POST /api/v2/me/registration` возвращают обязательные поля:
+`GET /api/v2/me`, `PATCH /api/v2/me` и `POST /api/v2/me/registration` возвращают обязательные поля:
 
 | Поле CurrentUserDto | Форма                                                           |
 | ------------------- | --------------------------------------------------------------- |
@@ -130,6 +132,17 @@ Staff-контекст даёт `403 ACCESS_DENIED`.
 завершению. Имя сотрудника с тем же телефоном не участвует в регистрации.
 Недействительная сессия — `401`, storage failure — `503 SERVICE_UNAVAILABLE`.
 Успех — `200 CurrentUserDto` с сохранённым именем клиента.
+
+## Смена имени покупателя
+
+`PATCH /api/v2/me` принимает только `{name: string}`. Пробелы по краям
+удаляются. Пустое имя, символ NUL и лишние поля дают `400 VALIDATION_ERROR`.
+Сервер берёт идентификатор аккаунта из действующей сессии. Нужен Bearer
+зарегистрированного покупателя. Истёкшая сессия даёт `401`, сотрудник
+или незавершённая регистрация — `403`, сбой хранилища — `503`.
+Ответ `200 CurrentUserDto` содержит сохранённое имя. Телефон, дата регистрации
+и рабочий аккаунт с тем же номером не меняются. Повтор первой регистрации
+оставляет последнее сохранённое имя.
 
 ## Административные проекции и команды
 

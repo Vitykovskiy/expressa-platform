@@ -30,6 +30,7 @@
     </CustomerShell>
     <AccountSettingsDialog
       v-model="accountSettingsOpen"
+      :compact="compactDialog"
       :style="notificationStyle"
       :account-label="accountLabel"
       :account-id="sessionStore.currentUser?.id ?? null"
@@ -37,7 +38,7 @@
       :logout-error="logoutError"
       :logout-pending="logoutPending"
       :return-focus-to="resolveAccountSettingsTrigger"
-      @feedback="notify"
+      @operation-error="notifyError"
       @sign-out="logout"
     >
       <template #notification>
@@ -46,7 +47,7 @@
     </AccountSettingsDialog>
     <AuthDialog
       :open="startupPhase === 'done' && authDialogOpen"
-      :compact="compactAuthDialog"
+      :compact="compactDialog"
       :style="notificationStyle"
       @close="closeAuthDialog"
       @after-leave="resolveAccountSettingsTrigger()?.focus()"
@@ -60,8 +61,6 @@
       v-if="startupPhase === 'done' && currentNotice"
       :key="currentNotice.id"
       :message="currentNotice.message"
-      :variant="currentNotice.variant"
-      :role="currentNotice.variant === 'error' ? 'alert' : 'status'"
       :teleport-target="notificationTarget"
       @close="dismissNotice"
       @resize="notificationHeight = $event"
@@ -96,7 +95,6 @@ import { activeOrderCountRefreshKey } from "@/features/orders/active-order-count
 import { provideCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import AuthDialog from "@/features/auth/AuthDialog.vue";
 import AccountSettingsDialog from "@/features/account/AccountSettingsDialog.vue";
-import { configureOrderNotificationsDependencies } from "@/entities/customer/model/order-notifications.store.dependencies";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import {
   getSafeAuthReturnQuery,
@@ -214,18 +212,22 @@ watch(startupCanLeave, async (canLeave) => {
 
 const authDialogOpen = computed(() => backgroundRoute.value !== null);
 const viewportHeight = useCustomerViewport();
-const compactAuthDialog = computed(
-  () => viewportHeight.value > 0 && viewportHeight.value <= 512,
-);
 const accountSettingsOpen = ref(false);
 const {
   current: currentNotice,
   dismiss: dismissNotice,
-  notify,
+  notifyError,
 } = provideCustomerNotifications(
   computed(() => authDialogOpen.value || accountSettingsOpen.value),
 );
 const notificationHeight = ref(0);
+const compactDialog = computed(() => {
+  const reservedHeight = currentNotice.value ? notificationHeight.value : 0;
+
+  return (
+    viewportHeight.value > 0 && viewportHeight.value - reservedHeight <= 512
+  );
+});
 const notificationStyle = computed(() =>
   currentNotice.value !== null && notificationHeight.value > 0
     ? { "--customer-notice-height": `${notificationHeight.value}px` }
@@ -357,7 +359,7 @@ watch(
       router.currentRoute.value === phoneRoute &&
       phoneRoute.fullPath === router.resolve(destination).fullPath
     ) {
-      notify(customerRegistrationMessages.sessionRejected);
+      notifyError(customerRegistrationMessages.sessionRejected);
     }
   },
 );
@@ -382,14 +384,6 @@ onMounted(() => {
 });
 
 async function initializeCustomer(): Promise<void> {
-  if (apiClient !== undefined) {
-    configureOrderNotificationsDependencies({
-      apiClient,
-      readProtected: (read) => sessionStore.readProtected(read),
-      requireAccessToken: () => sessionStore.requireAccessToken(),
-    });
-  }
-
   cartStore.restore();
   await router.isReady();
   if (sessionStore.status === "unknown" && sessionStore.errorMessage === null) {

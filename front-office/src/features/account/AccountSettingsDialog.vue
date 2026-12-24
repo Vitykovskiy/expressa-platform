@@ -1,7 +1,8 @@
 <template>
   <ui-dialog
     :label="accountSettingsDialogLabel"
-    class="account-settings-overlay"
+    class="customer-notification-dialog account-settings-overlay"
+    :class="{ 'customer-notification-dialog--compact': props.compact }"
     max-width="28rem"
     content-class="customer-notification-dialog-content"
     :width="'calc(100% - 3rem)'"
@@ -12,6 +13,7 @@
     <div class="account-settings-frame">
       <section
         class="account-settings"
+        :class="{ 'account-settings--compact': props.compact }"
         aria-labelledby="account-settings-title"
       >
         <header class="account-settings__header">
@@ -29,9 +31,14 @@
           v-if="props.authenticated"
           class="account-settings__body"
           role="region"
-          aria-label="Телефон и уведомления"
+          aria-label="Имя, телефон и уведомления"
           tabindex="0"
         >
+          <AccountNameField
+            v-if="props.modelValue"
+            :key="props.accountId ?? ''"
+            :disabled="props.logoutPending"
+          />
           <div class="account-settings__row account-settings__phone">
             <span class="account-settings__row-icon" aria-hidden="true">
               <Smartphone :size="22" :stroke-width="2" />
@@ -107,7 +114,9 @@
         <footer v-if="props.authenticated" class="account-settings__footer">
           <ui-btn
             class="account-settings__logout"
-            :disabled="notifications.operation !== null"
+            :disabled="
+              notifications.operation !== null || session.registrationPending
+            "
             type="button"
             :loading="props.logoutPending"
             @click="emit('signOut')"
@@ -132,6 +141,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { LogOut, Smartphone, X } from "lucide-vue-next";
+import { useSessionStore } from "@/entities/customer/model/session.store";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
@@ -146,6 +156,7 @@ import {
   observeAccountNotificationAvailability,
 } from "./account-install-guidance";
 import AccountGuidanceSteps from "./AccountGuidanceSteps.vue";
+import AccountNameField from "./AccountNameField.vue";
 import { accountSettingsDialogLabel } from "./AccountSettingsDialog.constants";
 import AccountVersions from "./AccountVersions.vue";
 import type {
@@ -155,6 +166,7 @@ import type {
 
 const props = defineProps<AccountSettingsDialogProps>();
 const emit = defineEmits<AccountSettingsDialogEmits>();
+const session = useSessionStore();
 const notifications = useOrderNotificationsStore();
 const showVersions = import.meta.env.VITE_APP_ENV !== "production";
 const isBusy = computed(
@@ -249,7 +261,7 @@ watch(
   () => props.logoutError,
   (message) => {
     if (message !== null) {
-      emit("feedback", message);
+      emit("operationError", message);
     }
   },
 );
@@ -281,9 +293,9 @@ async function toggleNotifications(): Promise<void> {
   }
 
   if (notifications.state === "failed_enable") {
-    emit("feedback", orderNotificationsMessages.failedEnable);
+    emit("operationError", orderNotificationsMessages.failedEnable);
   } else if (notifications.state === "failed_disable") {
-    emit("feedback", orderNotificationsMessages.failedDisable);
+    emit("operationError", orderNotificationsMessages.failedDisable);
   }
 }
 </script>
@@ -294,16 +306,16 @@ async function toggleNotifications(): Promise<void> {
 }
 
 .account-settings-frame {
-  --account-viewport-height: calc(
-    100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-  );
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .account-settings {
   display: flex;
   flex-direction: column;
   gap: var(--customer-space-9);
-  max-height: calc(var(--account-viewport-height) - var(--customer-space-18));
+  min-height: 0;
   padding: var(--customer-space-11);
   color: var(--customer-text-account);
   background: var(--customer-surface-account);
@@ -446,45 +458,23 @@ async function toggleNotifications(): Promise<void> {
   border-top: 1px solid var(--customer-border-account);
 }
 
-@media (max-width: 1023px) {
-  .account-settings-frame {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(var(--account-viewport-height) - var(--customer-space-18));
-  }
-
-  .account-settings {
-    min-height: 0;
-  }
+.account-settings--compact {
+  gap: var(--customer-space-6);
+  padding-block: 0 var(--customer-space-7);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-top: calc(44px + var(--customer-space-7));
 }
-
-@media (max-width: 1023px) and (max-height: 32rem) {
-  .account-settings,
-  .account-settings__body {
-    gap: var(--customer-space-6);
-  }
-
-  .account-settings {
-    padding-block: var(--customer-space-7);
-  }
-
-  :global(.account-settings-overlay:has(.ui-notification)) {
-    --account-notification-room: calc(
-      var(--customer-notice-height, 68px) + var(--customer-space-7) +
-        env(safe-area-inset-top)
-    );
-    padding-block-start: var(--account-notification-room);
-  }
-
-  .account-settings-frame:has(.ui-notification) {
-    max-height: calc(
-      var(--account-viewport-height) - var(--account-notification-room) -
-        var(--customer-space-13) * 2
-    );
-  }
-
-  .account-settings-frame:has(.ui-notification) .account-settings__footer {
-    padding-top: var(--customer-space-5);
-  }
+.account-settings--compact .account-settings__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: var(--customer-space-7);
+  background: var(--customer-surface-account);
+}
+.account-settings--compact .account-settings__body {
+  flex: none;
+  gap: var(--customer-space-6);
+  overflow: visible;
 }
 </style>

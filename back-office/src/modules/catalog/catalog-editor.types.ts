@@ -42,7 +42,6 @@ export type CatalogEditor =
       readonly target: CatalogTarget;
       readonly draft: CatalogProductDraft;
       readonly initialDraft: CatalogProductDraft;
-      readonly summary: string | null;
     };
 
 export interface CatalogConfirmation {

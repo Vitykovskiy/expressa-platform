@@ -83,6 +83,9 @@
       </div>
     </div>
 
+    <p v-if="constraint" class="product-detail__constraint" role="status">
+      {{ constraint }}
+    </p>
     <footer class="product-detail__footer">
       <div class="product-detail__quantity" aria-label="Количество">
         <ui-icon-btn
@@ -140,12 +143,14 @@ import { formatRubles } from "@/entities/customer/model/money";
 import {
   getProductConfigurationLineTotal,
   getSelectedOptionIds,
-  isProductConfigurationValid,
   setProductConfigurationQuantity,
 } from "@/entities/customer/model/product-configuration";
 import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import { minimumProductConfigurationQuantity } from "@/entities/customer/model/product-configuration.constants";
-import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
+import {
+  mergedCartPosition,
+  useCartStore,
+} from "@/entities/customer/model/cart.store";
 import {
   createProductConfiguration,
   isAddonGroup,
@@ -162,7 +167,7 @@ import type {
 const props = defineProps<ProductDetailScreenProps>();
 
 const emit = defineEmits<ProductDetailScreenEmits>();
-const { notify } = useCustomerNotifications();
+const cart = useCartStore();
 
 const configuration = ref(
   createProductConfiguration(props.product, props.cartItem),
@@ -178,12 +183,36 @@ const headerTotal = computed(
 const canConfigure = computed(
   () => props.product.isAvailable && !props.submitPending,
 );
-const isValid = computed(
-  () =>
-    props.product.isAvailable &&
-    configuration.value.quantity <= maximumCartPositionQuantity &&
-    isProductConfigurationValid(configuration.value),
-);
+const draft = computed(() => toCartItemDraft(configuration.value));
+const constraint = computed(() => {
+  if (!props.product.isAvailable) {
+    return "Товар временно недоступен";
+  }
+
+  if (!draft.value) {
+    return null;
+  }
+
+  const { quantity } = mergedCartPosition(
+    cart.items,
+    draft.value,
+    props.cartItem?.id,
+  );
+
+  if (quantity <= maximumCartPositionQuantity) {
+    return null;
+  }
+
+  const remaining =
+    maximumCartPositionQuantity - (quantity - draft.value.quantity);
+
+  if (remaining <= 0) {
+    return `Лимит — ${maximumCartPositionQuantity} шт. Уменьшите количество в корзине или измените состав.`;
+  }
+
+  return `Уменьшите количество до ${remaining} шт. Лимит на одну позицию — ${maximumCartPositionQuantity} шт.`;
+});
+const isValid = computed(() => draft.value !== null && !constraint.value);
 const priceChoices = computed(() =>
   props.product.priceChoices.map((choice) => ({
     ...choice,
@@ -266,16 +295,6 @@ watch(
   },
 );
 
-watch(
-  [() => props.product.id, () => props.product.isAvailable],
-  ([, available]) => {
-    if (!available) {
-      notify("Товар временно недоступен", "warning");
-    }
-  },
-  { immediate: true },
-);
-
 function selectPriceChoice(priceChoiceId: string): void {
   configuration.value = selectProductConfigurationPriceChoice(
     configuration.value,
@@ -303,7 +322,7 @@ function submit(): void {
     return;
   }
 
-  const item = toCartItemDraft(configuration.value);
+  const item = draft.value;
 
   if (item !== null) {
     emit("submit", item, props.cartItem?.id);
@@ -545,6 +564,15 @@ function submit(): void {
   outline: 2px solid var(--customer-color-focus);
   outline-offset: 2px;
 }
+.product-detail__constraint {
+  margin: 0 var(--customer-space-9) var(--customer-space-5);
+  padding: var(--customer-space-6) var(--customer-space-7);
+  background: var(--customer-surface-control);
+  border-radius: var(--customer-radius-md);
+  font-size: var(--customer-font-size-body);
+  font-weight: var(--customer-font-weight-bold);
+  text-wrap: balance;
+}
 .product-detail__footer {
   display: flex;
   flex: none;
@@ -600,7 +628,7 @@ function submit(): void {
   min-height: var(--customer-size-control-xl);
   padding: var(--customer-space-5) var(--customer-space-9);
   color: var(--customer-text);
-  background: var(--customer-primary);
+  background: var(--customer-color-action-primary);
   border: 0;
   border-radius: var(--customer-radius);
   font: inherit;

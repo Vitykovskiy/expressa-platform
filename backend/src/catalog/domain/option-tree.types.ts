@@ -19,6 +19,7 @@ export interface OptionTree {
 }
 export interface ProductOptionRule {
   groupId: string;
+  sortOrder?: number;
   mode: "include" | "exclude" | "inherit";
   required: boolean | null;
   singleSelection: boolean | null;

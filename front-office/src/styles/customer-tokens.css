@@ -4,6 +4,7 @@
   --customer-color-blue-600: #1340d0;
   --customer-color-blue-500: #1847e8;
   --customer-color-orange-500: #ff5500;
+  --customer-color-orange-700: #cb4300;
   --customer-color-white: #ffffff;
   --customer-color-success: #00a854;
   --customer-color-success-text: #176b42;
@@ -46,7 +47,7 @@
 
   --customer-color-brand: var(--customer-color-blue-500);
   --customer-color-brand-raised: var(--customer-color-blue-600);
-  --customer-color-action-primary: var(--customer-color-orange-500);
+  --customer-color-action-primary: var(--customer-color-orange-700);
   --customer-color-surface: var(--customer-color-white);
   --customer-color-surface-subtle: var(--customer-color-white-15);
   --customer-color-text-on-brand: var(--customer-color-white);
@@ -80,7 +81,8 @@
   --customer-surface: var(--customer-color-surface);
   --customer-text: var(--customer-color-text-on-brand);
   --customer-text-on-surface: var(--customer-color-text-on-surface);
-  --customer-primary: var(--customer-color-action-primary);
+  --customer-primary: var(--customer-color-orange-500);
+  --customer-notice-inset: var(--customer-space-7);
   --customer-success: var(--customer-color-success);
   --customer-error: var(--customer-color-error);
   --customer-danger: var(--customer-error);
@@ -185,6 +187,7 @@
 
 @media (min-width: 1024px) {
   :root {
+    --customer-notice-inset: var(--customer-space-13);
     --customer-font-size-page-heading: 2rem;
   }
 }

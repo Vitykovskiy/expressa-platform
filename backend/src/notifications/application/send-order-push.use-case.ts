@@ -15,8 +15,8 @@ export class SendOrderPushUseCase {
     private readonly sender: PushSender,
   ) {}
 
-  async execute(order?: OrderPush): Promise<void> {
-    const jobs = await this.repository.claimDue(order?.orderId);
+  async execute(orderId?: string): Promise<void> {
+    const jobs = await this.repository.claimDue(orderId);
     const batches = new Map<string, PushJob[]>();
 
     for (const job of jobs) {

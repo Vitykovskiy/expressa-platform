@@ -48,6 +48,13 @@ export function createAuthApi(client: ApiRequestClient): AuthApi {
         method: "GET",
         expectedStatus: authStatuses.success,
       }),
+    updateName: (accessToken, name) =>
+      client.request(authPaths.currentUser, isCurrentUserProfile, {
+        headers: bearerHeaders(accessToken),
+        method: "PATCH",
+        body: { name },
+        expectedStatus: authStatuses.success,
+      }),
   };
 }
 

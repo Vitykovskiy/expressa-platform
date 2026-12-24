@@ -72,12 +72,11 @@ export interface CatalogContext {
 
 export type CatalogTarget =
   | {
-      readonly kind: "category" | "group" | "product" | "option";
+      readonly kind: "category" | "group" | "product";
       readonly id: string;
     }
   | {
-      readonly kind:
-        "new-category" | "new-group" | "new-product" | "new-option";
+      readonly kind: "new-category" | "new-group" | "new-product";
     };
 
 export interface CatalogProductValues {
@@ -123,18 +122,9 @@ export type CatalogCommand =
       readonly values: CatalogProductValues;
     }
   | {
-      readonly action: "save-option";
-      readonly target: CatalogTarget & {
-        readonly kind: "option" | "new-option";
-      };
-      readonly groupId: string;
-      readonly name: string;
-      readonly amount: number;
-    }
-  | {
       readonly action: "archive";
       readonly target: CatalogTarget & {
-        readonly kind: "category" | "group" | "product" | "option";
+        readonly kind: "category" | "group" | "product";
         readonly id: string;
       };
     };
@@ -146,8 +136,3 @@ export type CatalogReadOutcome =
 export type CatalogWriteOutcome =
   | { readonly kind: "confirmed" | "failed" | "session-expired" }
   | { readonly kind: "rejected"; readonly message: string };
-
-export interface CatalogItemIdentity {
-  readonly kind: "product" | "option";
-  readonly id: string;
-}

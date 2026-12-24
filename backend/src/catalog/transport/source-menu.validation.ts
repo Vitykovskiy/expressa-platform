@@ -259,6 +259,7 @@ function parseRules(
   value: unknown,
 ): NonNullable<SourceProductWrite["optionRules"]> {
   const seen = new Set<string>();
+  const positions = new Set<number>();
 
   return records(value, "optionRules").map((r) => {
     const groupId = parseCatalogUuid(r.groupId, "groupId");
@@ -274,6 +275,22 @@ function parseRules(
       invalid("mode", "Unknown assignment");
     }
 
+    const sortOrder =
+      r.sortOrder === undefined
+        ? undefined
+        : integer(r.sortOrder, "optionRules.sortOrder");
+
+    if (sortOrder !== undefined) {
+      if (mode === "exclude" || positions.has(sortOrder)) {
+        invalid(
+          "optionRules.sortOrder",
+          "Only enabled groups may have distinct positions",
+        );
+      }
+
+      positions.add(sortOrder);
+    }
+
     const options = records(r.options, "options").map((o) => ({
       id: parseCatalogUuid(o.id, "id"),
       hidden: flag(o.hidden, "hidden"),
@@ -287,6 +304,7 @@ function parseRules(
     return {
       groupId,
       mode,
+      sortOrder,
       required: r.required === null ? null : flag(r.required, "required"),
       singleSelection:
         r.singleSelection === null

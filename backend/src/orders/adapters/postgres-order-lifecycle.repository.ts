@@ -1,5 +1,6 @@
 import type { OrderPorts } from "./postgres-order-lifecycle.types";
 import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
+import { runPostgresTransaction } from "../../platform/database/postgres-transaction";
 import { sourceOrderTransitions } from "../domain/source-order-policy";
 import type { SourceOrderCommand } from "../application/source-order-actions.types";
 import type { CancelCustomerOrderCommand } from "../application/cancel-customer-order.types";
@@ -33,7 +34,6 @@ import type {
   OrderActionAudit,
   PostgresOrderLifecycleDependencies,
   Queryable,
-  TransactionClient,
 } from "./postgres-order-lifecycle.types";
 import {
   invalidOrderRowField,
@@ -175,7 +175,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
   cancelCustomerOrder(
     command: CancelCustomerOrderCommand,
   ): Promise<CustomerOrder> {
-    return this.runOrderTransaction(async (client) => {
+    return runPostgresTransaction(this.dependencies.pool, async (client) => {
       const locked = await client.query<OrderRow>(
         "SELECT stage, rejected_at FROM orders WHERE id = $1 AND customer_id = $2 FOR UPDATE",
         [command.orderId, command.customerId],
@@ -227,7 +227,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
   }
 
   applySourceAction(command: SourceOrderCommand): Promise<OrderDetails> {
-    return this.runOrderTransaction(async (client) => {
+    return runPostgresTransaction(this.dependencies.pool, async (client) => {
       const locked = await client.query<OrderRow>(
         "SELECT stage, rejected_at FROM orders WHERE id = $1 FOR UPDATE",
         [command.orderId],
@@ -293,7 +293,7 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
   transition(command: TransitionOrderCommand): Promise<OrderDetails> {
     const transition = orderTransitions[command.action];
 
-    return this.runOrderTransaction(async (client) => {
+    return runPostgresTransaction(this.dependencies.pool, async (client) => {
       const updated = await client.query<OrderRow>(
         `UPDATE orders SET stage = $3 WHERE id = $1 AND stage = $2 AND rejected_at IS NULL RETURNING id`,
         [command.orderId, transition.from, transition.to],
@@ -329,59 +329,6 @@ export class PostgresOrderLifecycleRepository implements OrderPorts {
 
       return details;
     });
-  }
-
-  private async runOrderTransaction<T>(
-    applyAction: (client: TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    const lease = await checkoutPostgresClient(this.dependencies.pool);
-    const { client } = lease;
-    let discardClient = false;
-
-    try {
-      lease.throwIfConnectionFailed();
-      await client.query("BEGIN");
-      lease.throwIfConnectionFailed();
-
-      const details = await applyAction(client);
-
-      await lease.commit();
-
-      return details;
-    } catch (error) {
-      if (lease.commitOutcomeUnknown) {
-        throw error;
-      }
-
-      const connectionFailure = lease.connectionFailure;
-
-      if (connectionFailure !== undefined) {
-        if (error === connectionFailure) {
-          throw error;
-        }
-
-        throw new AggregateError(
-          [error, connectionFailure],
-          "Order transaction lost its connection",
-          { cause: error },
-        );
-      }
-
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        discardClient = true;
-        throw new AggregateError(
-          [error, rollbackError],
-          "Order transaction rollback failed",
-          { cause: error },
-        );
-      }
-
-      throw error;
-    } finally {
-      lease.release(discardClient);
-    }
   }
 }
 

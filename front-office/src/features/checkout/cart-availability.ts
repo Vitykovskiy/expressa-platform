@@ -19,8 +19,38 @@ export function getCartConfigurationProblems(
         ? "unavailable"
         : getConfigurationProblem(item, product);
 
-    return problem === null ? [] : [{ itemId: item.id, problem }];
+    if (problem === null) {
+      return [];
+    }
+
+    const optionHint =
+      problem === "options-required" && product
+        ? describeMissingOptions(item, product)
+        : null;
+
+    return [{ itemId: item.id, problem, optionHint }];
   });
+}
+
+function describeMissingOptions(
+  item: CartItem,
+  product: PublicMenuProduct,
+): string {
+  const selected = new Set(item.selectedModifierOptions.map(({ id }) => id));
+  const missing = product.modifierGroups.filter(
+    (group) =>
+      group.options.filter(
+        (option) => option.isAvailable && selected.has(option.id),
+      ).length < group.minSelect,
+  );
+
+  if (!missing.length) {
+    return "Некоторые опции больше недоступны. Проверьте выбор.";
+  }
+
+  const names = missing.map((group) => `«${group.name}»`);
+
+  return `Выберите ${new Intl.ListFormat("ru").format(names)}.`;
 }
 
 function getConfigurationProblem(
@@ -34,8 +64,7 @@ function getConfigurationProblem(
   if (
     product.priceChoices.some((choice) => choice.isAvailable) &&
     !product.priceChoices.some(
-      (choice) =>
-        choice.isAvailable && choice.id === item.selectedPriceChoice?.id,
+      (choice) => choice.isAvailable && choice.id === item.priceChoiceId,
     )
   ) {
     return "size-required";
@@ -43,7 +72,7 @@ function getConfigurationProblem(
 
   if (
     (product.priceChoices.length === 0) !==
-    (item.selectedPriceChoice == null)
+    (item.priceChoiceId === undefined)
   ) {
     return "unavailable";
   }

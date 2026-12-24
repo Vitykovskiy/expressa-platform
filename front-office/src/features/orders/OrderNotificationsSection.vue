@@ -1,12 +1,15 @@
 <template>
-  <UiNotification
+  <aside
     v-if="visible"
-    :message="orderNotificationsInvitationMessage"
-    variant="warning"
-    persistent
-    @close="dismiss"
+    class="order-notifications"
+    aria-labelledby="order-notifications-title"
   >
-    <template #actions>
+    <Bell class="order-notifications__icon" :size="21" aria-hidden="true" />
+    <div class="order-notifications__content">
+      <h2 id="order-notifications-title">
+        {{ orderNotificationsInvitationMessage }}
+      </h2>
+      <p>Сообщим о статусе заказа.</p>
       <div ref="section" class="order-notifications__actions">
         <ui-btn
           class="order-notifications__primary"
@@ -26,8 +29,8 @@
           Не сейчас
         </ui-btn>
       </div>
-    </template>
-  </UiNotification>
+    </div>
+  </aside>
 </template>
 
 <script setup lang="ts">
@@ -46,7 +49,7 @@ import {
 } from "@/entities/customer/model/notification-invitation";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import UiNotification from "@/shared/ui/customer/notification/UiNotification.vue";
+import { Bell } from "lucide-vue-next";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import { orderNotificationsInvitationMessage } from "./OrderNotificationsSection.constants";
@@ -54,7 +57,7 @@ import type { OrderNotificationsSectionProps } from "./OrderNotificationsSection
 
 const props = defineProps<OrderNotificationsSectionProps>();
 const notifications = useOrderNotificationsStore();
-const { notify, suppressInvitations } = useCustomerNotifications();
+const { notifyError, suppressInvitations } = useCustomerNotifications();
 const section = ref<HTMLElement | null>(null);
 const dismissed = ref(false);
 const exposureRecordedThisVisit = ref(false);
@@ -164,9 +167,9 @@ async function enable(): Promise<void> {
   await notifications.enable();
 
   if (notifications.state === "denied") {
-    notify(orderNotificationsMessages.blocked);
+    notifyError(orderNotificationsMessages.blocked);
   } else if (notifications.state === "failed_enable") {
-    notify(orderNotificationsMessages.failedEnable);
+    notifyError(orderNotificationsMessages.failedEnable);
   }
 }
 
@@ -184,12 +187,37 @@ function rememberChoice(): void {
 </script>
 
 <style scoped lang="scss">
+.order-notifications {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--customer-space-6);
+  padding: var(--customer-space-8);
+  border-radius: var(--customer-radius-lg);
+  background: var(--customer-surface);
+  color: var(--customer-text-on-surface);
+}
+.order-notifications__icon {
+  color: var(--customer-background);
+}
+.order-notifications h2 {
+  margin: 0;
+  font-size: var(--customer-font-size-lg);
+  font-weight: var(--customer-font-weight-extrabold);
+  line-height: var(--customer-line-height-label);
+}
+.order-notifications p {
+  margin: var(--customer-space-3) 0 var(--customer-space-6);
+  color: var(--customer-color-text-secondary-on-surface);
+  font-size: var(--customer-font-size-body);
+}
 .order-notifications__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--customer-space-5);
 }
 .order-notifications__actions .ui-btn {
-  padding-inline: var(--customer-space-5);
+  min-height: 44px;
+  padding-inline: var(--customer-space-7);
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-bold);
@@ -206,5 +234,22 @@ function rememberChoice(): void {
 .order-notifications__secondary {
   color: var(--customer-text-on-surface);
   background: var(--customer-surface-info);
+}
+@media (min-width: 768px) {
+  .order-notifications {
+    align-items: center;
+  }
+  .order-notifications__content {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--customer-space-3) var(--customer-space-9);
+  }
+  .order-notifications p {
+    margin: 0;
+  }
+  .order-notifications__actions {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
 }
 </style>

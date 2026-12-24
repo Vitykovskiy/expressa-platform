@@ -1,9 +1,7 @@
 import { onBeforeUnmount, readonly, shallowRef } from "vue";
 
-import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
-
 export function useOtpClock() {
-  const sampledAt = shallowRef(getSessionDependencies().now());
+  const sampledAt = shallowRef(Date.now());
   const timer = setInterval(refreshClock, 1000);
 
   window.addEventListener("pageshow", refreshClock);
@@ -16,7 +14,7 @@ export function useOtpClock() {
   });
 
   function refreshClock(): number {
-    const now = getSessionDependencies().now();
+    const now = Date.now();
 
     sampledAt.value = now;
 

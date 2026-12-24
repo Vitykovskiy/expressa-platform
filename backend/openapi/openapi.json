@@ -316,6 +316,91 @@
         "tags": [
           "auth"
         ]
+      },
+      "patch": {
+        "operationId": "MeController_updateName",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Изменить своё имя в зарегистрированном аккаунте покупателя",
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/api/v2/me/registration": {
@@ -5463,7 +5548,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.9.0",
+    "version": "2.10.0",
     "contact": {}
   },
   "tags": [],
@@ -6063,6 +6148,12 @@
           "groupId": {
             "type": "string",
             "format": "uuid"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Unique position within this product. Unranked groups follow in category and inclusion order. Omit for excluded groups."
           },
           "mode": {
             "type": "string",

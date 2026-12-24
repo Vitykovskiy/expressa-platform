@@ -1,18 +1,17 @@
 import { isRecord } from "@/shared/api/client";
 import type { CreateOrderItem } from "@/shared/api/orders.api";
 import type { PublicMenuProduct } from "@/shared/api/public-menu.api";
-import { getCartItemTotals } from "./cart-line-total";
 import type { CartItem, ConfiguredCartItemDraft } from "./customer.types";
-import { getCartAddons, toCartItemDraft } from "./product-configuration";
+import { toCartItemDraft } from "./product-configuration";
 
 export function cartSelection(item: ConfiguredCartItemDraft): CreateOrderItem {
   return {
     modifierOptionIds: item.selectedModifierOptions.map(({ id }) => id),
     productId: item.productId,
     quantity: item.quantity,
-    ...(item.selectedPriceChoice
-      ? { priceChoiceId: item.selectedPriceChoice.id }
-      : {}),
+    ...(item.priceChoiceId === undefined
+      ? {}
+      : { priceChoiceId: item.priceChoiceId }),
   };
 }
 
@@ -72,7 +71,7 @@ export function availableSelection(
   const draft = toCartItemDraft(selectionConfiguration(selection, product));
 
   return draft &&
-    draft.selectedPriceChoice?.id === selection.priceChoiceId &&
+    draft.priceChoiceId === selection.priceChoiceId &&
     draft.selectedModifierOptions.length === selection.modifierOptionIds.length
     ? draft
     : null;
@@ -106,38 +105,20 @@ export function resolveSelection(
     };
   });
 
-  const base = {
+  const portionLabel =
+    priceChoiceId === undefined
+      ? (product?.portionLabel ?? null)
+      : (product?.priceChoices.find((choice) => choice.id === priceChoiceId)
+          ?.portionLabel ?? "");
+
+  return {
     id,
     productId,
+    priceChoiceId,
     quantity,
     productName: product?.name ?? "Товар вне меню",
     selectedModifierOptions,
-    addons: getCartAddons(selectedModifierOptions),
-    ...getCartItemTotals(0, quantity),
-  };
-
-  if (!priceChoiceId) {
-    return {
-      ...base,
-      type: "OTHER",
-      portionLabel: product?.portionLabel ?? null,
-    };
-  }
-
-  const choice = product?.priceChoices.find(
-    (candidate) => candidate.id === priceChoiceId,
-  );
-  const portionLabel = choice?.portionLabel ?? "";
-
-  return {
-    ...base,
-    type: "PRICED",
-    price: 0,
+    unitTotal: 0,
     portionLabel,
-    selectedPriceChoice: {
-      id: priceChoiceId,
-      price: choice?.price ?? 0,
-      portionLabel,
-    },
   };
 }

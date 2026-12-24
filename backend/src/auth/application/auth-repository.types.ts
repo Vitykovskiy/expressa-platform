@@ -12,6 +12,8 @@ export type AuthUser = AuthIdentity & {
   phoneE164: string;
 };
 
+export type RegisteredAuthUser = AuthUser & { name: string | null };
+
 export type StoredOtpChallenge = OtpChallenge & {
   id: string;
   codeHash: string;
@@ -120,5 +122,8 @@ export interface AuthRepository {
     subscription: LogoutPushSubscription,
     now: Date,
   ): Promise<SessionLogout>;
-  findCurrentUser(sessionId: string, now: Date): Promise<AuthUser | null>;
+  findCurrentUser(
+    sessionId: string,
+    now: Date,
+  ): Promise<RegisteredAuthUser | null>;
 }

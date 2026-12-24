@@ -21,7 +21,6 @@ import type { AuthState } from "@/features/auth/AuthForm.types";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { getSafeAuthReturnTo } from "@/shared/lib/auth-return";
-import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 
 const route = useRoute();
 const router = useRouter();
@@ -34,16 +33,18 @@ if (registrationContext === undefined) {
 
 const registration = registrationContext;
 const name = shallowRef("");
-const { notify } = useCustomerNotifications();
+const saveError = shallowRef<string>();
 let mounted = true;
 const authState = computed<AuthState>(() => ({
   step: "register",
   name: name.value,
   phone: registration.phone.value,
+  errorMessage: saveError.value,
 }));
 
 watch([registration.accountId, registration.generation], () => {
   name.value = "";
+  saveError.value = undefined;
 });
 
 onBeforeUnmount(() => {
@@ -56,6 +57,7 @@ function updateName(value: string): void {
   }
 
   name.value = value;
+  saveError.value = undefined;
 }
 
 async function submitName(): Promise<void> {
@@ -64,6 +66,8 @@ async function submitName(): Promise<void> {
   }
 
   const isCurrentOperation = registration.captureOperation();
+
+  saveError.value = undefined;
 
   try {
     const saved = await registration.complete(name.value.trim(), () => mounted);
@@ -81,7 +85,7 @@ async function submitName(): Promise<void> {
     }
   } catch {
     if (mounted && isCurrentOperation()) {
-      notify(customerRegistrationMessages.saveFailed);
+      saveError.value = customerRegistrationMessages.saveFailed;
     }
   }
 }

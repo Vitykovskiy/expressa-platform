@@ -12,10 +12,9 @@
       <CatalogDialogHeader
         :title="title"
         :title-id="titleId"
-        :summary="props.summary"
         :editing="isEditing"
         :pending="props.pending"
-        :delete-label="deleteLabel"
+        delete-label="Удалить товар"
         @delete="requestDelete"
       />
     </template>
@@ -27,26 +26,25 @@
     >
       <div class="catalog-product-form__identity">
         <CatalogSelect
-          :label="parentLabel"
+          label="Категория товаров"
           placeholder="Выберите категорию"
           :model-value="props.draft.categoryId"
-          :options="categoryOptions"
-          :disabled="parentSelectionDisabled"
+          :options="props.categories"
+          :disabled="props.pending"
           required
           @update:model-value="emitDraftField('categoryId', $event)"
         />
         <OperationsInput
-          :label="nameLabel"
+          label="Название товара"
           :model-value="props.draft.name"
           :disabled="props.pending"
-          :placeholder="namePlaceholder"
+          placeholder="Например: Капучино, Латте"
           required
           autocomplete="off"
           @update:model-value="emitDraftField('name', $event)"
         />
       </div>
       <OperationsInput
-        v-if="!props.isOption"
         label="Описание"
         type="textarea"
         :model-value="props.draft.description"
@@ -54,7 +52,6 @@
         @update:model-value="emitDraftField('description', $event)"
       />
       <CatalogProductImageField
-        v-if="!props.isOption"
         :open="props.open"
         :image="props.draft.image"
         :pending="props.pending"
@@ -64,9 +61,8 @@
       />
       <section class="pricing" aria-label="Цены товара">
         <div class="pricing__header">
-          <strong>{{ showChoicePrices ? "Цены" : "Цена, ₽" }}</strong>
+          <strong>{{ props.draft.hasSizes ? "Цены" : "Цена, ₽" }}</strong>
           <CatalogChoice
-            v-if="!props.isOption"
             kind="switch"
             label="По размерам"
             :model-value="props.draft.hasSizes"
@@ -75,7 +71,7 @@
           />
         </div>
         <div
-          v-if="showChoicePrices"
+          v-if="props.draft.hasSizes"
           class="catalog-product-form__sizes"
           role="group"
           aria-label="Цены по размерам"
@@ -173,7 +169,7 @@
           @update:model-value="emitDraftField('price', $event)"
         />
         <p
-          v-if="!showChoicePrices && invalidPrice"
+          v-if="!props.draft.hasSizes && invalidPrice"
           :id="priceErrorId"
           role="status"
           class="catalog-product-form__error"
@@ -182,7 +178,7 @@
         </p>
       </section>
       <ProductOptionRules
-        v-if="!props.isOption && props.catalog && props.draft.categoryId"
+        v-if="props.catalog && props.draft.categoryId"
         :key="props.draft.categoryId"
         :catalog="props.catalog"
         :category-id="props.draft.categoryId"
@@ -244,40 +240,8 @@ const imageChecking = shallowRef(false);
 
 const isEditing = computed(() => props.mode === "edit");
 
-const title = computed(() => {
-  if (props.isOption) {
-    return isEditing.value ? "Редактировать опцию" : "Новая опция";
-  }
-
-  return isEditing.value ? "Редактировать товар" : "Новый товар";
-});
-
-const deleteLabel = computed(() =>
-  props.isOption ? "Удалить опцию" : "Удалить товар",
-);
-
-const nameLabel = computed(() =>
-  props.isOption ? "Название опции" : "Название товара",
-);
-
-const namePlaceholder = computed(() =>
-  props.isOption ? "Например: Обычное молоко" : "Например: Капучино, Латте",
-);
-
-const parentLabel = computed(() => {
-  if (props.isOption) {
-    return "Группа опций";
-  }
-
-  return "Категория товаров";
-});
-
-const parentSelectionDisabled = computed(
-  () => props.pending || (isEditing.value && props.isOption),
-);
-
-const showChoicePrices = computed(
-  () => !props.isOption && props.draft.hasSizes,
+const title = computed(() =>
+  isEditing.value ? "Редактировать товар" : "Новый товар",
 );
 const sizeErrorId = useId();
 const duplicateChoiceLabels = computed(() =>
@@ -311,16 +275,6 @@ const saveLabel = computed(() => {
 const saveDisabled = computed(
   () => props.pending || imageChecking.value || !props.canSave,
 );
-
-const categoryOptions = computed(() => [
-  ...props.categories.map((option) => ({
-    ...option,
-    label:
-      props.isOption && option.value === props.draft.categoryId
-        ? (option.selectedLabel ?? option.label)
-        : option.label,
-  })),
-]);
 
 function emitDraftField<Key extends keyof CatalogProductDraft>(
   key: Key,

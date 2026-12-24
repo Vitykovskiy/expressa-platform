@@ -1,12 +1,9 @@
-import type {
-  OrderNotificationCommand,
-  OrderNotificationPort,
-} from "./order-notification-port.types";
+import type { OrderNotificationPort } from "./order-notification-port.types";
 
 export function sendOrderNotification(
   push: OrderNotificationPort,
-  notification: OrderNotificationCommand,
+  orderId: string,
 ): void {
-  // Заказ уже сохранён. Сбой фоновой доставки не меняет результат операции.
-  void push.execute(notification).catch(() => undefined);
+  // Задания уже записаны вместе с заказом. При сбое их подберёт фоновый обработчик.
+  void push.execute(orderId).catch(() => undefined);
 }

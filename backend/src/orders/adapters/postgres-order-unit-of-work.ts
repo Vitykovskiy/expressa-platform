@@ -10,7 +10,7 @@ import {
   publicMenuAdvisoryLockSql,
 } from "../../catalog/adapters/catalog-advisory-lock.constants";
 import { acceptsNewOrdersSettingKey } from "../../catalog/domain/catalog.constants";
-import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
+import { runPostgresTransaction } from "../../platform/database/postgres-transaction";
 import { createOrderFingerprint } from "../domain/order-fingerprint";
 import { revalidateOrder } from "../domain/order-revalidation";
 import {
@@ -64,73 +64,17 @@ export class PostgresOrderUnitOfWork implements OrderPorts {
   ) {}
 
   createOrder(command: CreateOrderCommand): Promise<CreateOrderResult> {
-    return this.runOrderTransaction("write", (client) =>
+    return runPostgresTransaction(this.dependencies.pool, (client) =>
       this.createOrReplayOrder(client, command),
     );
   }
 
   readPickupSlots(): Promise<CustomerPickupSlots> {
-    return this.runOrderTransaction("read-only", (client) =>
-      readPickupAvailability(client),
+    return runPostgresTransaction(
+      this.dependencies.pool,
+      readPickupAvailability,
+      "read-only",
     );
-  }
-
-  private async runOrderTransaction<Result>(
-    mode: "write" | "read-only",
-    operation: (client: TransactionClient) => Promise<Result>,
-  ): Promise<Result> {
-    const lease = await checkoutPostgresClient(this.dependencies.pool);
-    const { client } = lease;
-    let discardClient = false;
-
-    try {
-      lease.throwIfConnectionFailed();
-      await client.query(
-        mode === "read-only"
-          ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
-          : "BEGIN",
-      );
-
-      lease.throwIfConnectionFailed();
-      const result = await operation(client);
-
-      await lease.commit();
-
-      return result;
-    } catch (error) {
-      if (lease.commitOutcomeUnknown) {
-        throw error;
-      }
-
-      const connectionFailure = lease.connectionFailure;
-
-      if (connectionFailure !== undefined) {
-        if (error !== connectionFailure) {
-          throw new AggregateError(
-            [connectionFailure, error],
-            "Order transaction lost its connection",
-            { cause: connectionFailure },
-          );
-        }
-
-        throw connectionFailure;
-      }
-
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        discardClient = true;
-        throw new AggregateError(
-          [error, rollbackError],
-          "Order transaction rollback failed",
-          { cause: error },
-        );
-      }
-
-      throw error;
-    } finally {
-      lease.release(discardClient);
-    }
   }
 
   private async createOrReplayOrder(
@@ -326,7 +270,7 @@ async function readCurrentCatalog(
     ),
     client.query<OrderRow>(
       `SELECT product_id,id,selection_type,min_select,max_select,sections IS NOT NULL AS structured
- FROM menu_product_groups WHERE product_id=ANY($1) AND is_active ORDER BY additional,sort_order`,
+ FROM menu_product_groups WHERE product_id=ANY($1) AND is_active ORDER BY product_sort_order NULLS LAST, additional, sort_order`,
       [productIds],
     ),
     client.query<OrderRow>(

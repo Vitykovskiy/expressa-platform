@@ -10,7 +10,7 @@
     >
       <template #icon><ShoppingCart /></template>
     </UiEmptyState>
-    <div v-else class="cart-screen__content">
+    <div v-else ref="cartContent" class="cart-screen__content">
       <ul
         ref="itemList"
         class="cart-screen__items"
@@ -21,7 +21,7 @@
           :key="item.id"
           :disabled="isEditingLocked"
           :item="item"
-          :options-required="props.optionsRequiredItemIds?.includes(item.id)"
+          :option-hint="props.optionHints?.get(item.id)"
           :size-required="props.sizeRequiredItemIds?.includes(item.id)"
           :price-outdated="needsReconfirmation"
           :pending="props.itemsLocked"
@@ -37,7 +37,7 @@
         class="cart-screen__checkout-footer"
         aria-label="Оформление заказа"
       >
-        <div class="cart-note">
+        <div ref="cartNote" class="cart-note">
           <label :for="noteId" class="cart-note__label">
             <MessageSquareText :size="18" aria-hidden="true" />
             Пожелание к заказу
@@ -63,10 +63,22 @@
           </span>
         </div>
         <div class="cart-screen__summary">
-          <p class="cart-screen__total">
-            <span>{{
-              props.itemsLocked ? "Итог отправленного заказа" : "Итого"
-            }}</span>
+          <p
+            v-if="props.reviewChanges || needsReconfirmation"
+            class="cart-screen__change"
+            role="status"
+          >
+            {{
+              needsReconfirmation
+                ? "Сумма заказа изменилась"
+                : "Меню изменилось. Проверьте корзину перед оформлением."
+            }}
+          </p>
+          <p
+            class="cart-screen__total"
+            :class="{ 'cart-screen__total--partial': partialTotal }"
+          >
+            <span>{{ totalLabel }}</span>
             <strong>{{
               checkoutTotalRub === null ? "—" : formatRubles(checkoutTotalRub)
             }}</strong>
@@ -96,12 +108,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, useId, useTemplateRef } from "vue";
+import { computed, onMounted, useId, useTemplateRef, watch } from "vue";
 import { MessageSquareText, ShoppingCart } from "lucide-vue-next";
 import {
   commentCounterThreshold,
   maximumCommentLength,
 } from "./checkout.store.constants";
+import { calculateCartLineTotal } from "@/entities/customer/model/cart-line-total";
 import { formatRubles } from "@/entities/customer/model/money";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
@@ -116,10 +129,33 @@ const showCommentCounter = computed(
 );
 const emit = defineEmits<CartScreenEmits>();
 const itemList = useTemplateRef<HTMLUListElement>("itemList");
+const cartContent = useTemplateRef<HTMLDivElement>("cartContent");
+const cartNote = useTemplateRef<HTMLDivElement>("cartNote");
 
 const unavailableItemIdSet = computed(
   () => new Set(props.unavailableItemIds ?? []),
 );
+const pricedItems = computed(() =>
+  props.items.filter(
+    (item) =>
+      !unavailableItemIdSet.value.has(item.id) &&
+      !props.optionHints?.has(item.id),
+  ),
+);
+const partialTotal = computed(
+  () => !props.itemsLocked && pricedItems.value.length < props.items.length,
+);
+const totalLabel = computed(() => {
+  if (props.itemsLocked) {
+    return "Итог отправленного заказа";
+  }
+
+  if (partialTotal.value) {
+    return `Учтено ${pricedItems.value.length} из ${props.items.length}`;
+  }
+
+  return "Итого";
+});
 const checkoutTotalRub = computed(() => {
   if (props.pendingTotal !== undefined) {
     return props.pendingTotal;
@@ -127,24 +163,17 @@ const checkoutTotalRub = computed(() => {
 
   if (
     props.checkoutState === "reconfirmation-required" &&
-    unavailableItemIdSet.value.size === 0
+    !partialTotal.value
   ) {
     return props.reconfirmedTotalRub;
   }
 
-  if (
-    props.items.every(
-      (item) =>
-        unavailableItemIdSet.value.has(item.id) ||
-        props.optionsRequiredItemIds?.includes(item.id),
-    )
-  ) {
+  if (!pricedItems.value.length) {
     return null;
   }
 
-  return props.items.reduce(
-    (sum, item) =>
-      unavailableItemIdSet.value.has(item.id) ? sum : sum + item.lineTotalRub,
+  return pricedItems.value.reduce(
+    (sum, item) => sum + calculateCartLineTotal(item),
     0,
   );
 });
@@ -176,10 +205,35 @@ const isCheckoutDisabled = computed(
       (props.intakeRecovery?.pending === true ||
         unavailableItemIdSet.value.size === 0)),
 );
-const checkoutLabel = computed(() =>
-  props.requiresPhoneConfirmation && unavailableItemIdSet.value.size === 0
+const checkoutLabel = computed(() => {
+  if (partialTotal.value) {
+    return "Проверить позиции";
+  }
+
+  return props.requiresPhoneConfirmation
     ? "Подтвердить телефон"
-    : "Оформить заказ",
+    : "Оформить заказ";
+});
+
+// Клавиатура меняет видимую высоту уже после фокуса, а счётчик — высоту поля.
+watch(
+  [cartContent, cartNote],
+  ([content, note], _previous, onCleanup) => {
+    if (!content || !note) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (note.matches(":focus-within")) {
+        note.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+    observer.observe(content);
+    observer.observe(note);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
 );
 
 onMounted(() => {
@@ -199,6 +253,15 @@ function editItem(itemId: string): void {
 
 function emitCheckout(): void {
   if (isCheckoutDisabled.value) {
+    return;
+  }
+
+  const issue = itemList.value?.querySelector<HTMLElement>("[data-cart-issue]");
+
+  if (issue) {
+    issue.focus({ preventScroll: true });
+    issue.scrollIntoView({ block: "nearest" });
+
     return;
   }
 
@@ -247,6 +310,13 @@ function emitCheckout(): void {
   background: var(--customer-surface);
   border-radius: var(--customer-radius-xl);
 }
+.cart-screen__change {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--customer-color-warning-text);
+  font-size: var(--customer-font-size-body);
+  font-weight: var(--customer-font-weight-bold);
+}
 .cart-screen__checkout-footer {
   display: grid;
   flex: 0 0 auto;
@@ -261,6 +331,7 @@ function emitCheckout(): void {
 .cart-note {
   display: grid;
   grid-column: 1 / -1;
+  scroll-margin-block: var(--customer-space-7);
   background: var(--customer-surface-info);
   border-radius: var(--customer-radius-md);
 }
@@ -333,6 +404,13 @@ function emitCheckout(): void {
   font-size: var(--customer-font-size-5xl);
   font-weight: var(--customer-font-weight-extrabold);
 }
+.cart-screen__total span {
+  text-wrap: balance;
+}
+.cart-screen__total--partial,
+.cart-screen__total--partial strong {
+  font-size: var(--customer-font-size-lg);
+}
 .cart-screen__payment {
   margin: 0;
   color: var(--customer-color-text-secondary-on-surface);
@@ -352,9 +430,23 @@ function emitCheckout(): void {
 .cart-screen__checkout {
   min-height: var(--customer-size-control-xl);
   color: var(--customer-text);
-  background: var(--customer-primary);
+  background: var(--customer-color-action-primary);
   border-radius: var(--customer-radius-md);
   font-weight: var(--customer-font-weight-extrabold);
+}
+@media (width < 1024px) {
+  .cart-screen:has(.cart-note__field:focus) {
+    max-height: calc(
+      var(--customer-viewport-height, 100dvh) +
+        var(--customer-viewport-top, 0px) - var(--customer-size-shell-header)
+    );
+  }
+  .cart-screen__content:has(.cart-note__field:focus) {
+    overflow-y: auto;
+  }
+  .cart-screen__content:has(.cart-note__field:focus) .cart-screen__items {
+    min-height: var(--customer-size-control-xl);
+  }
 }
 @media (min-width: 1024px) {
   .cart-screen {

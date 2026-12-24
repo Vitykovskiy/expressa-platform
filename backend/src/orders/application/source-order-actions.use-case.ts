@@ -21,16 +21,7 @@ export class SourceOrderActionsUseCase {
       this.metrics.recordOrderTransition("READY");
     }
 
-    sendOrderNotification(this.push, {
-      recipient: "customer",
-      orderId: order.id,
-      number: order.number,
-      stage: command.action === "ready" ? "READY" : "REJECTED",
-      customerId: order.customer.id,
-      ...(command.action === "reject"
-        ? { rejectionReason: command.reason }
-        : {}),
-    });
+    sendOrderNotification(this.push, order.id);
 
     return order;
   }

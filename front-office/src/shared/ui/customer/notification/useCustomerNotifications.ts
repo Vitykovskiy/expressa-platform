@@ -1,10 +1,7 @@
 import { computed, inject, provide, readonly, shallowRef } from "vue";
 import type { Ref } from "vue";
 import { customerNotificationsKey } from "./customer-notifications.constants";
-import type {
-  CustomerNotification,
-  UiNotificationVariant,
-} from "./UiNotification.types";
+import type { CustomerNotification } from "./UiNotification.types";
 
 export function provideCustomerNotifications(
   suppressInvitations: Readonly<Ref<boolean>>,
@@ -12,15 +9,12 @@ export function provideCustomerNotifications(
   const current = shallowRef<CustomerNotification | null>(null);
   let nextId = 0;
 
-  function notify(
-    message: string,
-    variant: UiNotificationVariant = "error",
-  ): void {
-    current.value = { id: ++nextId, message, variant };
+  function notifyError(message: string): void {
+    current.value = { id: ++nextId, message };
   }
 
   provide(customerNotificationsKey, {
-    notify,
+    notifyError,
     suppressInvitations: computed(
       () => suppressInvitations.value || current.value !== null,
     ),
@@ -30,12 +24,12 @@ export function provideCustomerNotifications(
     current.value = null;
   }
 
-  return { current: readonly(current), dismiss, notify };
+  return { current: readonly(current), dismiss, notifyError };
 }
 
 export function useCustomerNotifications() {
   return inject(customerNotificationsKey, {
-    notify: () => undefined,
+    notifyError: () => undefined,
     suppressInvitations: readonly(shallowRef(false)),
   });
 }

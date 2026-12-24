@@ -29,29 +29,26 @@ export const checkoutErrorCodes = {
 } as const;
 
 export const checkoutMessages = {
-  chooseRequiredOptions: "Выберите опции напитков в корзине.",
+  cartSaveFailed:
+    "Не удалось сохранить изменения в корзине. Попробуйте ещё раз.",
   customerOrderBlocked: "Не удалось оформить заказ. Закажите на кассе.",
-  reducePositionQuantity: `Уменьшите количество до ${maximumCartPositionQuantity} единиц на позицию.`,
+  reducePositionQuantity: `Уменьшите количество до ${maximumCartPositionQuantity} шт.`,
   menuReadFailed:
     "Не удалось проверить доступность товаров. Обновите страницу.",
   pickupUnavailable:
     "На это время уже нет свободных мест. Выберите другое время.",
   capacityUnavailable:
     "На сегодня нет свободного времени для получения заказа. Заказ не создан, корзина сохранена. Вернитесь к оформлению в другой рабочий день.",
-  dependenciesNotConfigured: "Зависимости оформления не настроены.",
   intakeClosed: "Приём новых заказов сейчас закрыт.",
   invalidCart: "Корзина содержит позиции, которые нельзя оформить.",
   itemUnavailable: "Часть позиций недоступна для заказа. Проверьте корзину.",
-  chooseSize:
-    "Выбранный объём недоступен. Выберите другой объём или удалите напиток.",
-  removeUnavailableItems:
-    "Некоторые позиции сейчас недоступны. Удалите их, чтобы продолжить оформление.",
+  chooseSize: "Выберите другой объём или удалите напиток.",
   productUnavailable: "Товар временно недоступен",
   pickupReadFailed: "Не удалось загрузить время получения заказа.",
   orderFailed: "Не удалось оформить заказ. Попробуйте ещё раз.",
   retryFailed:
     "Не удалось подтвердить заказ. Нажмите «Оформить заказ» ещё раз.",
-  totalChanged: "Итог заказа изменился. Подтвердите заказ ещё раз.",
+  totalChanged: "Сумма изменилась. Проверьте новый итог и подтвердите заказ.",
 } as const;
 
 export const initialCheckoutAttemptState: Omit<

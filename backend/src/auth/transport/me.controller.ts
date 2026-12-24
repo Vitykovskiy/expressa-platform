@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Body,
+  Patch,
   Post,
   HttpCode,
   HttpStatus,
@@ -33,7 +34,10 @@ import { parseRegistrationName } from "./customer-registration.validation";
 import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
-import { authErrorResponses } from "./auth.controller.constants";
+import {
+  authErrorResponses,
+  customerNameBody,
+} from "./auth.controller.constants";
 import type { AuthErrorResponse, AuthRequest } from "./auth.controller.types";
 import type { Response } from "express";
 import { CurrentAuth } from "./current-auth.decorator";
@@ -77,6 +81,28 @@ export class MeController {
     }
   }
 
+  @Patch()
+  @UseGuards(SessionGuard, RolesGuard)
+  @Roles("Customer")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Изменить своё имя в зарегистрированном аккаунте покупателя",
+  })
+  @ApiBody(customerNameBody)
+  @ApiResponse({ status: 200, type: CurrentUserDto })
+  @ApiResponse({ status: 400, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 401, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 403, type: ApiHttpErrorDto })
+  @ApiResponse({ status: 503, type: ApiHttpErrorDto })
+  updateName(
+    @Body() body: CompleteCustomerRegistrationDto,
+    @CurrentAuth() auth: CurrentAuthData,
+    @Res({ passthrough: true }) response: Response,
+    @Req() request: AuthRequest,
+  ): Promise<CurrentUserDto | AuthErrorResponse> {
+    return this.saveName("updateName", body, auth, response, request);
+  }
+
   @Post("registration")
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionGuard, RolesGuard)
@@ -87,14 +113,7 @@ export class MeController {
     description:
       "Registers the signed-in customer account using the supplied name. A staff account with the same phone is independent. Repeats return the registered profile.",
   })
-  @ApiBody({
-    schema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["name"],
-      properties: { name: { type: "string", minLength: 1 } },
-    },
-  })
+  @ApiBody(customerNameBody)
   @ApiResponse({ status: 200, type: CurrentUserDto })
   @ApiResponse({ status: 400, type: ApiHttpErrorDto })
   @ApiResponse({ status: 401, type: ApiHttpErrorDto })
@@ -105,17 +124,27 @@ export class MeController {
     description: "USER_NAME_CONFLICT",
   })
   @ApiResponse({ status: 503, type: ApiHttpErrorDto })
-  async completeRegistration(
+  completeRegistration(
     @Body() body: CompleteCustomerRegistrationDto,
     @CurrentAuth() auth: CurrentAuthData,
     @Res({ passthrough: true }) response: Response,
     @Req() request: AuthRequest,
   ): Promise<CurrentUserDto | AuthErrorResponse> {
+    return this.saveName("complete", body, auth, response, request);
+  }
+
+  private async saveName(
+    operation: "complete" | "updateName",
+    body: CompleteCustomerRegistrationDto,
+    auth: CurrentAuthData,
+    response: Response,
+    request: AuthRequest,
+  ): Promise<CurrentUserDto | AuthErrorResponse> {
     const name = parseRegistrationName(body);
 
     try {
       return toCurrentUserDto(
-        await this.registration.complete({
+        await this.registration[operation]({
           userId: auth.userId,
           sessionId: auth.sessionId,
           name,

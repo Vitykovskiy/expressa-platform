@@ -5,6 +5,7 @@ export interface AuthState {
   name: string;
   phone: string;
   errorMessage?: string;
+  invalidCode?: boolean;
 }
 
 export interface AuthFormProps {

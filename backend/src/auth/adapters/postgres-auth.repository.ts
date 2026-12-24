@@ -1,9 +1,11 @@
+import { CustomerRegistrationUnavailableError } from "../domain/customer-registration.errors";
 import { staffUsersMembershipLock } from "../../staff-users/adapters/staff-users-lock.constants";
-import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
+import { runPostgresTransaction } from "../../platform/database/postgres-transaction";
 import { DatabaseError } from "pg";
 import type { Pool, PoolClient } from "pg";
 import type {
   AuthRepository,
+  RegisteredAuthUser,
   AuthSession,
   AuthUser,
   OtpChallengeDraft,
@@ -26,7 +28,11 @@ import {
   accountMembershipColumns,
   accountMembershipJoins,
 } from "./account-membership.constants";
-import { readAccountMemberships, readAuthContext } from "./account-membership";
+import {
+  readAccountMemberships,
+  readAuthContext,
+  readRegisteredUser,
+} from "./account-membership";
 import type { AuthContext } from "../domain/auth.types";
 import type { RussianPhone } from "../domain/phone.types";
 import { OtpRateLimitedError } from "../domain/auth.errors";
@@ -38,10 +44,7 @@ import {
   otpSecuritySourceLimit,
   otpSecurityWindowMs,
 } from "../domain/otp-policy.constants";
-import type {
-  AuthClientLease,
-  DatabaseRow,
-} from "./postgres-auth.repository.types";
+import type { DatabaseRow } from "./postgres-auth.repository.types";
 import {
   databaseNetworkErrorCodes,
   pgConnectionFailureMessages,
@@ -49,8 +52,6 @@ import {
 } from "./postgres-auth.repository.constants";
 
 class SessionIdConflictError extends Error {}
-
-class AuthRollbackFailedError extends AggregateError {}
 
 function otpQuotas({ phoneE164, sourceId }: OtpRequest) {
   return [
@@ -271,7 +272,7 @@ export class PostgresAuthRepository implements AuthRepository {
   constructor(private readonly pool: Pool) {}
 
   async recordRejectedOtpRequest(sourceId: string, now: Date): Promise<void> {
-    await this.withTransaction((client) =>
+    await runPostgresTransaction(this.pool, (client) =>
       reserveRejectedOtpSource(client, sourceId, now),
     );
   }
@@ -305,7 +306,7 @@ export class PostgresAuthRepository implements AuthRepository {
     intent?: OtpIntent,
   ): Promise<OtpChallengeReservation> {
     return withOtpRateLimit(() =>
-      this.withTransaction(async (client) => {
+      runPostgresTransaction(this.pool, async (client) => {
         await lockOtpPhone(client, phoneE164);
 
         return reserveLockedChallenge(
@@ -352,7 +353,7 @@ export class PostgresAuthRepository implements AuthRepository {
     sessionContext: AuthContext,
   ): Promise<OtpAuthentication> {
     try {
-      return await this.withTransaction(async (client) => {
+      return await runPostgresTransaction(this.pool, async (client) => {
         const selected = await client.query<DatabaseRow>(
           `SELECT id, code_hash, expires_at, consumed_at, sent_at, attempts
          FROM otp_challenges
@@ -502,7 +503,7 @@ export class PostgresAuthRepository implements AuthRepository {
     nextRefreshTokenHash: string,
     now: Date,
   ): Promise<SessionRotation> {
-    return this.withTransaction(async (client) => {
+    return runPostgresTransaction(this.pool, async (client) => {
       // Учётная запись блокируется перед сессией, как при блокировке пользователя и смене роли.
       const account = await client.query<DatabaseRow>(
         `SELECT sessions.context, users.blocked_at
@@ -574,7 +575,7 @@ export class PostgresAuthRepository implements AuthRepository {
     expectedRefreshTokenHash: string,
     now: Date,
   ): Promise<SessionLogout> {
-    return this.withTransaction(async (client) => {
+    return runPostgresTransaction(this.pool, async (client) => {
       const session = await this.findSessionForLogout(client, sessionId);
 
       if (
@@ -598,7 +599,7 @@ export class PostgresAuthRepository implements AuthRepository {
     subscription: LogoutPushSubscription,
     now: Date,
   ): Promise<SessionLogout> {
-    return this.withTransaction(async (client) => {
+    return runPostgresTransaction(this.pool, async (client) => {
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [staffUsersMembershipLock],
@@ -649,80 +650,19 @@ export class PostgresAuthRepository implements AuthRepository {
   async findCurrentUser(
     sessionId: string,
     now: Date,
-  ): Promise<AuthUser | null> {
-    const result = await this.pool.query<DatabaseRow>(
-      `SELECT users.id, users.phone_e164, sessions.context, ${accountMembershipColumns}
-       FROM sessions
-       JOIN users ON users.id = sessions.user_id
-       ${accountMembershipJoins}
-       WHERE sessions.id = $1 AND sessions.revoked_at IS NULL AND sessions.expires_at > $2
-         AND (sessions.context = 'customer' OR users.blocked_at IS NULL)`,
-      [sessionId, now],
-    );
-
-    return parseOptionalRow(result.rows[0], parseAuthUser);
-  }
-
-  private async withTransaction<Result>(
-    operation: (client: PoolClient) => Promise<Result>,
-  ): Promise<Result> {
-    const lease = await checkoutPostgresClient(this.pool);
-    let discardClient = false;
-
+  ): Promise<RegisteredAuthUser | null> {
     try {
-      return await this.runTransaction(lease, operation);
+      const result = await this.pool.query<DatabaseRow>(
+        `SELECT users.id, users.phone_e164, users.name, sessions.context, ${accountMembershipColumns}
+         FROM users JOIN sessions ON sessions.user_id = users.id ${accountMembershipJoins}
+         WHERE sessions.id = $1 AND (sessions.context = 'customer' OR users.blocked_at IS NULL)
+           AND sessions.revoked_at IS NULL AND sessions.expires_at > $2`,
+        [sessionId, now],
+      );
+
+      return parseOptionalRow(result.rows[0], readRegisteredUser);
     } catch (error) {
-      discardClient = error instanceof AuthRollbackFailedError;
-      throw error;
-    } finally {
-      lease.release(discardClient);
-    }
-  }
-
-  private async runTransaction<Result>(
-    lease: AuthClientLease,
-    operation: (client: PoolClient) => Promise<Result>,
-  ): Promise<Result> {
-    const { client } = lease;
-
-    try {
-      lease.throwIfConnectionFailed();
-      await client.query("BEGIN");
-      lease.throwIfConnectionFailed();
-      const result = await operation(client);
-
-      await lease.commit();
-
-      return result;
-    } catch (error) {
-      if (lease.commitOutcomeUnknown) {
-        throw error;
-      }
-
-      const connectionFailure = lease.connectionFailure;
-
-      if (connectionFailure !== undefined) {
-        if (error === connectionFailure) {
-          throw connectionFailure;
-        }
-
-        throw new AggregateError(
-          [error, connectionFailure],
-          "Authentication transaction lost its connection.",
-          { cause: connectionFailure },
-        );
-      }
-
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        throw new AuthRollbackFailedError(
-          [error, rollbackError],
-          "Authentication transaction rollback failed.",
-        );
-      }
-
-      throw error;
+      throw new CustomerRegistrationUnavailableError(error);
     }
   }
 

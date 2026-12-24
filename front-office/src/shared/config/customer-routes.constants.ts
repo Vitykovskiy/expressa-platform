@@ -9,3 +9,4 @@ export const routePaths = {
 } as const;
 
 export const expiredOtpQueryReason = "expired";
+export const limitedOtpQueryReason = "limited";

@@ -54,6 +54,12 @@ Push association проверяет текущую сессию, рабочий 
 дня в очереди сотрудников — параметр `date` у `GET /api/v3/backoffice/orders`.
 [Параметры и ответы](../../../docs/50-interfaces/Orders-API.md).
 
+## Имя покупателя
+
+[MeController](../../src/auth/transport/me.controller.ts) различает первую регистрацию
+и [смену имени через PATCH /api/v2/me](../../../docs/50-interfaces/Authentication-API.md#смена-имени-покупателя).
+Обе команды возвращают профиль текущей сессии.
+
 ## Версия сервера
 
 `GET /api/v2/public/version` возвращает `200`, JSON `{"version":"<версия>"}`

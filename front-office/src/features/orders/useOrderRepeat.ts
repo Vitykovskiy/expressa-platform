@@ -23,7 +23,7 @@ export function useOrderRepeat() {
   const cartStore = useCartStore();
   const sessionStore = useSessionStore();
   const apiClient = inject(apiClientKey);
-  const { notify } = useCustomerNotifications();
+  const { notifyError } = useCustomerNotifications();
   const pendingOrderId = ref<string | null>(null);
   const failedOrderId = ref<string | null>(null);
   const preparedRepeat = shallowRef<PreparedOrderRepeat | null>(null);
@@ -92,7 +92,7 @@ export function useOrderRepeat() {
     } catch {
       if (isCurrent()) {
         failedOrderId.value = order.id;
-        notify(orderRepeatMessages.prepareFailed);
+        notifyError(orderRepeatMessages.prepareFailed);
       }
     } finally {
       if (isCurrent()) {
@@ -133,7 +133,7 @@ export function useOrderRepeat() {
     try {
       cartStore.applyRepeat(repeat.items);
     } catch {
-      notify(orderRepeatMessages.persistFailed);
+      notifyError(orderRepeatMessages.persistFailed);
 
       return false;
     }
@@ -154,7 +154,7 @@ export function useOrderRepeat() {
     }
 
     if (navigationFailed && isCurrent()) {
-      notify(orderRepeatMessages.navigationFailed);
+      notifyError(orderRepeatMessages.navigationFailed);
     }
   }
 

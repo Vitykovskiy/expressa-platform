@@ -1,4 +1,4 @@
-import type { AuthApi, OtpRequestMetadata } from "@/shared/api/auth.api.types";
+import type { OtpRequestMetadata } from "@/shared/api/auth.api.types";
 
 export type SessionStatus = "unknown" | "anonymous" | "authenticated";
 
@@ -28,11 +28,6 @@ export interface SessionState {
   restorePromise: Promise<void> | null;
   registrationPending: boolean;
   status: SessionStatus;
-}
-
-export interface SessionDependencies {
-  authApi: AuthApi;
-  now(): number;
 }
 
 export type ProtectedReadLiveness = () => boolean;

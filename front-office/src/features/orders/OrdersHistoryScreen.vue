@@ -22,6 +22,12 @@
           <UiSkeleton class="orders-history__skeleton" />
         </li>
       </ul>
+      <UiReadError
+        v-else-if="props.initialLoadFailed"
+        class="orders-history__error"
+        message="Не удалось загрузить историю заказов"
+        @refresh="emit('refresh')"
+      />
       <UiEmptyState
         v-else-if="props.orders.length === 0"
         class="orders-history__empty"
@@ -64,6 +70,7 @@
 import { History } from "lucide-vue-next";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiEmptyState from "@/shared/ui/customer/empty-state/UiEmptyState.vue";
+import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import OrderCard from "./OrderCard.vue";
 import { orderStageLabels } from "./order-status.constants";
@@ -105,6 +112,9 @@ const emit = defineEmits<OrdersHistoryScreenEmits>();
 .orders-history__body:focus-visible {
   outline: 2px solid var(--customer-focus-ring);
   outline-offset: -2px;
+}
+.orders-history__error {
+  flex: 1;
 }
 .orders-history__empty {
   margin-block-end: max(var(--customer-space-9), env(safe-area-inset-bottom));

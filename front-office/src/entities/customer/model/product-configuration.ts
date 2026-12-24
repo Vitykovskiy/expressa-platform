@@ -1,21 +1,10 @@
-import { calculateCartLineTotal, getCartItemTotals } from "./cart-line-total";
+import { calculateCartLineTotal } from "./cart-line-total";
 import type {
-  Addon,
   CartSelectedModifierOption,
   ConfiguredCartItemDraft,
 } from "./customer.types";
 import { minimumProductConfigurationQuantity } from "./product-configuration.constants";
 import type { ProductConfiguration } from "./product-configuration.types";
-
-export function getCartAddons(
-  selected: readonly CartSelectedModifierOption[],
-): Addon[] {
-  return selected.map(({ id, name, priceDelta }) => ({
-    id,
-    name,
-    priceRub: priceDelta,
-  }));
-}
 
 export function setProductConfigurationQuantity(
   configuration: ProductConfiguration,
@@ -44,7 +33,10 @@ export function getProductConfigurationLineTotal(
 
   return selection === null
     ? null
-    : calculateCartLineTotal(selection.unitTotal, configuration.quantity);
+    : calculateCartLineTotal({
+        unitTotal: selection.unitTotal,
+        quantity: configuration.quantity,
+      });
 }
 
 export function toCartItemDraft(
@@ -63,35 +55,14 @@ export function toCartItemDraft(
   const { product, quantity } = configuration;
   const { choice, selectedOptions, unitTotal } = selection;
 
-  const draft = {
+  return {
     productId: product.id,
     productName: product.name,
-    addons: getCartAddons(selectedOptions),
+    priceChoiceId: choice?.id,
+    portionLabel: choice?.portionLabel ?? product.portionLabel,
     quantity,
-    ...getCartItemTotals(unitTotal, quantity),
+    unitTotal,
     selectedModifierOptions: selectedOptions,
-  };
-
-  if (choice === null) {
-    return {
-      ...draft,
-      type: "OTHER",
-      selectedPriceChoice: undefined,
-      portionLabel: product.portionLabel,
-      price: unitTotal,
-    };
-  }
-
-  return {
-    ...draft,
-    type: "PRICED",
-    selectedPriceChoice: {
-      id: choice.id,
-      portionLabel: choice.portionLabel,
-      price: choice.price,
-    },
-    portionLabel: choice.portionLabel,
-    price: unitTotal,
   };
 }
 

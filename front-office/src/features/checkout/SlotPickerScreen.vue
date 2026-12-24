@@ -13,7 +13,14 @@
     <div class="slot-picker__surface">
       <div class="slot-picker__times">
         <p class="slot-picker__day">{{ props.dayLabel }}</p>
-        <div class="slot-picker__list" :aria-busy="props.loading">
+        <p v-if="props.conflict" class="slot-picker__change" role="status">
+          {{ props.conflict }}
+        </p>
+        <div
+          ref="timeList"
+          class="slot-picker__list"
+          :aria-busy="props.loading"
+        >
           <div
             v-if="props.loading"
             class="slot-picker__options"
@@ -74,9 +81,19 @@
         </div>
       </div>
       <footer class="slot-picker__footer">
-        <p v-if="props.reconfirmedTotalRub != null" class="slot-picker__total">
-          Итого <strong>{{ formatRubles(props.reconfirmedTotalRub) }}</strong>
-        </p>
+        <div
+          v-if="props.reconfirmedTotalRub != null"
+          class="slot-picker__total"
+          role="status"
+        >
+          <p v-if="props.confirmTotal" class="slot-picker__change">
+            {{ checkoutMessages.totalChanged }}
+          </p>
+          <span
+            >Итого
+            <strong>{{ formatRubles(props.reconfirmedTotalRub) }}</strong></span
+          >
+        </div>
         <UiBtn
           color="primary"
           class="slot-picker__confirm"
@@ -91,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef, watch } from "vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
 import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
@@ -106,6 +124,28 @@ import type {
 
 const props = defineProps<SlotPickerScreenProps>();
 const emit = defineEmits<SlotPickerScreenEmits>();
+const timeList = useTemplateRef<HTMLDivElement>("timeList");
+
+// Блок с новым итогом уменьшает высоту списка. Оставляем выбранный интервал на виду.
+watch(
+  [timeList, () => props.confirmTotal && !props.loading],
+  ([list, confirming], _previous, onCleanup) => {
+    if (!list || !confirming) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      list
+        .querySelector("input:checked")
+        ?.closest("label")
+        ?.scrollIntoView({ block: "nearest" });
+    });
+
+    observer.observe(list);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
+);
 </script>
 
 <style scoped>
@@ -195,8 +235,20 @@ const emit = defineEmits<SlotPickerScreenEmits>();
   border-top: 1px solid var(--customer-border-subtle-on-surface);
 }
 .slot-picker__total {
+  display: grid;
+  gap: var(--customer-space-5);
   margin: 0 auto 0 0;
   font-weight: var(--customer-font-weight-bold);
+}
+.slot-picker__change {
+  margin: 0;
+  padding: var(--customer-space-5) var(--customer-space-7);
+  color: var(--customer-color-warning-text);
+  background: var(--customer-color-warning-surface);
+  border-radius: var(--customer-radius-md);
+  font-size: var(--customer-font-size-body);
+  font-weight: var(--customer-font-weight-bold);
+  text-wrap: balance;
 }
 .slot-picker__confirm {
   width: 100%;
@@ -245,6 +297,17 @@ const emit = defineEmits<SlotPickerScreenEmits>();
   }
   .slot-picker {
     padding-bottom: max(var(--customer-space-9), env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 40rem) and (max-width: 1023px) {
+  .slot-picker__surface,
+  .slot-picker__times,
+  .slot-picker__footer {
+    gap: var(--customer-space-5);
+  }
+  .slot-picker__times,
+  .slot-picker__footer {
+    padding-block: var(--customer-space-7);
   }
 }
 </style>

@@ -292,6 +292,7 @@ function parseProductRule(value: unknown): ProductRule {
 
   return {
     groupId: catalogId(r.groupId),
+    sortOrder: r.sortOrder === undefined ? undefined : integer(r.sortOrder),
     mode: r.mode,
     required: r.required === null ? null : flag(r.required),
     singleSelection:

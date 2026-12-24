@@ -8,7 +8,7 @@
     :resend-remaining-seconds="resendRemainingSeconds"
     @back-to-phone="backToPhone"
     @send-code="resendOtp"
-    @update-otp="otp = $event"
+    @update-otp="updateOtp"
     @verify-otp="verifyOtp"
   />
 </template>
@@ -18,14 +18,19 @@ import { computed, inject, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useSessionStore } from "@/entities/customer/model/session.store";
-import { sessionMessages } from "@/entities/customer/model/session.store.constants";
+import {
+  sessionErrorCodes,
+  sessionMessages,
+} from "@/entities/customer/model/session.store.constants";
+import { ApiError } from "@/shared/api/client";
 import {
   expiredOtpQueryReason,
+  limitedOtpQueryReason,
   routePaths,
 } from "@/shared/config/customer-routes.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
-import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
+import { isOtpRateLimited } from "@/features/auth/otp-request-error";
 import { useOtpClock } from "@/features/auth/useOtpClock";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
@@ -39,10 +44,11 @@ const route = useRoute();
 const router = useRouter();
 const inProfileDialog = inject(profileAuthDialogKey, false);
 const sessionStore = useSessionStore();
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 const isLoading = shallowRef(false);
 const isResending = shallowRef(false);
 const otp = shallowRef("");
+const codeError = shallowRef<"invalid" | "limited" | "resend">();
 const { sampledAt, refreshClock } = useOtpClock();
 let pageActive = true;
 
@@ -88,11 +94,33 @@ if (entryRedirect !== null) {
   void router.replace(entryRedirect);
 }
 
+const codeMessage = computed(() => {
+  if (codeError.value === "invalid") {
+    return sessionMessages.invalidOtpCode;
+  }
+
+  if (codeError.value === "limited") {
+    return "Подождите немного и попробуйте ещё раз.";
+  }
+
+  return codeError.value === "resend"
+    ? sessionMessages.otpRateLimited
+    : undefined;
+});
 const authState = computed<AuthState>(() => ({
   name: "",
   phone: sessionStore.pendingPhone ?? "",
   step: "otp",
+  errorMessage: codeMessage.value,
+  invalidCode: codeError.value === "invalid",
 }));
+
+function updateOtp(value: string): void {
+  if (otp.value !== value) {
+    codeError.value = undefined;
+    otp.value = value;
+  }
+}
 
 async function verifyOtp(code: string = otp.value): Promise<void> {
   if (isLoading.value || sessionStore.pendingPhone === null) {
@@ -100,6 +128,7 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
   }
 
   isLoading.value = true;
+  codeError.value = undefined;
   const generation = sessionStore.generation + 1;
 
   try {
@@ -128,7 +157,7 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
         getSafeAuthReturnTo(route.query.returnTo) ?? routePaths.home,
       );
     }
-  } catch {
+  } catch (error) {
     if (pageActive && sessionStore.generation === generation) {
       if (sessionStore.currentOtp?.delivery === null) {
         await router.replace({
@@ -142,7 +171,16 @@ async function verifyOtp(code: string = otp.value): Promise<void> {
         return;
       }
 
-      notify(sessionStore.errorMessage ?? sessionMessages.verifyOtp);
+      if (
+        error instanceof ApiError &&
+        error.code === sessionErrorCodes.invalidOtpCode
+      ) {
+        codeError.value = "invalid";
+      } else if (isOtpRateLimited(error)) {
+        codeError.value = "limited";
+      } else {
+        notifyError(sessionStore.errorMessage ?? sessionMessages.verifyOtp);
+      }
     }
   } finally {
     isLoading.value = false;
@@ -160,6 +198,7 @@ async function resendOtp(): Promise<void> {
 
   isLoading.value = true;
   isResending.value = true;
+  codeError.value = undefined;
   const generation = sessionStore.generation;
 
   try {
@@ -174,15 +213,26 @@ async function resendOtp(): Promise<void> {
 
     refreshClock();
   } catch (error) {
-    if (pageActive && sessionStore.generation === generation) {
-      if (sessionStore.currentOtp?.delivery == null) {
-        await router.replace({
-          path: routePaths.authPhone,
-          query: getSafeAuthReturnQuery(route.query.returnTo),
-        });
-      }
+    if (!pageActive || sessionStore.generation !== generation) {
+      return;
+    }
 
-      notify(getOtpRequestErrorMessage(error));
+    const limited = isOtpRateLimited(error);
+
+    if (sessionStore.currentOtp?.delivery == null) {
+      await router.replace({
+        path: routePaths.authPhone,
+        query: {
+          ...getSafeAuthReturnQuery(route.query.returnTo),
+          reason: limited ? limitedOtpQueryReason : undefined,
+        },
+      });
+    } else if (limited) {
+      codeError.value = "resend";
+    }
+
+    if (!limited && sessionStore.generation === generation) {
+      notifyError(sessionMessages.requestOtp);
     }
   } finally {
     isLoading.value = false;

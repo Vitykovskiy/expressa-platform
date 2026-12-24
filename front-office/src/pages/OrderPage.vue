@@ -86,6 +86,11 @@
               >
             </li>
           </ul>
+          <OrderNotificationsSection
+            :account-id="sessionStore.currentUser?.id ?? null"
+            :eligible="!terminal"
+            :return-focus-to="orderHeading"
+          />
         </div>
       </div>
       <footer class="order-page__footer order-page__column">
@@ -108,11 +113,6 @@
           {{ failedOrderId === order.id ? "Повторить" : "Повторить заказ" }}
         </ui-btn>
       </footer>
-      <OrderNotificationsSection
-        :account-id="sessionStore.currentUser?.id ?? null"
-        :eligible="!terminal"
-        :return-focus-to="orderHeading"
-      />
     </template>
     <div v-else class="order-page__state order-page__column">
       <h1 id="order-title">Заказ</h1>
@@ -192,7 +192,7 @@ const {
 } = useOrderRepeat();
 
 useUpdateBlocker(() => confirmationOpen.value || pendingOrderId.value !== null);
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 const order = ref<CustomerOrder | null>(null);
 const loading = ref(true);
 const refreshFailed = ref(false);
@@ -390,7 +390,7 @@ function showOrderReadFailure(error: unknown): void {
   initialRecoveryAvailable.value = order.value === null;
   refreshFailed.value = order.value !== null;
   if (refreshFailed.value) {
-    notify(orderPageMessages.refreshFailed);
+    notifyError(orderPageMessages.refreshFailed);
   }
 }
 </script>
@@ -555,12 +555,10 @@ function showOrderReadFailure(error: unknown): void {
 .order-page__item-main span,
 .order-page__item-main p {
   margin: 0;
-  color: var(--customer-color-text-muted-on-surface);
+  color: var(--customer-color-text-secondary-on-surface);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-semibold);
-}
-.order-page__item-main p {
-  font-size: var(--customer-font-size-xs);
+  overflow-wrap: anywhere;
 }
 .order-page__item-total {
   flex: 0 0 auto;
@@ -595,7 +593,7 @@ function showOrderReadFailure(error: unknown): void {
   align-self: flex-start;
   padding: 0 var(--customer-space-10);
   color: var(--customer-text);
-  background: var(--customer-primary);
+  background: var(--customer-color-action-primary);
   border-radius: var(--customer-radius-pill);
   font-size: var(--customer-font-size-sm);
   font-weight: var(--customer-font-weight-extrabold);
@@ -603,6 +601,17 @@ function showOrderReadFailure(error: unknown): void {
 @media (min-width: 1024px) {
   .order-page__column {
     padding-inline: 0;
+  }
+}
+@media (max-height: 56rem) {
+  .order-page {
+    gap: var(--customer-space-7);
+    padding-block: var(--customer-space-5)
+      max(var(--customer-space-9), env(safe-area-inset-bottom));
+  }
+  .order-page__body-content,
+  .order-page__footer {
+    gap: var(--customer-space-7);
   }
 }
 </style>

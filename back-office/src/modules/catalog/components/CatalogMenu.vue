@@ -99,9 +99,7 @@
               :disabled="props.disabled"
               @edit="emit('editCategory', category.id)"
               @create-product="emit('createProduct', category.id)"
-              @edit-product="
-                emit('editProduct', { id: $event, kind: 'product' })
-              "
+              @edit-product="emit('editProduct', $event)"
             />
           </table>
         </div>

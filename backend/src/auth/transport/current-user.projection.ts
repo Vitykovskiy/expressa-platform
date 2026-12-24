@@ -1,4 +1,4 @@
-import type { RegisteredAuthUser } from "../application/customer-registration.repository.types";
+import type { RegisteredAuthUser } from "../application/auth-repository.types";
 import type { CurrentUserDto } from "./auth.dto";
 
 export function toCurrentUserDto(user: RegisteredAuthUser): CurrentUserDto {

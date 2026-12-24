@@ -20,13 +20,7 @@ export class CreateOrderUseCase {
     if (!result.replayed) {
       this.metrics.recordOrderCreated();
 
-      sendOrderNotification(this.push, {
-        recipient: "staff",
-        orderId: result.order.id,
-        number: result.order.number,
-        stage: "CREATED",
-        customerId: command.customerId,
-      });
+      sendOrderNotification(this.push, result.order.id);
     }
 
     return result;

@@ -28,6 +28,7 @@ export interface OptionTree {
 }
 export interface ProductRule {
   readonly groupId: string;
+  readonly sortOrder: number | undefined;
   readonly mode: "include" | "exclude" | "inherit";
   readonly required: boolean | null;
   readonly singleSelection: boolean | null;

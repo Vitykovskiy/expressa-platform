@@ -14,7 +14,6 @@ import MenuPage from "../pages/MenuPage.vue";
 import OrderPage from "../pages/OrderPage.vue";
 import OrdersPage from "../pages/OrdersPage.vue";
 import { routePaths } from "@/shared/config/customer-routes.constants";
-import { getSessionDependencies } from "@/entities/customer/model/session.store.dependencies";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import {
   getOtpCodeEntryRedirect,
@@ -121,7 +120,7 @@ const customerNavigationGuard: NavigationGuard = async (to) => {
   if (destinationPath === routePaths.authCode) {
     const redirect = getOtpCodeEntryRedirect(
       sessionStore.otpExpiresAt,
-      getSessionDependencies().now(),
+      Date.now(),
       to.query.returnTo,
       window.location.origin,
       sessionStore.otpDeliveryUnconfirmed,

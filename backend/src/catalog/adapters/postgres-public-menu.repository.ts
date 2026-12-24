@@ -8,10 +8,10 @@ import {
   parseCategory,
   parseModifierGroup,
   parseModifierOption,
-  parseCategoryModifierGroup,
   parseV3PriceChoice,
   parseV3Product,
 } from "./catalog-candidate-row";
+import { readString } from "./catalog-row";
 import { readCatalogSnapshot } from "./catalog-row-transaction";
 import { readProductImage } from "./read-product-image";
 import type { CatalogRow } from "./catalog-row.types";
@@ -32,7 +32,6 @@ export class PostgresPublicMenuRepository implements PublicMenuRepository {
         choices,
         modifierGroups,
         modifierOptions,
-        categoryModifierGroups,
       ] = await Promise.all([
         client.query<CatalogRow>(
           "SELECT value FROM service_settings WHERE key = $1",
@@ -50,12 +49,11 @@ export class PostgresPublicMenuRepository implements PublicMenuRepository {
         client.query<CatalogRow>(
           "SELECT id, product_id, portion_label, price, sort_order, is_available, archived_at FROM product_price_choices ORDER BY product_id, sort_order",
         ),
-        client.query<CatalogRow>("SELECT * FROM menu_product_groups"),
         client.query<CatalogRow>(
-          "SELECT * FROM menu_product_options ORDER BY sort_order, id",
+          "SELECT * FROM menu_product_groups ORDER BY product_sort_order NULLS LAST, additional, sort_order",
         ),
         client.query<CatalogRow>(
-          "SELECT category_id, product_id, id AS group_id, sort_order FROM menu_product_groups ORDER BY additional, sort_order",
+          "SELECT * FROM menu_product_options ORDER BY sort_order, id",
         ),
       ]);
 
@@ -63,11 +61,14 @@ export class PostgresPublicMenuRepository implements PublicMenuRepository {
         acceptsNewOrders: readAcceptsNewOrders(settings.rows),
         categories: categories.rows.map(parseCategory),
         products: products.rows.map(parseV3Product),
-        modifierGroups: modifierGroups.rows.map(parseModifierGroup),
-        modifierOptions: modifierOptions.rows.map(parseModifierOption),
-        categoryModifierGroups: categoryModifierGroups.rows.map(
-          parseCategoryModifierGroup,
-        ),
+        modifierGroups: modifierGroups.rows.map((row) => ({
+          ...parseModifierGroup(row),
+          productId: readString(row, "product_id"),
+        })),
+        modifierOptions: modifierOptions.rows.map((row) => ({
+          ...parseModifierOption(row),
+          productId: readString(row, "product_id"),
+        })),
         priceChoices: choices.rows.map(parseV3PriceChoice),
       };
     });

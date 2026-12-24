@@ -35,7 +35,7 @@
   />
   <section v-else class="cart-editor-state" role="status">
     <h1 class="cart-editor-error__title">{{ props.item.productName }}</h1>
-    <UiBtn type="button" disabled>Изменить</UiBtn>
+    <p>{{ checkoutMessages.productUnavailable }}</p>
     <UiBtn type="button" @click="emit('cancel')">Вернуться в корзину</UiBtn>
   </section>
 </template>
@@ -46,7 +46,6 @@ import { ArrowLeft } from "lucide-vue-next";
 import { useMenuStore } from "@/entities/customer/model/menu.store";
 import ProductDetailScreen from "@/features/menu/ProductDetailScreen.vue";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import UiReadError from "@/shared/ui/customer/read-error/UiReadError.vue";
 import UiSkeleton from "@/shared/ui/customer/skeleton/UiSkeleton.vue";
 import { checkoutMessages } from "./checkout.store.constants";
@@ -59,7 +58,6 @@ const props = defineProps<CartScreenEditorProps>();
 const emit = defineEmits<CartScreenEditorEmits>();
 const menuStore = useMenuStore();
 const preparing = shallowRef(true);
-const { notify } = useCustomerNotifications();
 let mounted = true;
 
 const editableProduct = computed(() => {
@@ -92,9 +90,6 @@ async function loadProduct(): Promise<void> {
   }
 
   preparing.value = false;
-  if (menuStore.status === "ready" && editableProduct.value === null) {
-    notify(checkoutMessages.productUnavailable, "warning");
-  }
 }
 </script>
 

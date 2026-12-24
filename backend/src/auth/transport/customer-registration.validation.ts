@@ -7,7 +7,11 @@ export function parseRegistrationName(body: unknown): string {
     if (entries.length === 1 && entries[0]?.[0] === "name") {
       const name: unknown = entries[0][1];
 
-      if (typeof name === "string" && name.trim() !== "") {
+      if (
+        typeof name === "string" &&
+        name.trim() !== "" &&
+        !name.includes("\u0000")
+      ) {
         return name.trim();
       }
     }

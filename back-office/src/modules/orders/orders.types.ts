@@ -12,7 +12,7 @@ export interface OrdersContext {
   readonly accessToken: AccessTokenSource;
 }
 
-export type QueueReadMode = "foreground" | "background" | "recover-dialog";
+export type QueueReadMode = "foreground" | "manual" | "poll" | "recover-dialog";
 
 export interface OrderDetailRead {
   readonly orderId: string;
@@ -115,6 +115,8 @@ export type OrderCommandOutcome =
     };
 
 export interface OrderDialog {
+  readonly selectionChanged: boolean;
+  readonly needsRefresh: boolean;
   readonly orderId: string;
   readonly mode: "reject" | "issue";
   readonly reason: string;

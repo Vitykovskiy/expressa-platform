@@ -35,7 +35,6 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import { maximumCartPositionQuantity } from "@/entities/customer/model/cart.store.constants";
 import { useCartStore } from "@/entities/customer/model/cart.store";
 import type { ConfiguredCartItemDraft } from "@/entities/customer/model/customer.types";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
@@ -56,7 +55,7 @@ import type {
 const props = defineProps<MenuFlowProps>();
 const emit = defineEmits<MenuFlowEmits>();
 const cartStore = useCartStore();
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 const screen = ref<MenuFlowScreen>({ id: "root" });
 const categoryScreen = useTemplateRef<MenuGroupScrollHandle>("categoryScreen");
 let categoryScrollTop = 0;
@@ -411,14 +410,12 @@ async function addConfigured(item: ConfiguredCartItemDraft): Promise<void> {
 
   try {
     if (!cartStore.addConfigured(item)) {
-      notify(
-        `В одной позиции может быть не больше ${maximumCartPositionQuantity} штук.`,
-      );
+      notifyError(addCartFailedMessage);
 
       return;
     }
   } catch {
-    notify(addCartFailedMessage);
+    notifyError(addCartFailedMessage);
 
     return;
   }

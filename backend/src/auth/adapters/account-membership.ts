@@ -1,3 +1,4 @@
+import type { RegisteredAuthUser } from "../application/auth-repository.types";
 import type { AuthContext, AuthIdentity } from "../domain/auth.types";
 import type { DatabaseRow } from "./postgres-auth.repository.types";
 
@@ -45,4 +46,24 @@ export function readAccountMemberships(
     employee:
       role === null ? null : { role, accessEnabled: disabledAt === null },
   };
+}
+
+export function readRegisteredUser(row: DatabaseRow): RegisteredAuthUser {
+  const { id, phone_e164: phoneE164, name } = row;
+
+  if (
+    typeof id !== "string" ||
+    typeof phoneE164 !== "string" ||
+    !(name === null || (typeof name === "string" && name.trim() !== ""))
+  ) {
+    throw new Error("Invalid account profile.");
+  }
+
+  const memberships = readAccountMemberships(row, readAuthContext(row.context));
+
+  if (memberships.customer !== null && name === null) {
+    throw new Error("Registered customer has no canonical name.");
+  }
+
+  return { id, phoneE164, name, ...memberships };
 }

@@ -24,7 +24,7 @@ import type {
 import type { PoolClient } from "pg";
 import { pushSubscriptionProjection } from "./postgres-push-subscription.repository.constants";
 import { staffUsersMembershipLock } from "../../staff-users/adapters/staff-users-lock.constants";
-import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
+import { runPostgresTransaction } from "../../platform/database/postgres-transaction";
 import { readOrderPickupMode } from "../../orders/domain/order-fingerprint";
 import { reminderKinds } from "../domain/order-reminders.constants";
 
@@ -39,63 +39,12 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
     operation: (repository: PushAssociationTransaction) => Promise<Result>,
   ): Promise<Result> {
     requirePushAssociationActor(actor, actor.userId);
-    const lease = await checkoutPostgresClient(this.dependencies.pool);
-    const { client } = lease;
-    // Пока BEGIN не подтверждён, неизвестно, началась ли транзакция.
-    let discardClient = true;
 
-    try {
-      lease.throwIfConnectionFailed();
-      await client.query("BEGIN");
-      discardClient = false;
-      lease.throwIfConnectionFailed();
-
+    return runPostgresTransaction(this.dependencies.pool, async (client) => {
       await this.lockAndAuthorizeAssociation(client, actor, endpoint);
-      const result = await operation(
-        new PostgresPushAssociationTransaction(client, actor),
-      );
 
-      await lease.commit();
-
-      return result;
-    } catch (error) {
-      if (lease.commitOutcomeUnknown) {
-        throw error;
-      }
-
-      const connectionFailure = lease.connectionFailure;
-
-      if (connectionFailure !== undefined) {
-        if (error === connectionFailure) {
-          throw error;
-        }
-
-        throw new AggregateError(
-          [error, connectionFailure],
-          "Push association transaction lost its connection",
-          { cause: error },
-        );
-      }
-
-      if (discardClient) {
-        throw error;
-      }
-
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        discardClient = true;
-        throw new AggregateError(
-          [error, rollbackError],
-          "Push association transaction rollback failed",
-          { cause: error },
-        );
-      }
-
-      throw error;
-    } finally {
-      lease.release(discardClient);
-    }
+      return operation(new PostgresPushAssociationTransaction(client, actor));
+    });
   }
 
   async deleteSnapshot(subscription: PushSubscription): Promise<void> {

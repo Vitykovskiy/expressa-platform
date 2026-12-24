@@ -6,7 +6,7 @@ import {
   readAuthContext,
 } from "../../auth/adapters/account-membership";
 import { accountMembershipJoins } from "../../auth/adapters/account-membership.constants";
-import { checkoutPostgresClient } from "../../platform/database/postgres-client-lease";
+import { runPostgresTransaction } from "../../platform/database/postgres-transaction";
 import type {
   StaffUsersTransaction,
   StaffUserAudit,
@@ -125,53 +125,20 @@ export class PostgresStaffUsersRepository implements StaffPorts {
   async run<Result>(
     operation: (repository: StaffUsersTransaction) => Promise<Result>,
   ): Promise<Result> {
-    const lease = await checkoutPostgresClient(this.getPool());
-    const { client } = lease;
-    let discardClient = false;
-
     try {
-      lease.throwIfConnectionFailed();
-      await client.query("BEGIN");
-      lease.throwIfConnectionFailed();
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        [staffUsersMembershipLock],
+      return await runPostgresTransaction(
+        this.getPool(),
+        async (client, checkConnection) => {
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            [staffUsersMembershipLock],
+          );
+          checkConnection();
+
+          return operation(new PostgresStaffUsersTransaction(client));
+        },
       );
-      lease.throwIfConnectionFailed();
-      const result = await operation(new PostgresStaffUsersTransaction(client));
-
-      await lease.commit();
-
-      return result;
     } catch (error) {
-      if (lease.commitOutcomeUnknown) {
-        throw error;
-      }
-
-      const connectionFailure = lease.connectionFailure;
-
-      if (connectionFailure !== undefined) {
-        if (error === connectionFailure) {
-          throw connectionFailure;
-        }
-
-        throw new AggregateError(
-          [connectionFailure, error],
-          "Staff account transaction lost its connection.",
-          { cause: connectionFailure },
-        );
-      }
-
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        discardClient = true;
-        throw new AggregateError(
-          [error, rollbackError],
-          "Staff account transaction rollback failed.",
-        );
-      }
-
       if (
         typeof error === "object" &&
         error !== null &&
@@ -184,8 +151,6 @@ export class PostgresStaffUsersRepository implements StaffPorts {
       }
 
       throw error;
-    } finally {
-      lease.release(discardClient);
     }
   }
 }

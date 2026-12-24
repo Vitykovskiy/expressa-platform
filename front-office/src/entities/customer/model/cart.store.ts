@@ -7,7 +7,8 @@ import {
   serializeSelections,
 } from "./cart-selection";
 
-import { calculateCartLineTotal, getCartItemTotals } from "./cart-line-total";
+import { isRecord, isInteger } from "@/shared/api/client";
+import { calculateCartLineTotal } from "./cart-line-total";
 import {
   cartConfigurationSeparator,
   cartStorageKey,
@@ -18,8 +19,7 @@ import type { CartState, CartStorage } from "./cart.store.types";
 import type {
   CartItem,
   ConfiguredCartItemDraft,
-  OtherCartItem,
-  PricedCartItem,
+  CartSelectedModifierOption,
 } from "./customer.types";
 
 const cartsWithUnconfirmedLogoutRemoval = new WeakSet<object>();
@@ -38,9 +38,7 @@ export const useCartStore = defineStore(cartStoreId, {
     ): boolean {
       const configurationId = createCartItemId(item);
       const existingItem = this.items.find(
-        (cartItem) =>
-          isRestorableCartItem(cartItem) &&
-          createCartItemId(cartItem) === configurationId,
+        (cartItem) => createCartItemId(cartItem) === configurationId,
       );
 
       if (
@@ -63,7 +61,6 @@ export const useCartStore = defineStore(cartStoreId, {
         ...item,
         id: existingItem.id,
         quantity,
-        ...getCartItemTotals(item.unitTotal, quantity),
       };
 
       this.replace(
@@ -97,16 +94,12 @@ export const useCartStore = defineStore(cartStoreId, {
         return false;
       }
 
-      const configurationId = createCartItemId(draft);
-      const matchingItems = this.items.filter(
-        (item) =>
-          item.id !== itemId && createCartItemId(item) === configurationId,
+      const { matchingItems, quantity } = mergedCartPosition(
+        this.items,
+        draft,
+        itemId,
       );
       const matchingIds = new Set(matchingItems.map((item) => item.id));
-      const quantity = matchingItems.reduce(
-        (total, item) => total + item.quantity,
-        draft.quantity,
-      );
 
       if (quantity > maximumCartPositionQuantity) {
         return false;
@@ -171,11 +164,9 @@ export const useCartStore = defineStore(cartStoreId, {
       }
     },
     replace(items: CartItem[], storage: CartStorage = localStorage): void {
-      const nextItems = items.map(normalizeCartItem);
-
-      persistCartItems(nextItems, storage);
-      this.items = nextItems;
-      if (!nextItems.length) {
+      persistCartItems(items, storage);
+      this.items = items;
+      if (!items.length) {
         this.comment = "";
       }
     },
@@ -236,7 +227,7 @@ export const useCartStore = defineStore(cartStoreId, {
       }
     },
     applyRepeat(items: CartItem[], storage: CartStorage = localStorage): void {
-      const nextItems = mergeEqualConfigurations(items.map(normalizeCartItem));
+      const nextItems = mergeEqualConfigurations(items);
 
       persistCartItems(nextItems, storage);
       this.items = nextItems;
@@ -272,81 +263,76 @@ function parseStoredCart(value: string): CartItem[] | null {
     );
   }
 
-  const items = parsed.map(omitInvalidStoredPortionLabel);
+  const items = parsed.map(readLegacyCartItem);
 
-  return items.every(isRestorableCartItem) ? items : null;
+  return items.every((item) => item !== null) ? items : null;
 }
 
-function omitInvalidStoredPortionLabel(value: unknown): unknown {
+// До 1.3.0 в хранилище лежала вся строка корзины с копиями сумм и опций.
+function readLegacyCartItem(value: unknown): CartItem | null {
   if (
     !isRecord(value) ||
-    value.type !== "OTHER" ||
-    value.portionLabel === undefined ||
-    value.portionLabel === null ||
-    typeof value.portionLabel === "string"
+    typeof value.id !== "string" ||
+    typeof value.productId !== "string" ||
+    typeof value.productName !== "string" ||
+    !isAddons(value.addons) ||
+    !isInteger(value.quantity) ||
+    value.quantity < 1 ||
+    !isNonNegativeInteger(value.lineTotalRub) ||
+    !isInteger(value.unitTotal) ||
+    !isInteger(value.lineTotal) ||
+    value.lineTotalRub !== value.lineTotal ||
+    value.lineTotal !==
+      calculateCartLineTotal({
+        unitTotal: value.unitTotal,
+        quantity: value.quantity,
+      }) ||
+    !isSelectedModifierOptions(value.selectedModifierOptions)
   ) {
-    return value;
+    return null;
   }
 
-  const item = { ...value };
-
-  delete item.portionLabel;
-
-  return item;
-}
-
-function isRestorableCartItem(value: unknown): value is CartItem {
-  if (!isConfiguredCartItemShape(value)) {
-    return false;
-  }
-
-  return (
-    value.lineTotal === calculateCartLineTotal(value.unitTotal, value.quantity)
-  );
-}
-
-function isConfiguredCartItemShape(
-  value: unknown,
-): value is PricedCartItem | OtherCartItem {
-  if (!isRecord(value) || typeof value.id !== "string") {
-    return false;
-  }
-
-  if (!isConfiguredCartItemBase(value)) {
-    return false;
-  }
+  let priceChoiceId: string | undefined;
 
   if (value.type === "PRICED") {
-    return (
-      isRecord(value.selectedPriceChoice) &&
-      typeof value.selectedPriceChoice.id === "string" &&
-      typeof value.selectedPriceChoice.portionLabel === "string" &&
-      isNonNegativeInteger(value.selectedPriceChoice.price) &&
-      typeof value.portionLabel === "string" &&
-      value.portionLabel === value.selectedPriceChoice.portionLabel &&
-      isNonNegativeInteger(value.price) &&
-      value.price === value.unitTotal
-    );
+    const choice = value.selectedPriceChoice;
+
+    if (
+      !isRecord(choice) ||
+      typeof choice.id !== "string" ||
+      typeof choice.portionLabel !== "string" ||
+      !isNonNegativeInteger(choice.price) ||
+      value.portionLabel !== choice.portionLabel ||
+      !isNonNegativeInteger(value.price) ||
+      value.price !== value.unitTotal
+    ) {
+      return null;
+    }
+
+    priceChoiceId = choice.id;
+  } else if (
+    value.type !== "OTHER" ||
+    value.selectedPriceChoice !== undefined
+  ) {
+    return null;
   }
 
-  return value.type === "OTHER" && value.selectedPriceChoice === undefined;
+  return {
+    id: value.id,
+    productId: value.productId,
+    productName: value.productName,
+    priceChoiceId,
+    portionLabel:
+      typeof value.portionLabel === "string" ? value.portionLabel : null,
+    quantity: value.quantity,
+    unitTotal: value.unitTotal,
+    selectedModifierOptions: value.selectedModifierOptions,
+  };
 }
 
-function isConfiguredCartItemBase(value: Record<string, unknown>): boolean {
-  return (
-    typeof value.productId === "string" &&
-    typeof value.productName === "string" &&
-    isAddons(value.addons) &&
-    isPositiveInteger(value.quantity) &&
-    isNonNegativeInteger(value.lineTotalRub) &&
-    isInteger(value.unitTotal) &&
-    isInteger(value.lineTotal) &&
-    value.lineTotalRub === value.lineTotal &&
-    isSelectedModifierOptions(value.selectedModifierOptions)
-  );
-}
-
-function isSelectedModifierOptions(value: unknown): boolean {
+function isSelectedModifierOptions(
+  value: unknown,
+): value is CartSelectedModifierOption[] {
   return (
     Array.isArray(value) &&
     value.every(
@@ -373,30 +359,33 @@ function isAddons(value: unknown): boolean {
   );
 }
 
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
-}
-
 function isNonNegativeInteger(value: unknown): value is number {
   return isInteger(value) && value >= 0;
 }
 
-function isInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value);
-}
+export function mergedCartPosition(
+  items: readonly CartItem[],
+  draft: ConfiguredCartItemDraft,
+  editedId?: string,
+) {
+  const configurationId = createCartItemId(draft);
+  const matchingItems = items.filter(
+    (item) =>
+      item.id !== editedId && createCartItemId(item) === configurationId,
+  );
+  const quantity = matchingItems.reduce(
+    (total, item) => total + item.quantity,
+    draft.quantity,
+  );
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return { matchingItems, quantity };
 }
 
 function createCartItemId(item: ConfiguredCartItemDraft): string {
-  // «Обычная» в старой позиции и отсутствие пожелания о температуре равнозначны.
   return [
     item.productId,
-    item.type === "PRICED"
-      ? (item.selectedPriceChoice?.id ?? "direct")
-      : item.type,
-    ...item.addons.map((option) => option.id).sort(),
+    item.priceChoiceId ?? "OTHER",
+    ...item.selectedModifierOptions.map((option) => option.id).sort(),
   ].join(cartConfigurationSeparator);
 }
 
@@ -419,17 +408,6 @@ function createAvailableCartItemId(
   return itemId;
 }
 
-function normalizeCartItem(item: CartItem): CartItem {
-  if (!isConfiguredCartItemShape(item)) {
-    return item;
-  }
-
-  return {
-    ...item,
-    ...getCartItemTotals(item.unitTotal, item.quantity),
-  };
-}
-
 function mergeEqualConfigurations(items: CartItem[]): CartItem[] {
   const byConfiguration = new Map<string, CartItem>();
 
@@ -441,11 +419,11 @@ function mergeEqualConfigurations(items: CartItem[]): CartItem[] {
       key,
       previous === undefined
         ? item
-        : normalizeCartItem({
+        : {
             ...item,
             id: previous.id,
             quantity: previous.quantity + item.quantity,
-          }),
+          },
     );
   }
 

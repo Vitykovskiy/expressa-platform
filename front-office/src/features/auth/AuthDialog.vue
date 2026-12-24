@@ -2,8 +2,8 @@
   <UiDialog
     :model-value="props.open"
     :close-on-back="false"
-    class="auth-dialog-overlay"
-    :class="{ 'auth-dialog-overlay--compact': props.compact }"
+    class="customer-notification-dialog"
+    :class="{ 'customer-notification-dialog--compact': props.compact }"
     label="Вход в аккаунт"
     content-class="customer-notification-dialog-content"
     max-width="440"
@@ -49,9 +49,7 @@ function updateOpen(open: boolean): void {
   position: relative;
   display: flex;
   flex-direction: column;
-  max-height: calc(
-    var(--customer-viewport-height, 100dvh) - var(--customer-space-18)
-  );
+  min-height: 0;
   overflow: clip;
   background: var(--customer-background);
   border-radius: var(--customer-radius-xl);
@@ -78,43 +76,14 @@ function updateOpen(open: boolean): void {
   height: 3rem;
 }
 
-:global(.auth-dialog-overlay) {
-  top: var(--customer-viewport-top, 0px);
-  bottom: auto;
-  height: var(--customer-viewport-height, 100dvh);
-}
-
-:global(.auth-dialog-overlay--compact) {
-  --auth-notification-room: 0px;
-}
-
-:global(.auth-dialog-overlay--compact:has(.ui-notification)) {
-  --auth-notification-room: calc(
-    var(--customer-notice-height, 68px) + var(--customer-space-7) +
-      env(safe-area-inset-top)
-  );
-  padding-top: var(--auth-notification-room);
-}
-
-:global(.auth-dialog-overlay--compact > .v-overlay__content) {
-  max-height: calc(100% - var(--auth-notification-room) - 1rem);
-  margin-block: var(--customer-space-5);
-}
-
-.auth-dialog--compact {
-  max-height: calc(
-    var(--customer-viewport-height, 100dvh) - var(--auth-notification-room) -
-      var(--customer-space-9)
-  );
-}
-
 .auth-dialog--compact :deep(.auth-screen) {
   align-items: flex-start;
-  padding: var(--customer-space-9);
+  padding: 0 var(--customer-space-9) var(--customer-space-5);
+  scroll-padding-top: var(--customer-size-control-xl);
 }
 
 .auth-dialog--compact :deep(.auth-content) {
-  gap: var(--customer-space-6);
+  gap: var(--customer-space-3);
 }
 
 .auth-dialog--compact :deep(.state-icon) {
@@ -122,29 +91,41 @@ function updateOpen(open: boolean): void {
 }
 
 .auth-dialog--compact :deep(.auth-heading) {
-  position: static;
-  width: 100%;
-  margin: 0;
-  text-align: start;
+  display: contents;
 }
 
 .auth-dialog--compact :deep(.auth-title) {
-  min-height: 44px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  min-height: var(--customer-size-control-xl);
+  padding-block: var(--customer-space-3);
   padding-inline-end: calc(44px + var(--customer-space-5));
+  display: flex;
+  align-items: center;
+  background: var(--customer-background);
+  text-align: start;
   font-size: var(--customer-font-size-4xl);
   line-height: var(--customer-line-height-page-heading);
 }
 
 .auth-dialog--compact :deep(.auth-description) {
+  align-self: flex-start;
+  margin: 0;
   font-size: var(--customer-font-size-sm);
 }
 
-.auth-dialog--compact :deep(.auth-form__primary-button) {
-  min-height: 3rem;
+.auth-dialog--compact :deep(.auth-form__primary-button[size="x-large"]) {
+  min-height: 44px;
+}
+
+.auth-dialog--compact :deep(.auth-form--otp input) {
+  padding-block: var(--customer-space-3);
 }
 
 .auth-dialog--compact .auth-dialog__close {
-  top: var(--customer-space-9);
+  top: var(--customer-space-3);
   right: var(--customer-space-9);
 }
 </style>

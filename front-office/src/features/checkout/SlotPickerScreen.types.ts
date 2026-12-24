@@ -8,6 +8,8 @@ export type SlotPickerScreenProps = {
   intakeClosed?: boolean;
   dayLabel: string;
   reconfirmedTotalRub: number | null;
+  confirmTotal: boolean;
+  conflict: string | null;
   busy: boolean;
   locked: boolean;
   canSubmit: boolean;

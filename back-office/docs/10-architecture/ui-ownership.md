@@ -17,6 +17,8 @@ sources:
   - ../../src/modules/orders/orders.store.ts
   - ../../src/modules/catalog/catalog.store.ts
   - ../../src/modules/catalog/catalog.mapper.ts
+  - ../../src/modules/catalog/catalog-editor.ts
+  - ../../src/modules/catalog/components/CatalogProductDialog.vue
   - ../../src/modules/catalog/components/CatalogMenu.vue
   - ../../src/modules/availability/availability.store.ts
   - ../../src/modules/settings/settings.store.ts
@@ -186,6 +188,9 @@ Restore использует серверную cookie. Только подтв�
 ## Команды и неопределённость
 
 Команды заказа используют [общий порядок повтора](../../../docs/50-interfaces/Back-office-UI.md#заказы).
+При обновлении `orders.store` сначала читает очередь, затем при необходимости
+загружает выбранный заказ. Диалог хранит снимок заказа, причину отмены
+и признаки смены выбора и необходимости повторного чтения.
 Отправка и открытые диалоги приостанавливают обычное чтение выбранного заказа
 и очереди. Это защищает ввод и доступность повторного действия от фонового
 обновления. В диалоге отклонения непустая причина переводит форму в `dirty`.
@@ -248,10 +253,14 @@ Restore использует серверную cookie. Только подтв�
 При повторном чтении после записи список остаётся на экране с текущей
 прокруткой, команды недоступны до получения ответа.
 
+`CatalogProductDialog` редактирует товар. Поле категории хранит её идентификатор.
 `CatalogCategoryDialog` содержит выбор
 назначений категории товаров через `CatalogOptionGroupSelect` или
 `OptionTreeEditor` с правилами категории опций. `ProductOptionRules`
-редактирует отличия от настроек родителя. `CatalogChoice` отвечает за
+редактирует отличия от настроек родителя. [Порядок групп](../../src/modules/catalog/product-option-order.ts)
+учитывает назначения категории и индивидуальные позиции. [Перемещение](../../src/modules/catalog/components/useProductGroupMove.ts)
+показывает новое место до отпускания строки. Черновик сохраняется общей командой товара.
+`CatalogChoice` отвечает за
 флажки и переключатели в обеих формах. `CatalogSelect` управляет выбором
 одного значения и клавиатурной навигацией. `OptionTreeLevel` рекурсивно
 выводит группы и их содержимое. За перемещение и изменение строк отвечает

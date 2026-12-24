@@ -5,6 +5,7 @@ export interface OrdersHistoryScreenProps {
   customerId: string | null;
   hasMore: boolean;
   loading: boolean;
+  initialLoadFailed: boolean;
   loadingMoreDisabled: boolean;
   orders: CustomerOrder[];
   pendingRepeatId: string | null;
@@ -16,5 +17,6 @@ export type OrdersHistoryScreenEmits = {
   cancel: OrderCardEmits["cancel"];
   continueShopping: [];
   loadMore: [];
+  refresh: [];
   repeat: [orderId: string, trigger?: EventTarget | null];
 };

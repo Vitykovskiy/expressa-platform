@@ -24,12 +24,13 @@ import { useSessionStore } from "@/entities/customer/model/session.store";
 import { sessionMessages } from "@/entities/customer/model/session.store.constants";
 import AuthScreen from "@/features/auth/AuthScreen.vue";
 import type { AuthState } from "@/features/auth/AuthForm.types";
-import { getOtpRequestErrorMessage } from "@/features/auth/otp-request-error";
+import { isOtpRateLimited } from "@/features/auth/otp-request-error";
 import { useOtpClock } from "@/features/auth/useOtpClock";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { profileAuthDialogKey } from "@/features/auth/AuthDialog.constants";
 import {
   expiredOtpQueryReason,
+  limitedOtpQueryReason,
   routePaths,
 } from "@/shared/config/customer-routes.constants";
 import {
@@ -44,18 +45,21 @@ const isProfileAuth = inject(profileAuthDialogKey, false);
 const appVersion = import.meta.env.APP_VERSION;
 const showVersions = import.meta.env.VITE_APP_ENV !== "production";
 const phone = shallowRef(sessionStore.pendingPhone ?? "");
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 const isLoading = shallowRef(false);
+const phoneMessage = shallowRef<string>();
 
 useUpdateBlocker(() => phone.value !== "" || isLoading.value);
 
 watch(
-  () =>
-    route.path === routePaths.authPhone &&
-    route.query.reason === expiredOtpQueryReason,
-  (isOtpExpired) => {
-    if (isOtpExpired) {
-      notify(sessionMessages.expiredOtpCode);
+  () => route.query.reason,
+  (reason) => {
+    if (reason === expiredOtpQueryReason) {
+      phoneMessage.value = sessionMessages.expiredOtpCode;
+    } else if (reason === limitedOtpQueryReason) {
+      phoneMessage.value = sessionMessages.otpRateLimited;
+    } else {
+      phoneMessage.value = undefined;
     }
   },
   { immediate: true },
@@ -79,9 +83,11 @@ const authState = computed<AuthState>(() => ({
   name: "",
   phone: phone.value,
   step: "phone",
+  errorMessage: phoneMessage.value,
 }));
 
 function updatePhone(value: string): void {
+  phoneMessage.value = undefined;
   phone.value = value;
 }
 
@@ -99,6 +105,7 @@ async function requestOtp(): Promise<void> {
     }
 
     isLoading.value = true;
+    phoneMessage.value = undefined;
     await sessionStore.requestOtp(phone.value, "continue");
   } catch (error) {
     if (!pageActive || sessionStore.generation !== generation) {
@@ -106,7 +113,11 @@ async function requestOtp(): Promise<void> {
     }
 
     if (!sessionStore.resumeOtp(phone.value)) {
-      notify(getOtpRequestErrorMessage(error));
+      if (isOtpRateLimited(error)) {
+        phoneMessage.value = sessionMessages.otpRateLimited;
+      } else {
+        notifyError(sessionMessages.requestOtp);
+      }
 
       return;
     }

@@ -1,29 +1,21 @@
 <template>
   <Teleport :to="props.teleportTarget ?? 'body'">
     <div
-      v-if="visible && props.message"
       ref="notification"
-      class="ui-notification"
-      :class="`ui-notification--${props.variant}`"
-      :role="props.role"
+      class="ui-notification ui-notification--error"
+      role="alert"
       aria-atomic="true"
     >
-      <component
-        :is="noticeIcons[props.variant]"
+      <CircleAlert
         class="ui-notification__icon"
         :size="20"
         aria-hidden="true"
       />
-      <div class="ui-notification__content">
-        <p class="ui-notification__message">{{ props.message }}</p>
-        <div v-if="$slots.actions" class="ui-notification__actions">
-          <slot name="actions" />
-        </div>
-      </div>
+      <p class="ui-notification__message">{{ props.message }}</p>
       <UiIconBtn
         class="ui-notification__close"
         aria-label="Закрыть уведомление"
-        @click="close"
+        @click="emit('close')"
       >
         <X :size="18" aria-hidden="true" />
       </UiIconBtn>
@@ -32,33 +24,21 @@
 </template>
 
 <script setup lang="ts">
-import { shallowRef, useTemplateRef, watch } from "vue";
-import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-vue-next";
+import { useTemplateRef, watch } from "vue";
+import { CircleAlert, X } from "lucide-vue-next";
 import UiIconBtn from "../icon-btn/UiIconBtn.vue";
-import {
-  UI_NOTIFICATION_DEFAULTS,
-  UI_NOTIFICATION_DURATION_MS,
-} from "./UiNotification.constants";
+import { UI_NOTIFICATION_DURATION_MS } from "./UiNotification.constants";
 import type {
   UiNotificationEmits,
   UiNotificationProps,
 } from "./UiNotification.types";
 
-const props = withDefaults(
-  defineProps<UiNotificationProps>(),
-  UI_NOTIFICATION_DEFAULTS,
-);
+const props = defineProps<UiNotificationProps>();
 const emit = defineEmits<UiNotificationEmits>();
 const notificationElement = useTemplateRef<HTMLDivElement>("notification");
-const visible = shallowRef(false);
-const noticeIcons = {
-  warning: TriangleAlert,
-  error: CircleAlert,
-  success: CircleCheck,
-};
 
 watch(notificationElement, (element, _previous, onCleanup) => {
-  if (element === null || props.persistent) {
+  if (element === null) {
     return;
   }
 
@@ -70,24 +50,13 @@ watch(notificationElement, (element, _previous, onCleanup) => {
   onCleanup(() => observer.disconnect());
 });
 
-function close(): void {
-  if (!visible.value) {
-    return;
-  }
-
-  visible.value = false;
-  emit("close");
-}
-
 watch(
-  () => [props.message, props.persistent] as const,
-  ([message, persistent], _previous, onCleanup) => {
-    visible.value = message !== null;
-    if (message === null || persistent) {
-      return;
-    }
-
-    const timeout = window.setTimeout(close, UI_NOTIFICATION_DURATION_MS);
+  () => props.message,
+  (_message, _previous, onCleanup) => {
+    const timeout = window.setTimeout(
+      () => emit("close"),
+      UI_NOTIFICATION_DURATION_MS,
+    );
 
     onCleanup(() => window.clearTimeout(timeout));
   },
@@ -96,6 +65,27 @@ watch(
 </script>
 
 <style scoped>
+:global(.customer-notification-dialog) {
+  --customer-notice-room: env(safe-area-inset-top, 0px);
+  top: calc(var(--customer-viewport-top, 0px) + var(--customer-notice-room));
+  bottom: auto;
+  height: calc(
+    var(--customer-viewport-height, 100dvh) - var(--customer-notice-room) -
+      env(safe-area-inset-bottom, 0px)
+  );
+}
+:global(.customer-notification-dialog:has(.ui-notification)) {
+  --customer-notice-room: calc(
+    var(--customer-notice-height, 68px) + var(--customer-notice-inset) +
+      env(safe-area-inset-top, 0px)
+  );
+}
+:global(
+  .customer-notification-dialog--compact > .customer-notification-dialog-content
+) {
+  max-height: calc(100% - var(--customer-space-9));
+  margin-block: var(--customer-space-5);
+}
 :global(.customer-notification-dialog-content) {
   /* Сохраняет привязку уведомления к экрану внутри доступного диалога. */
   contain: none;
@@ -105,7 +95,7 @@ watch(
   z-index: var(--customer-layer-notification);
   top: calc(
     var(--customer-viewport-top, 0px) + env(safe-area-inset-top) +
-      var(--customer-space-7)
+      var(--customer-notice-inset)
   );
   right: max(var(--customer-space-9), env(safe-area-inset-right));
   display: flex;
@@ -118,39 +108,16 @@ watch(
   background: var(--customer-surface);
   border-radius: var(--customer-radius-lg);
   box-shadow: var(--customer-shadow-floating);
-  pointer-events: none;
+  pointer-events: auto;
 }
-.ui-notification--warning {
-  --notice-accent: var(--customer-color-warning);
-}
-
-.ui-notification--error {
-  --notice-accent: var(--customer-error);
-}
-
-.ui-notification--success {
-  --notice-accent: var(--customer-success);
-}
-
 .ui-notification__icon {
   flex-shrink: 0;
-  color: var(--notice-accent);
-}
-
-.ui-notification__content {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-notification__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-5);
-  margin-top: var(--customer-space-3);
-  pointer-events: auto;
+  color: var(--customer-error);
 }
 
 .ui-notification__message {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: var(--customer-font-size-body);
   line-height: var(--customer-line-height-body);
@@ -166,17 +133,12 @@ watch(
   background: transparent;
   border: 0;
   border-radius: var(--customer-radius-sm);
-  pointer-events: auto;
 }
 .ui-notification__close:hover:not(:disabled) {
   background: var(--customer-surface-info);
 }
 @media (min-width: 1024px) {
   .ui-notification {
-    top: calc(
-      var(--customer-viewport-top, 0px) + env(safe-area-inset-top) +
-        var(--customer-space-13)
-    );
     right: var(--customer-space-13);
     width: 22.5rem; /* Ширина уведомления 360px для настольного экрана; отдельного токена нет. */
   }

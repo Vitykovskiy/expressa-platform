@@ -5,14 +5,13 @@ import type {
 } from "@/shared/api/public-menu.api";
 import type {
   ConfiguredCartItemDraft,
-  OtherCartItem,
-  PricedCartItem,
+  CartItem,
 } from "@/entities/customer/model/customer.types";
 
 export interface ProductDetailScreenProps {
   category: PublicMenuCategory;
   product: PublicMenuProduct;
-  cartItem?: PricedCartItem | OtherCartItem;
+  cartItem?: CartItem;
   submitPending?: boolean;
 }
 

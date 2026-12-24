@@ -1,5 +1,8 @@
 import type { AuthCrypto } from "./auth-crypto.types";
-import type { AuthRepository, AuthUser } from "./auth-repository.types";
+import type {
+  AuthRepository,
+  RegisteredAuthUser,
+} from "./auth-repository.types";
 import type { Clock } from "./clock.types";
 import { AccessDeniedError } from "../domain/auth.errors";
 import type { GetCurrentUserConfiguration } from "./get-current-user.use-case.types";
@@ -12,7 +15,10 @@ export class GetCurrentUserUseCase {
     private readonly configuration: GetCurrentUserConfiguration,
   ) {}
 
-  async execute(accessToken: string): Promise<AuthUser> {
+  async execute(
+    accessToken: string,
+    sessionId?: string,
+  ): Promise<RegisteredAuthUser> {
     const now = this.clock.now();
     const claims = this.crypto.verifyAccessToken(accessToken, {
       audience: this.configuration.accessTokenAudience,
@@ -20,7 +26,10 @@ export class GetCurrentUserUseCase {
       now,
     });
 
-    if (claims === null) {
+    if (
+      claims === null ||
+      (sessionId !== undefined && claims.sid !== sessionId)
+    ) {
       throw new AccessDeniedError();
     }
 

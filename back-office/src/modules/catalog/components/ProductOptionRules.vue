@@ -1,9 +1,11 @@
 <template>
   <fieldset
     v-if="groups.length"
+    ref="list"
     class="rules"
     :disabled="disabled"
     aria-label="Опции товара"
+    @keydown.esc="onEscape"
   >
     <div class="heading">
       <strong>Опции товара</strong>
@@ -11,13 +13,36 @@
         Вернуть всё из категории
       </button>
     </div>
+    <span class="announcement" role="status">{{ announcement }}</span>
     <div
-      v-for="g in groups"
+      v-for="(g, index) in groups"
       :key="g.id"
       class="group"
-      :class="{ active: enabled(g.id) }"
+      :class="{
+        active: enabled(g.id),
+        dragging: drag?.from === index,
+      }"
+      :style="rowStyle(index)"
     >
       <div class="line">
+        <button
+          v-if="index < active.length && active.length > 1"
+          class="grip"
+          type="button"
+          :aria-label="'Переместить «' + g.name + '»'"
+          :aria-expanded="menu === g.id"
+          :disabled="disabled"
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          title="Перетащить или выбрать положение"
+          @pointerdown="start($event, index)"
+          @click="toggleMenu($event, g.id)"
+          @keydown.up.prevent="move(index, index - 1)"
+          @keydown.down.prevent="move(index, index + 1)"
+        >
+          <svg viewBox="0 0 22 22" aria-hidden="true">
+            <path d="M8 5h.1M14 5h.1M8 11h.1M14 11h.1M8 17h.1M14 17h.1" />
+          </svg>
+        </button>
         <CatalogChoice
           :label="g.name"
           :hint="options(g.id).length ? origin(g.id) : 'Нет вариантов'"
@@ -32,12 +57,28 @@
           :aria-label="
             (expanded === g.id ? 'Свернуть ' : 'Настроить ') + g.name
           "
-          @click="expanded = expanded === g.id ? '' : g.id"
+          @click="configure(g.id)"
         >
-          {{ expanded === g.id ? "Свернуть" : "Настроить" }}
+          <span>{{ expanded === g.id ? "Свернуть" : "Настроить" }}</span>
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="m4 6 4 4 4-4" />
           </svg>
+        </button>
+      </div>
+      <div v-if="menu === g.id" class="moves">
+        <button
+          type="button"
+          :disabled="index === 0"
+          @click="move(index, index - 1)"
+        >
+          ↑ Выше
+        </button>
+        <button
+          type="button"
+          :disabled="index === active.length - 1"
+          @click="move(index, index + 1)"
+        >
+          ↓ Ниже
         </button>
       </div>
       <div
@@ -121,7 +162,15 @@
   </fieldset>
 </template>
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { useProductGroupMove } from "./useProductGroupMove";
+import {
+  defaultProductGroups,
+  orderedProductGroups,
+  moveProductGroup,
+  hasProductOverride,
+  keepProductRule,
+} from "../product-option-order";
 import CatalogChoice from "./CatalogChoice.vue";
 import type {
   CatalogData,
@@ -140,21 +189,69 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [rules: readonly ProductRule[]] }>();
 const expanded = ref("");
-const parent = computed(() =>
-  props.catalog.categories.find((c) => "category:" + c.id === props.categoryId),
-);
+const list = useTemplateRef<HTMLFieldSetElement>("list");
+const announcement = ref("");
+const { menu, drag, start, cancel, toggleMenu, rowStyle } =
+  useProductGroupMove(move);
 const inherited = computed(() =>
   props.catalog.categoryModifierGroups
-    .filter((link) => link.categoryId === parent.value?.id)
+    .filter((link) => link.categoryId === props.categoryId)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((link) => link.groupId),
 );
-const groups = computed(() =>
-  [...props.catalog.modifierGroups].sort(
-    (a, b) =>
-      Number(inherited.value.includes(b.id)) -
-      Number(inherited.value.includes(a.id)),
-  ),
+const defaults = computed(() =>
+  defaultProductGroups(inherited.value, props.rules),
 );
+const active = computed(() =>
+  orderedProductGroups(defaults.value, props.rules),
+);
+const groups = computed(() => {
+  const all = props.catalog.modifierGroups;
+  const positions = new Map(active.value.map((id, index) => [id, index]));
+
+  return [...all].sort(
+    (a, b) =>
+      (positions.get(a.id) ?? all.length) - (positions.get(b.id) ?? all.length),
+  );
+});
+
+function move(from: number, to: number) {
+  const group = groups.value[from];
+
+  if (
+    props.disabled ||
+    !group ||
+    to < 0 ||
+    to >= active.value.length ||
+    from === to
+  ) {
+    return;
+  }
+
+  cancel();
+  emit("change", moveProductGroup(props.rules, defaults.value, from, to));
+  announcement.value =
+    group.name + ", позиция " + (to + 1) + " из " + active.value.length;
+  void nextTick(() => {
+    const handle = list.value?.querySelectorAll<HTMLButtonElement>(".grip")[to];
+
+    handle?.focus({ preventScroll: true });
+    handle?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function onEscape(event: KeyboardEvent) {
+  if (drag.value || menu.value) {
+    event.stopPropagation();
+    event.preventDefault();
+    cancel();
+  }
+}
+
+function configure(id: string) {
+  cancel();
+  expanded.value = expanded.value === id ? "" : id;
+}
 
 const variants = computed(() => {
   const group = props.catalog.modifierGroups.find(
@@ -194,9 +291,7 @@ function single(g: CatalogModifierGroup) {
 }
 
 function enabled(id: string) {
-  const current = rule(id);
-
-  return current ? current.mode !== "exclude" : inherited.value.includes(id);
+  return active.value.includes(id);
 }
 
 function options(id: string) {
@@ -214,10 +309,7 @@ function invalid(g: CatalogModifierGroup) {
 function changed(id: string) {
   const r = rule(id);
 
-  return (
-    r &&
-    (r.options.length > 0 || r.required !== null || r.singleSelection !== null)
-  );
+  return r && hasProductOverride(r);
 }
 
 function origin(id: string) {
@@ -233,6 +325,7 @@ function origin(id: string) {
 }
 
 function resetAll() {
+  cancel();
   expanded.value = "";
   emit("change", []);
 }
@@ -241,30 +334,27 @@ function update(id: string, patch: Partial<ProductRule>) {
   const next: ProductRule = {
     mode: inherited.value.includes(id) ? "inherit" : "include",
     groupId: id,
+    sortOrder: undefined,
     required: null,
     singleSelection: null,
     options: [],
     ...rule(id),
     ...patch,
   };
-  const rules = props.rules.filter((r) => r.groupId !== id);
+  const rules = new Map(props.rules.map((r) => [r.groupId, r]));
 
-  if (
-    next.mode !== "inherit" ||
-    next.required !== null ||
-    next.singleSelection !== null ||
-    next.options.length
-  ) {
-    rules.push(next);
-  }
-
-  emit("change", rules);
+  rules.set(id, next);
+  emit("change", [...rules.values()].filter(keepProductRule));
 }
 
 function toggle(id: string) {
+  cancel();
   expanded.value = "";
   if (inherited.value.includes(id)) {
-    update(id, { mode: enabled(id) ? "exclude" : "inherit" });
+    update(id, {
+      mode: enabled(id) ? "exclude" : "inherit",
+      sortOrder: undefined,
+    });
   } else if (enabled(id)) {
     emit(
       "change",
@@ -319,6 +409,7 @@ function editPrice(o: CatalogOption, event: Event) {
 </script>
 <style scoped>
 .rules {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -344,6 +435,7 @@ function editPrice(o: CatalogOption, event: Event) {
   font-weight: 600;
 }
 .group {
+  position: relative;
   padding: 10px 14px;
   border: 1px solid var(--color-border);
   border-radius: 14px;
@@ -391,6 +483,60 @@ button {
 }
 .configure:hover {
   background: var(--catalog-hover);
+}
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.grip {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--compact-size);
+  margin-inline: -10px -6px;
+  min-height: var(--control-size);
+  color: var(--color-foreground-muted);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.grip svg {
+  width: 22px;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.grip:hover,
+.grip[aria-expanded="true"] {
+  color: var(--color-primary);
+  background: var(--catalog-hover);
+}
+.group.dragging {
+  z-index: 1;
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 18px #11132924;
+}
+.dragging .grip {
+  color: var(--color-primary);
+  cursor: grabbing;
+}
+.moves {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.moves button {
+  flex: 1;
+  background: var(--color-surface);
+  border: 1px solid var(--catalog-stroke);
+}
+.moves button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .reset {
   overflow-wrap: anywhere;
@@ -485,6 +631,9 @@ button {
   }
   .configure {
     padding-inline: 8px;
+  }
+  .configure span {
+    display: none;
   }
   .settings .price {
     width: 74px;

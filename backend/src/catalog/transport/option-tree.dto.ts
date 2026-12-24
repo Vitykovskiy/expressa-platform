@@ -39,6 +39,15 @@ export class ProductOptionChangeDto {
 }
 export class ProductOptionRuleDto {
   @ApiProperty({ format: "uuid" }) groupId!: string;
+  @ApiProperty({
+    type: "integer",
+    minimum: 0,
+    maximum: 2147483647,
+    required: false,
+    description:
+      "Unique position within this product. Unranked groups follow in category and inclusion order. Omit for excluded groups.",
+  })
+  sortOrder?: number;
   @ApiProperty({ enum: ["include", "exclude", "inherit"] }) mode!:
     "include" | "exclude" | "inherit";
   @ApiProperty({ type: Boolean, nullable: true }) required!: boolean | null;

@@ -27,7 +27,7 @@ import {
   checkoutStoreId,
   initialCheckoutAttemptState,
 } from "./checkout.store.constants";
-import { getCheckoutStoreDependencies } from "./checkout.store.dependencies";
+import { createIdempotencyKey } from "./checkout-idempotency";
 import type {
   CheckoutAttempt,
   CheckoutErrorCode,
@@ -153,7 +153,7 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
         submission.cartItems,
         submission.customerId,
       );
-      persistAttempt(this.attempt, submission.cartItems);
+      persistAttempt(this.attempt);
 
       return this.send(submission.accessToken);
     },
@@ -183,12 +183,8 @@ export const useCheckoutStore = defineStore(checkoutStoreId, {
       this.sessionRefreshRequired = false;
       this.unavailableCartItemIds = [];
 
-      const submitPromise = getCheckoutStoreDependencies()
-        .ordersApi.createOrder(
-          accessToken,
-          attempt.request,
-          attempt.idempotencyKey,
-        )
+      const submitPromise = this.$api.orders
+        .createOrder(accessToken, attempt.request, attempt.idempotencyKey)
         .then((order) => {
           if (this.attempt !== attempt) {
             return;
@@ -355,7 +351,7 @@ function createAttempt(
   request: CreateOrderRequest,
   cartItems: readonly CartItem[],
   customerId: string,
-  idempotencyKey = getCheckoutStoreDependencies().createIdempotencyKey(),
+  idempotencyKey = createIdempotencyKey(),
 ): CheckoutAttempt {
   return {
     customerId,
@@ -407,15 +403,10 @@ function matchesCart(
   }
 }
 
-function persistAttempt(
-  attempt: CheckoutAttempt,
-  cartItems: readonly CartItem[],
-): void {
-  const cartFingerprint = serializeCart(cartItems);
-
+function persistAttempt(attempt: CheckoutAttempt): void {
   const stored: StoredCheckoutAttempt = {
     customerId: attempt.customerId,
-    cartFingerprint,
+    cartFingerprint: attempt.cartSnapshot,
     idempotencyKey: attempt.idempotencyKey,
     expectedTotal: attempt.request.expectedTotal,
     comment: attempt.request.comment,
@@ -473,49 +464,33 @@ function isStoredCheckoutAttempt(
 function getAddressableIds(item: CartItem): string[] {
   return [
     item.productId,
-    ...(item.type === "PRICED" && item.selectedPriceChoice !== null
-      ? [item.selectedPriceChoice.id]
-      : []),
+    ...(item.priceChoiceId === undefined ? [] : [item.priceChoiceId]),
     ...item.selectedModifierOptions.map((option) => option.id),
   ];
 }
 
 function toCheckoutRequestItem(cartItem: CartItem): CreateOrderItem | null {
-  if (!canSubmitCartItem(cartItem)) {
+  if (
+    !isNonEmptyString(cartItem.productId) ||
+    !isPositiveInteger(cartItem.quantity) ||
+    !isNonNegativeInteger(cartItem.unitTotal) ||
+    (cartItem.priceChoiceId !== undefined &&
+      !isNonEmptyString(cartItem.priceChoiceId)) ||
+    !cartItem.selectedModifierOptions.every((option) =>
+      isNonEmptyString(option.id),
+    )
+  ) {
     return null;
   }
 
   return cartSelection(cartItem);
 }
 
-function canSubmitCartItem(item: CartItem): boolean {
-  if (item.type !== "PRICED" && item.type !== "OTHER") {
-    return false;
-  }
-
-  if (
-    !isNonEmptyString(item.productId) ||
-    !isPositiveInteger(item.quantity) ||
-    !isNonNegativeInteger(item.unitTotal) ||
-    item.lineTotal !== calculateCartLineTotal(item.unitTotal, item.quantity)
-  ) {
-    return false;
-  }
-
-  if (
-    !item.selectedModifierOptions.every((option) => isNonEmptyString(option.id))
-  ) {
-    return false;
-  }
-
-  return item.type === "PRICED"
-    ? item.selectedPriceChoice !== null &&
-        isNonEmptyString(item.selectedPriceChoice.id)
-    : true;
-}
-
 function getCartTotal(cartItems: readonly CartItem[]): number | null {
-  const total = cartItems.reduce((total, item) => total + item.lineTotal, 0);
+  const total = cartItems.reduce(
+    (total, item) => total + calculateCartLineTotal(item),
+    0,
+  );
 
   return isNonNegativeInteger(total) ? total : null;
 }

@@ -10,7 +10,7 @@ export const customerVuetifyColorAdapter = {
   info: "#1847E8",
   brand: "#1847E8",
   "brand-raised": "#1340D0",
-  "action-primary": "#FF5500",
+  "action-primary": "#CB4300",
   "text-on-brand": "#FFFFFF",
   "text-on-surface": "#0F2880",
   "text-muted-on-brand": "#BAC8F8",

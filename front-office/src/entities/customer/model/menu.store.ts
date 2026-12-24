@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 
 import { initialMenuState, menuStoreId } from "./menu.store.constants";
-import { getMenuApi } from "./menu.store.dependencies";
 import type { MenuState } from "./menu.store.types";
 
 export const useMenuStore = defineStore(menuStoreId, {
@@ -19,7 +18,7 @@ export const useMenuStore = defineStore(menuStoreId, {
       this.status = "loading";
       this.menu = null;
 
-      const loadPromise = getMenuApi()
+      const loadPromise = this.$api.menu
         .getMenu()
         .then((menu) => {
           this.menu = menu;

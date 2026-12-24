@@ -8,12 +8,12 @@ import type { CatalogSelectOption } from "./CatalogSelect.types";
 export interface CatalogDialogState {
   readonly open: boolean;
   readonly mode: "create" | "edit";
-  readonly summary: string | null;
   readonly pending: boolean;
   readonly canSave: boolean;
 }
 
 export interface CatalogCategoryDialogProps extends CatalogDialogState {
+  readonly summary: string | null;
   readonly draft: CatalogCategoryDraft;
   readonly options: readonly CatalogSelectOption[];
 }
@@ -27,7 +27,6 @@ export interface CatalogCategoryDialogEmits {
 
 export interface CatalogProductDialogProps extends CatalogDialogState {
   readonly catalog: CatalogData | null;
-  readonly isOption: boolean;
   readonly readImage: (
     imageId: string,
     signal: AbortSignal,
@@ -46,7 +45,7 @@ export interface CatalogProductDialogEmits {
 export interface CatalogDialogHeaderProps {
   readonly title: string;
   readonly titleId: string;
-  readonly summary: string | null;
+  readonly summary?: string | null;
   readonly editing: boolean;
   readonly pending: boolean;
   readonly deleteLabel: string;

@@ -11,7 +11,7 @@ export async function readProductRules(
   const { rows } = await client.query<CatalogRow>(
     `
  SELECT COALESCE(a.product_id,r.product_id) AS product_id, g.id AS group_id,
- a.product_id IS NOT NULL AS included,r.excluded,r.required,r.single_selection,
+ a.product_id IS NOT NULL AS included,r.excluded,r.required,r.single_selection,r.sort_order,
  o.id AS option_id,t.hidden,t.price_delta
  FROM product_modifier_groups a FULL JOIN product_modifier_rules r USING(product_id,group_id)
  JOIN modifier_groups g ON g.id=COALESCE(a.group_id,r.group_id) AND g.archived_at IS NULL
@@ -38,6 +38,7 @@ export async function readProductRules(
 
       rule = {
         groupId,
+        sortOrder: readNullableInteger(row, "sort_order") ?? undefined,
         mode: row.excluded === true ? "exclude" : assigned,
         required: row.required == null ? null : readBoolean(row, "required"),
         singleSelection:
@@ -127,13 +128,21 @@ export async function replaceProductRules(
 
     if (
       mode !== "include" ||
+      rule.sortOrder !== undefined ||
       required !== null ||
       singleSelection !== null ||
       rule.options.length
     ) {
       await client.query(
-        "INSERT INTO product_modifier_rules(product_id,group_id,excluded,required,single_selection) VALUES ($1,$2,$3,$4,$5)",
-        [id, groupId, mode === "exclude", required, singleSelection],
+        "INSERT INTO product_modifier_rules(product_id,group_id,excluded,required,single_selection,sort_order) VALUES ($1,$2,$3,$4,$5,$6)",
+        [
+          id,
+          groupId,
+          mode === "exclude",
+          required,
+          singleSelection,
+          rule.sortOrder ?? null,
+        ],
       );
     }
 

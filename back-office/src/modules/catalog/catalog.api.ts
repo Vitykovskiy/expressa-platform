@@ -153,9 +153,6 @@ async function sendCatalogCommand(
         case "group":
           path = `/api/v2/backoffice/catalog/modifier-groups/${id}`;
           break;
-        case "option":
-          path = `/api/v2/backoffice/catalog/modifier-groups/options/${id}`;
-          break;
         case "product":
           path = `/api/v3/backoffice/catalog/products/${id}`;
           break;
@@ -211,20 +208,6 @@ async function sendCatalogCommand(
         accessToken,
         signal,
         body,
-      });
-    }
-
-    case "save-option": {
-      const path =
-        "id" in command.target
-          ? `${SOURCE_MENU_ENDPOINT}/options/${encodeURIComponent(command.target.id)}`
-          : `${SOURCE_MENU_ENDPOINT}/option-groups/${encodeURIComponent(command.groupId)}/options`;
-
-      return requestApi(path, {
-        method,
-        accessToken,
-        signal,
-        body: { name: command.name, priceDelta: command.amount },
       });
     }
 
@@ -398,21 +381,6 @@ function matchesSavedCommand(
         }
 
         id = group.id;
-        break;
-      }
-
-      case "save-option": {
-        const option = parseOption(source);
-
-        if (
-          option.name !== command.name ||
-          option.priceDelta !== command.amount ||
-          option.groupId !== command.groupId
-        ) {
-          return false;
-        }
-
-        id = option.id;
         break;
       }
 

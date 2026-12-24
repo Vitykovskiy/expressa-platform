@@ -165,6 +165,6 @@ defineSlots<{
 
 .ui-btn[color="primary"] {
   color: var(--customer-text);
-  background: var(--customer-primary);
+  background: var(--customer-color-action-primary);
 }
 </style>

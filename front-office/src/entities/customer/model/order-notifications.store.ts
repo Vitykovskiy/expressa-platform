@@ -1,13 +1,16 @@
 import { defineStore } from "pinia";
 
 import {
-  createPushApi,
   decodeVapidPublicKey,
   type PushSubscriptionRequest,
 } from "@/shared/api/push.api";
-import type { LogoutPushSubscription } from "@/shared/api/auth.api.types";
+import {
+  getPushUnavailableState,
+  readBrowserPushSubscription,
+  toPushSubscription,
+} from "./browser-push-subscription";
 import { initialOrderNotificationsState } from "./order-notifications.store.constants";
-import { getOrderNotificationsDependencies } from "./order-notifications.store.dependencies";
+import { useSessionStore } from "./session.store";
 import type { OrderNotificationsState } from "./order-notifications.store.types";
 
 const operationLocks = new WeakSet<object>();
@@ -77,9 +80,8 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
               return;
             }
 
-            const dependencies = getOrderNotificationsDependencies();
-            const publicKey = await dependencies.readProtected((accessToken) =>
-              createPushApi(dependencies.apiClient).getPublicKey(accessToken),
+            const publicKey = await useSessionStore().readProtected(
+              (accessToken) => this.$api.push.getPublicKey(accessToken),
             );
 
             if (!this.owns(snapshot)) {
@@ -114,7 +116,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             return;
           }
 
-          const inspection = await inspectPushSubscription(subscription);
+          const inspection = await this.inspectPushSubscription(subscription);
 
           if (!this.owns(snapshot)) {
             return;
@@ -143,12 +145,10 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
         }
       });
     },
-    async readLogoutPushSubscription(): Promise<LogoutPushSubscription | null> {
-      if (!supportsPush()) {
-        return null;
-      }
-
-      return getBrowserSubscription();
+    inspectPushSubscription(subscription: PushSubscriptionRequest) {
+      return useSessionStore().readProtected((token) =>
+        this.$api.push.inspectSubscription(token, subscription),
+      );
     },
     async enable(): Promise<void> {
       if (this.operation !== null || operationLocks.has(this)) {
@@ -210,15 +210,13 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             throw new Error("Push subscription changed before transfer.");
           }
 
-          const { apiClient, requireAccessToken } =
-            getOrderNotificationsDependencies();
-          const accessToken = await requireAccessToken();
+          const accessToken = await useSessionStore().requireAccessToken();
 
           if (!this.owns(snapshot)) {
             return;
           }
 
-          const response = await createPushApi(apiClient).associateSubscription(
+          const response = await this.$api.push.associateSubscription(
             accessToken,
             {
               action,
@@ -263,7 +261,7 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
           }
 
           try {
-            const inspection = await inspectPushSubscription(subscription);
+            const inspection = await this.inspectPushSubscription(subscription);
 
             if (!this.owns(snapshot)) {
               return;
@@ -316,15 +314,13 @@ export const useOrderNotificationsStore = defineStore("order-notifications", {
             snapshot.accountId !== null &&
             snapshot.version !== null
           ) {
-            const { apiClient, requireAccessToken } =
-              getOrderNotificationsDependencies();
-            const accessToken = await requireAccessToken();
+            const accessToken = await useSessionStore().requireAccessToken();
 
             if (!this.owns(snapshot)) {
               return;
             }
 
-            await createPushApi(apiClient).deleteAssociation(accessToken, {
+            await this.$api.push.deleteAssociation(accessToken, {
               expectedVersion: snapshot.version,
               subscription,
             });
@@ -411,62 +407,4 @@ async function runWithOperationLock(
   } finally {
     operationLocks.delete(store);
   }
-}
-
-function supportsPush(): boolean {
-  return (
-    window.isSecureContext &&
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window
-  );
-}
-
-function getPushUnavailableState(): "unsupported" | "denied" | null {
-  if (!supportsPush()) {
-    return "unsupported";
-  }
-
-  return Notification.permission === "denied" ? "denied" : null;
-}
-
-function inspectPushSubscription(subscription: PushSubscriptionRequest) {
-  const dependencies = getOrderNotificationsDependencies();
-
-  return dependencies.readProtected((token) =>
-    createPushApi(dependencies.apiClient).inspectSubscription(
-      token,
-      subscription,
-    ),
-  );
-}
-
-async function getBrowserSubscription(): Promise<PushSubscriptionRequest | null> {
-  const subscription = await readBrowserPushSubscription();
-
-  return subscription === null ? null : toPushSubscription(subscription);
-}
-
-async function readBrowserPushSubscription(): Promise<PushSubscription | null> {
-  const registration = await navigator.serviceWorker.getRegistration();
-
-  return (await registration?.pushManager?.getSubscription()) ?? null;
-}
-
-function toPushSubscription(value: PushSubscription): PushSubscriptionRequest {
-  const p256dh = value.getKey("p256dh");
-  const auth = value.getKey("auth");
-
-  if (p256dh === null || auth === null) {
-    throw new Error("Push subscription has no keys.");
-  }
-
-  return {
-    endpoint: value.endpoint,
-    keys: { auth: toBase64(auth), p256dh: toBase64(p256dh) },
-  };
-}
-
-function toBase64(value: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(value)));
 }

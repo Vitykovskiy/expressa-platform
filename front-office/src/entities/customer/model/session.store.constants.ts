@@ -7,7 +7,6 @@ export const sessionStatuses = {
 } as const;
 
 export const sessionMessages = {
-  dependenciesNotConfigured: "Зависимости сессии не настроены.",
   expiredOtpCode: "Срок действия кода истёк. Запросите новый код.",
   invalidOtpCode: "Неверный код. Проверьте цифры в СМС.",
   otpRateLimited: "Подождите, прежде чем запрашивать код снова.",

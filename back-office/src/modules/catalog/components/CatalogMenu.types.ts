@@ -1,6 +1,5 @@
 import type { MenuLists, ProductCategory } from "../catalog.mapper.types";
 import type { OperationsReadFailure } from "../../../shared/ui/operations/OperationsScreenState.types";
-import type { CatalogItemIdentity } from "../catalog.types";
 
 export interface CatalogMenuProps extends MenuLists {
   readonly loading: boolean;
@@ -14,7 +13,7 @@ export interface CatalogMenuEmits {
   createProduct: [id: string];
   editCategory: [id: string];
   editOptionGroup: [id: string];
-  editProduct: [target: CatalogItemIdentity];
+  editProduct: [id: string];
   retry: [];
   scrollTop: [];
 }

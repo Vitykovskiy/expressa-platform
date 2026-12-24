@@ -17,8 +17,9 @@ type CartScreenBaseProps = {
   requiresPhoneConfirmation?: boolean;
   items: CartItem[];
   unavailableItemIds?: string[];
-  optionsRequiredItemIds?: string[];
+  optionHints?: ReadonlyMap<string, string>;
   sizeRequiredItemIds?: string[];
+  reviewChanges?: boolean;
 };
 
 type CartScreenReconfirmationProps = CartScreenBaseProps & {

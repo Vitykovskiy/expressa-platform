@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 
 import { useCartStore } from "@/entities/customer/model/cart.store";
-import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
+import { readLogoutPushSubscription } from "./browser-push-subscription";
 import { ApiError } from "@/shared/api/client";
 import { networkErrorCode } from "@/shared/api/client.constants";
 import { authStatuses } from "@/shared/api/auth.api.constants";
@@ -20,7 +20,6 @@ import {
   sessionMessages,
   sessionStatuses,
 } from "./session.store.constants";
-import { getSessionDependencies } from "./session.store.dependencies";
 import type {
   CustomerSessionProfile,
   OtpRequestState,
@@ -62,9 +61,25 @@ export const useSessionStore = defineStore("session", {
     },
   },
   actions: {
-    async completeRegistration(
+    completeRegistration(
       name: string,
       complete: CompleteCustomerRegistration,
+      isLive: ProtectedReadLiveness,
+    ): Promise<boolean> {
+      return this.saveCustomerName("register", name, complete, isLive);
+    },
+    updateName(name: string, isLive: ProtectedReadLiveness): Promise<boolean> {
+      return this.saveCustomerName(
+        "rename",
+        name.trim(),
+        this.$api.auth.updateName,
+        isLive,
+      );
+    },
+    async saveCustomerName(
+      operation: "register" | "rename",
+      name: string,
+      save: CompleteCustomerRegistration,
       isLive: ProtectedReadLiveness,
     ): Promise<boolean> {
       if (this.registrationPending || logoutPromises.has(this)) {
@@ -73,11 +88,16 @@ export const useSessionStore = defineStore("session", {
 
       const user = this.currentProfile;
 
-      if (user === null || this.accessToken === null) {
+      if (
+        user === null ||
+        this.accessToken === null ||
+        !name.trim() ||
+        (operation === "rename" && !user.registered)
+      ) {
         throw new Error(sessionMessages.completeRegistration);
       }
 
-      if (user.registered) {
+      if (user.registered && operation === "register") {
         return true;
       }
 
@@ -92,7 +112,7 @@ export const useSessionStore = defineStore("session", {
           return false;
         }
 
-        const registered = await complete(accessToken, name);
+        const registered = await save(accessToken, name);
 
         if (!this.ownsProtectedRead(generation, user.id)) {
           return false;
@@ -105,7 +125,9 @@ export const useSessionStore = defineStore("session", {
           registered.phoneE164 !== user.phoneE164 ||
           registered.name === null ||
           registered.customer === null ||
-          (user.name !== null && registered.name !== user.name)
+          (operation === "rename"
+            ? registered.name !== name
+            : user.name !== null && registered.name !== user.name)
         ) {
           throw new Error(sessionMessages.completeRegistration);
         }
@@ -174,7 +196,7 @@ export const useSessionStore = defineStore("session", {
         : this.hasUsableOtp(phone, now);
     },
     resumeOtp(phone: string): boolean {
-      const now = getSessionDependencies().now();
+      const now = Date.now();
 
       if (logoutPromises.has(this) || !this.canEnterOtp(phone, now)) {
         return false;
@@ -197,16 +219,13 @@ export const useSessionStore = defineStore("session", {
       this.errorMessage = null;
 
       try {
-        const metadata = await getSessionDependencies().authApi.requestOtp(
-          phoneKey,
-          intent,
-        );
+        const metadata = await this.$api.auth.requestOtp(phoneKey, intent);
 
         if (this.generation !== generation || this.otpRequestId !== requestId) {
           return;
         }
 
-        const requestedAt = getSessionDependencies().now();
+        const requestedAt = Date.now();
 
         this.pendingPhone = phone;
         this.otpRequests = {
@@ -230,7 +249,7 @@ export const useSessionStore = defineStore("session", {
           error.code === sessionErrorCodes.otpRateLimited &&
           error.retryAfterSeconds !== null
         ) {
-          const requestedAt = getSessionDependencies().now();
+          const requestedAt = Date.now();
 
           this.otpRequests = {
             ...this.otpRequests,
@@ -277,7 +296,7 @@ export const useSessionStore = defineStore("session", {
 
       try {
         const accessSession = await this.requestAccessSession(() =>
-          getSessionDependencies().authApi.verifyOtp(phone, code),
+          this.$api.auth.verifyOtp(phone, code),
         );
 
         await this.authenticate(accessSession, generation);
@@ -339,10 +358,9 @@ export const useSessionStore = defineStore("session", {
           });
         }
 
-        const pushSubscription =
-          await useOrderNotificationsStore().readLogoutPushSubscription();
+        const pushSubscription = await readLogoutPushSubscription();
 
-        await getSessionDependencies().authApi.logout(pushSubscription);
+        await this.$api.auth.logout(pushSubscription);
       } catch (error) {
         if (this.generation === generation) {
           this.errorMessage = getErrorMessage(null, error);
@@ -370,7 +388,7 @@ export const useSessionStore = defineStore("session", {
 
       try {
         const accessSession = await this.requestAccessSession(() =>
-          getSessionDependencies().authApi.refresh(),
+          this.$api.auth.refresh(),
         );
 
         await this.authenticate(accessSession, generation);
@@ -396,10 +414,11 @@ export const useSessionStore = defineStore("session", {
         return;
       }
 
-      const { authApi, now } = getSessionDependencies();
-      const expiresAt = now() + session.expiresInSeconds * 1000;
+      const expiresAt = Date.now() + session.expiresInSeconds * 1000;
       const previous = this.currentUser;
-      const currentUser = await authApi.getCurrentUser(session.accessToken);
+      const currentUser = await this.$api.auth.getCurrentUser(
+        session.accessToken,
+      );
 
       if (this.generation !== generation) {
         return;
@@ -421,7 +440,7 @@ export const useSessionStore = defineStore("session", {
       const completedDuringRefresh =
         activeProfile !== previous && activeProfile?.registered === true;
 
-      if (currentUser.customer !== null || !completedDuringRefresh) {
+      if (!completedDuringRefresh) {
         this.currentUser = toCustomerSessionProfile(currentUser);
       }
 
@@ -461,16 +480,17 @@ export const useSessionStore = defineStore("session", {
         this.accessTokenExpiresAt = 0;
       }
 
-      const { now } = getSessionDependencies();
-
-      if (this.restorePromise !== null || this.accessTokenExpiresAt <= now()) {
+      if (
+        this.restorePromise !== null ||
+        this.accessTokenExpiresAt <= Date.now()
+      ) {
         await this.bootstrap();
       }
 
       if (
         !this.ownsProtectedRead(generation, accountId) ||
         this.accessToken === null ||
-        this.accessTokenExpiresAt <= now()
+        this.accessTokenExpiresAt <= Date.now()
       ) {
         throw new Error(sessionMessages.restore);
       }

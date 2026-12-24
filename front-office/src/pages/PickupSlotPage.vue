@@ -7,6 +7,8 @@
     :intake-closed="intakeClosed"
     :day-label="dayLabel"
     :reconfirmed-total-rub="checkout.reconfirmedTotal"
+    :confirm-total="checkout.status === checkoutStatuses.reconfirmationRequired"
+    :conflict="conflict"
     :busy="busy"
     :locked="locked"
     :can-submit="canSubmit"
@@ -58,7 +60,7 @@ const session = useSessionStore();
 const cart = useCartStore();
 const menu = useMenuStore();
 const checkout = useCheckoutStore();
-const { notify } = useCustomerNotifications();
+const { notifyError } = useCustomerNotifications();
 let mounted = true;
 const preparationPending = shallowRef(false);
 const busy = computed(
@@ -165,6 +167,21 @@ const hasPickupConflict = computed(
     checkout.errorCode === checkoutErrorCodes.pickupUnavailable ||
     checkout.errorCode === checkoutErrorCodes.capacityUnavailable,
 );
+const conflict = computed(() => {
+  if (
+    !hasPickupConflict.value ||
+    selection.value !== null ||
+    message.value ||
+    loading.value ||
+    readFailed.value
+  ) {
+    return null;
+  }
+
+  return checkout.errorCode === checkoutErrorCodes.pickupUnavailable
+    ? checkoutMessages.pickupUnavailable
+    : "Не удалось подобрать время. Выберите его из списка.";
+});
 
 onMounted(async () => {
   if (cart.items.length === 0) {
@@ -234,7 +251,7 @@ async function submit(): Promise<void> {
       }
     } catch {
       if (ownsCheckout()) {
-        notify(checkoutMessages.retryFailed, "error");
+        notifyError(checkoutMessages.retryFailed);
       }
 
       return;
@@ -248,7 +265,7 @@ async function submit(): Promise<void> {
   }
 
   if (session.status !== "authenticated" || session.accessToken === null) {
-    notify(checkoutMessages.retryFailed, "error");
+    notifyError(checkoutMessages.retryFailed);
 
     return;
   }
@@ -259,7 +276,7 @@ async function submit(): Promise<void> {
 
   if (isNewAttempt) {
     if (menu.menu === null) {
-      notify(checkoutMessages.menuReadFailed, "error");
+      notifyError(checkoutMessages.menuReadFailed);
 
       return;
     }
@@ -268,23 +285,11 @@ async function submit(): Promise<void> {
       (category) => category.products,
     );
 
-    if (cart.hasOversizedPosition) {
+    if (
+      cart.hasOversizedPosition ||
+      getCartConfigurationProblems(cart.items, products).length
+    ) {
       await router.push(routePaths.cart);
-      notify(checkoutMessages.reducePositionQuantity, "warning");
-
-      return;
-    }
-
-    const [invalid] = getCartConfigurationProblems(cart.items, products);
-
-    if (invalid) {
-      await router.push(routePaths.cart);
-      notify(
-        invalid.problem === "options-required"
-          ? checkoutMessages.chooseRequiredOptions
-          : checkoutMessages.itemUnavailable,
-        "warning",
-      );
 
       return;
     }
@@ -298,7 +303,7 @@ async function submit(): Promise<void> {
     accessToken = await session.requireAccessToken();
   } catch {
     if (ownsCheckout()) {
-      notify(checkoutMessages.retryFailed, "error");
+      notifyError(checkoutMessages.retryFailed);
     }
 
     return;
@@ -346,32 +351,23 @@ async function submit(): Promise<void> {
   }
 
   if (hasPickupConflict.value) {
-    const conflictMessage = checkout.errorMessage;
-
     await pickup.recoverConflict(requestedStart);
-    if (mounted && !readFailed.value && conflictMessage !== null) {
-      notify(conflictMessage, "warning");
-    }
 
     return;
   }
 
   if (checkout.errorCode === checkoutErrorCodes.itemUnavailable) {
-    const message = checkout.errorMessage ?? checkoutMessages.itemUnavailable;
-
     await router.replace(routePaths.cart);
-    notify(message, "error");
 
     return;
   }
 
-  if (checkout.errorMessage !== null) {
-    notify(
-      checkout.errorMessage,
-      checkout.status === checkoutStatuses.reconfirmationRequired
-        ? "warning"
-        : "error",
-    );
+  if (
+    checkout.errorMessage !== null &&
+    checkout.status !== checkoutStatuses.reconfirmationRequired &&
+    checkout.errorCode !== checkoutErrorCodes.intakeClosed
+  ) {
+    notifyError(checkout.errorMessage);
   }
 }
 

@@ -72,17 +72,11 @@ import { SessionGuard } from "./transport/session.guard";
     },
     {
       provide: CompleteCustomerRegistrationUseCase,
-      inject: [
-        GetCurrentUserUseCase,
-        customerRegistrationRepositoryPort,
-        clockPort,
-      ],
+      inject: [GetCurrentUserUseCase, customerRegistrationRepositoryPort],
       useFactory: (
         identities: GetCurrentUserUseCase,
         repository: CustomerRegistrationRepository,
-        clock: Clock,
-      ) =>
-        new CompleteCustomerRegistrationUseCase(identities, repository, clock),
+      ) => new CompleteCustomerRegistrationUseCase(identities, repository),
     },
     {
       provide: authRepositoryPort,

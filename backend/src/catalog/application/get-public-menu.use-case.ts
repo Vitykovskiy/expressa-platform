@@ -1,7 +1,5 @@
 import type {
   CatalogCategoryCandidate,
-  CatalogCategoryModifierGroupCandidate,
-  CatalogModifierGroupCandidate,
   CatalogModifierOptionCandidate,
   CatalogV3ProductCandidate,
   PublicMenuModifierGroup,
@@ -27,27 +25,50 @@ export class GetPublicMenuUseCase {
     optionTree = true,
   ): Promise<PublicMenuV3> {
     const candidates = await this.repository.findV3Candidates();
-    const activeGroups = new Map(
-      candidates.modifierGroups
-        .filter(isPublishedCatalogEntity)
-        // Старые клиенты автоматически выбирают первую опцию, в том числе платную.
-        .filter(
-          (group) =>
-            optionLists ||
-            group.displayMode !== "picker" ||
-            group.minSelect > 0,
-        )
-        .map((group) => [
-          (group.productId ?? "") + group.id,
-          createModifierGroup(group, candidates.modifierOptions, optionTree),
-        ]),
-    );
+    const groupsByProduct = new Map<string, PublicMenuModifierGroup[] | null>();
+
+    for (const candidate of candidates.modifierGroups) {
+      const productId = candidate.productId;
+      // Старые клиенты автоматически выбирают первую опцию, в том числе платную.
+      const hiddenPicker =
+        !optionLists &&
+        candidate.displayMode === "picker" &&
+        candidate.minSelect === 0;
+
+      if (!isPublishedCatalogEntity(candidate) || hiddenPicker) {
+        continue;
+      }
+
+      const groups = groupsByProduct.get(productId);
+
+      if (groups === null) {
+        continue;
+      }
+
+      const group = createModifierGroup(
+        candidate,
+        candidates.modifierOptions,
+        optionTree,
+      );
+
+      if (group === null) {
+        // Товар с некорректной группой нельзя предложить покупателю.
+        groupsByProduct.set(productId, null);
+      } else if (group.options.length) {
+        const productGroups = groups ?? [];
+
+        productGroups.push(group);
+        groupsByProduct.set(productId, productGroups);
+      }
+    }
 
     return {
       acceptsNewOrders: candidates.acceptsNewOrders,
       categories: candidates.categories
         .filter(isPublishedCatalogEntity)
-        .map((category) => createV3Category(category, candidates, activeGroups))
+        .map((category) =>
+          createV3Category(category, candidates, groupsByProduct),
+        )
         .filter((category) => category.products.length > 0),
     };
   }
@@ -56,12 +77,8 @@ export class GetPublicMenuUseCase {
 function createV3Category(
   category: CatalogCategoryCandidate,
   candidates: PublicMenuV3Candidates,
-  activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
+  groupsByProduct: ReadonlyMap<string, PublicMenuModifierGroup[] | null>,
 ) {
-  const assignments = candidates.categoryModifierGroups.filter(
-    (item) => item.categoryId === category.id,
-  );
-
   return {
     id: category.id,
     name: category.name,
@@ -70,15 +87,11 @@ function createV3Category(
       .filter((product) => product.categoryId === category.id)
       .filter(isPublishedCatalogEntity)
       .flatMap<PublicMenuV3Product>((product) => {
-        const groups = getProductModifierGroups(
-          product.id,
-          assignments,
-          activeGroups,
-        );
+        const groups = groupsByProduct.get(product.id);
 
         return groups === null
           ? []
-          : createV3Product(product, candidates, groups);
+          : createV3Product(product, candidates, groups ?? []);
       }),
   };
 }
@@ -129,8 +142,8 @@ function createV3Product(
 }
 
 function createModifierGroup(
-  group: CatalogModifierGroupCandidate,
-  options: CatalogModifierOptionCandidate[],
+  group: PublicMenuV3Candidates["modifierGroups"][number],
+  options: PublicMenuV3Candidates["modifierOptions"],
   optionTree: boolean,
 ): PublicMenuModifierGroup | null {
   const publicOptions = options
@@ -152,49 +165,17 @@ function createModifierGroup(
     sections: optionTree ? group.sections : undefined,
   };
 
-  return isValidModifierGroup(publicGroup) ? publicGroup : null;
-}
-
-function getProductModifierGroups(
-  productId: string,
-  assignments: CatalogCategoryModifierGroupCandidate[],
-  activeGroups: ReadonlyMap<string, PublicMenuModifierGroup | null>,
-): PublicMenuModifierGroup[] | null {
-  const groups: PublicMenuModifierGroup[] = [];
-
-  for (const assignment of assignments) {
-    if (
-      assignment.productId !== undefined &&
-      assignment.productId !== productId
-    ) {
-      continue;
-    }
-
-    const group = activeGroups.get(
-      (assignment.productId ?? "") + assignment.groupId,
-    );
-
-    if (group === undefined) {
-      continue;
-    }
-
-    if (
-      group === null ||
-      (!group.sections && !hasRequiredModifierDefaults(group, group.options))
-    ) {
-      return null;
-    }
-
-    if (group.options.filter((o) => o.isAvailable).length < group.minSelect) {
-      return null;
-    }
-
-    if (group.options.length) {
-      groups.push(group);
-    }
+  if (
+    !isValidModifierGroup(publicGroup) ||
+    (!publicGroup.sections &&
+      !hasRequiredModifierDefaults(publicGroup, publicOptions)) ||
+    publicOptions.filter((option) => option.isAvailable).length <
+      group.minSelect
+  ) {
+    return null;
   }
 
-  return groups;
+  return publicGroup;
 }
 
 function isPublishedCatalogEntity(candidate: {

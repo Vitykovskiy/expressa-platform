@@ -22,13 +22,7 @@ export class TransitionOrderUseCase {
       order.stage === "READY" ||
       order.stage === "ISSUED"
     ) {
-      sendOrderNotification(this.push, {
-        recipient: "customer",
-        orderId: order.id,
-        number: order.number,
-        stage: order.stage,
-        customerId: order.customer.id,
-      });
+      sendOrderNotification(this.push, order.id);
     }
 
     return order;
