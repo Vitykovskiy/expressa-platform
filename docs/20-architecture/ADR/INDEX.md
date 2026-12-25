@@ -34,3 +34,4 @@ scope: system
 - [ADR-019: раздельные аккаунты клиентов и сотрудников](ADR-019-separate-customer-and-staff-accounts.md) — заменяет общую учётную запись из ADR-017.
 - [ADR-020. Постоянные базы development и staging](ADR-020-persistent-deployment.md) — принятие существующей базы, миграции и восстановление.
 - [ADR-021. Очередь уведомлений о заказах](ADR-021-order-push-queue.md) — сохранение событий и повторная отправка по подпискам.
+- [ADR-022. Единая версия Expressa](ADR-022-unified-release-version.md) — общий номер выпуска для клиента, админки и сервера.
