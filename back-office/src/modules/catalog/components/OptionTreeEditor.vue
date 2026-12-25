@@ -1,137 +1,185 @@
 <template>
-  <div class="tree" role="group" aria-label="Опции">
-    <div class="titles">
+  <div
+    ref="tree"
+    class="tree"
+    role="group"
+    aria-label="Опции"
+    @keydown.esc="closeMoveMenu"
+  >
+    <div class="toolbar">
+      <h3>Варианты</h3>
       <OptionTreeActions :parent="null" :disabled="disabled" @add="add" />
-      <span v-if="rows.length">Доплата, ₽</span>
     </div>
-    <OptionTreeLevel
-      :groups="groups"
-      :parent="null"
-      :depth="0"
-      :disabled="disabled"
-      @add="add"
-    >
-      <template #default="{ node: n }">
-        <div
-          class="entry"
-          :class="{
-            folder: n.kind === 'section',
-            'drop-before': over === n.key && placement === 'before',
-            'drop-in': over === n.key && placement === 'inside',
-            'drop-after': over === n.key && placement === 'after',
-          }"
-          @dragover.prevent="target($event, n)"
-          @drop.prevent="drop(n)"
+    <div class="frame">
+      <table aria-label="Опции и группы">
+        <thead>
+          <tr>
+            <th scope="col" class="name-heading">Название</th>
+            <th scope="col" class="amount"><span>Доплата, ₽</span></th>
+            <th class="action" aria-label="Действия" scope="col" />
+          </tr>
+        </thead>
+        <tbody v-if="!visibleRows.length">
+          <tr>
+            <td class="empty" colspan="3">Нет опций</td>
+          </tr>
+        </tbody>
+        <tbody
+          v-for="row in visibleRows"
+          :id="'option-item-' + row.node.key"
+          :key="row.node.key"
+          :class="rowClasses(row)"
         >
-          <div class="fields">
-            <button
-              v-if="canMove(n)"
-              type="button"
-              class="catalog-icon-button drag"
-              :draggable="!disabled"
-              :disabled="disabled"
-              :aria-label="'Переместить ' + (n.name || 'строку')"
-              :aria-expanded="moveKey === n.key"
-              title="Перетащить или выбрать положение"
-              @dragstart="start($event, n)"
-              @dragend="end"
-              @click="moveKey = moveKey === n.key ? '' : n.key"
-            >
-              <svg viewBox="0 0 22 22" aria-hidden="true">
-                <path d="M8 5h.1M14 5h.1M8 11h.1M14 11h.1M8 17h.1M14 17h.1" />
-              </svg>
-            </button>
-            <div class="name">
-              <svg
-                v-if="n.kind === 'section'"
-                class="folder-icon"
-                viewBox="0 0 22 20"
-                aria-label="Группа"
-              >
-                <path d="M2 5q0-2 2-2h5l2 3h7q2 0 2 2v8q0 1-2 1H4q-2 0-2-2Z" />
-              </svg>
-              <input
-                :id="'node-' + n.key"
-                class="catalog-input"
-                :value="n.name"
-                :aria-label="
-                  n.kind === 'section' ? 'Название группы' : 'Название опции'
-                "
-                :placeholder="
-                  n.kind === 'section' ? 'Название группы' : 'Название опции'
-                "
-                required
-                :disabled="disabled"
-                @blur="newKey = ''"
-                @input="patch(n, { name: fieldValue($event) })"
+          <tr class="entry">
+            <td class="label">
+              <span
+                v-if="target?.lineKey === row.node.key"
+                class="insertion"
+                :class="target.side"
+                :style="{ '--depth': target.depth }"
+                aria-hidden="true"
               />
-            </div>
-            <input
-              class="catalog-input price"
-              :value="n.price"
-              :aria-label="'Доплата за ' + (n.name || 'новую строку')"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              :placeholder="inheritedPrice(nodes, n)"
-              :title="
-                n.parentId
-                  ? 'Оставьте пустым для цены группы'
-                  : 'Доплата в рублях'
-              "
-              :disabled="disabled"
-              @input="patch(n, { price: fieldValue($event) })"
-            />
-            <button
-              type="button"
-              class="catalog-icon-button remove"
-              :disabled="disabled"
-              :aria-label="
-                n.kind === 'section'
-                  ? 'Разгруппировать ' + (n.name || 'группу')
-                  : 'Убрать ' + (n.name || 'строку')
-              "
-              :title="n.kind === 'section' ? 'Разгруппировать' : 'Убрать опцию'"
-              @click="remove(n)"
-            >
-              <svg aria-hidden="true" viewBox="0 0 22 22">
-                <path d="m5.5 5.5 11 11m0-11-11 11" />
-              </svg>
-            </button>
-          </div>
-          <div v-if="moveKey === n.key && canMove(n)" class="move">
-            <template v-if="sibling(n, -1) || sibling(n, 1)">
-              <button
-                type="button"
-                :disabled="disabled || !sibling(n, -1)"
-                @click="shift(n, -1)"
+              <OptionTreeLevel
+                :row="row"
+                :disabled="disabled"
+                @toggle="toggleGroup(row.node.key)"
+                @blur="newKey = ''"
+                @change="patch(row.node, { name: $event })"
               >
-                ↑ Выше
-              </button>
+                <template #grip>
+                  <button
+                    v-if="canMove(row.node)"
+                    type="button"
+                    class="catalog-icon-button drag"
+                    :disabled="disabled"
+                    :aria-label="'Переместить ' + (row.node.name || 'строку')"
+                    :aria-expanded="moveKey === row.node.key"
+                    title="Перетащить или выбрать положение"
+                    @pointerdown="start($event, row.node)"
+                    @click="toggleMenu($event, row.node.key)"
+                    @keydown.up.prevent="shift(row.node, -1)"
+                    @keydown.down.prevent="shift(row.node, 1)"
+                    @keydown.left.prevent="moveOut(row.node)"
+                  >
+                    <svg viewBox="0 0 22 22" aria-hidden="true">
+                      <path
+                        d="M8 5h.1M14 5h.1M8 11h.1M14 11h.1M8 17h.1M14 17h.1"
+                      />
+                    </svg>
+                  </button>
+
+                  <span v-else class="grip-space" aria-hidden="true" />
+                </template>
+              </OptionTreeLevel>
+            </td>
+            <td class="amount">
+              <input
+                :id="'price-' + row.node.key"
+                class="catalog-input price"
+                :value="row.node.price"
+                :aria-label="
+                  (row.node.kind === 'section'
+                    ? 'Доплата группы '
+                    : 'Доплата за ') +
+                  (row.node.name || 'новую строку') +
+                  ', ₽'
+                "
+                inputmode="numeric"
+                pattern="[0-9]*"
+                :placeholder="row.inheritedPrice"
+                :title="row.priceHint"
+                :aria-describedby="
+                  row.priceHint ? 'hint-' + row.node.key : undefined
+                "
+                :disabled="disabled"
+                @input="patch(row.node, { price: fieldValue($event) })"
+              />
+              <span v-if="row.priceHint" :id="'hint-' + row.node.key" hidden>{{
+                row.priceHint
+              }}</span>
+            </td>
+            <td class="action">
+              <OptionTreeActions
+                v-if="row.node.kind === 'section'"
+                :parent="row.node"
+                :disabled="disabled"
+                @add="add"
+                @ungroup="remove"
+              />
               <button
+                v-else
                 type="button"
-                :disabled="disabled || !sibling(n, 1)"
-                @click="shift(n, 1)"
+                class="catalog-icon-button remove"
+                :disabled="disabled"
+                :aria-label="'Убрать ' + (row.node.name || 'строку')"
+                title="Убрать опцию"
+                @click="remove(row.node)"
               >
-                ↓ Ниже
+                <svg aria-hidden="true" viewBox="0 0 22 22">
+                  <path d="m5.5 5.5 11 11m0-11-11 11" />
+                </svg>
               </button>
-            </template>
-            <CatalogSelect
-              v-if="destinations.length > 1"
-              class="move-select"
-              label="Переместить в группу"
-              hide-label
-              :disabled="disabled"
-              :model-value="n.parentId ?? ''"
-              :options="destinations"
-              @update:model-value="move(n, $event || null)"
-            />
-          </div>
-        </div>
-      </template>
-    </OptionTreeLevel>
-    <p v-if="nodes.some((n) => n.parentId)" class="help">
-      Пустое поле — доплата группы, 0 — бесплатно.
-    </p>
+            </td>
+          </tr>
+          <tr v-if="moveKey === row.node.key && canMove(row.node)">
+            <td colspan="3">
+              <div class="move">
+                <button
+                  v-if="row.node.parentId"
+                  class="outdent"
+                  type="button"
+                  :disabled="disabled"
+                  @click="moveOut(row.node)"
+                >
+                  ← Из группы
+                </button>
+                <template v-if="sibling(row.node, -1) || sibling(row.node, 1)">
+                  <button
+                    type="button"
+                    :disabled="disabled || !sibling(row.node, -1)"
+                    @click="shift(row.node, -1)"
+                  >
+                    ↑ Выше
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="disabled || !sibling(row.node, 1)"
+                    @click="shift(row.node, 1)"
+                  >
+                    ↓ Ниже
+                  </button>
+                </template>
+                <CatalogSelect
+                  v-if="
+                    destinations.some(
+                      (d) => d.value && d.value !== row.node.parentId,
+                    )
+                  "
+                  class="move-select"
+                  label="Переместить в группу"
+                  hide-label
+                  :disabled="disabled"
+                  :model-value="row.node.parentId ?? ''"
+                  :options="destinations"
+                  @update:model-value="
+                    move(row.node, { parentId: $event || null, beforeId: null })
+                  "
+                />
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div
+      v-if="dragged"
+      class="preview"
+      :style="{ top: previewTop + 'px' }"
+      aria-hidden="true"
+    >
+      <strong>{{ dragged.name || "Новая строка" }}</strong>
+      <span>{{ target?.description ?? "Без изменений" }}</span>
+    </div>
     <CatalogSelect
       v-if="defaultOptions.length > 1"
       class="default"
@@ -146,8 +194,9 @@
     </p>
   </div>
 </template>
+
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import {
   parents,
   orderedNodes,
@@ -157,8 +206,11 @@ import {
 } from "../option-tree";
 import CatalogSelect from "./CatalogSelect.vue";
 import OptionTreeLevel from "./OptionTreeLevel.vue";
+import { visibleOptionRows } from "./option-tree-placement";
 import OptionTreeActions from "./OptionTreeActions.vue";
+import { useOptionTreeDrag } from "./useOptionTreeDrag";
 import type { OptionNode } from "../option-tree.types";
+import type { OptionPlacement, OptionTreeRow } from "./OptionTreeLevel.types";
 
 const props = defineProps<{
   nodes: readonly OptionNode[];
@@ -166,8 +218,15 @@ const props = defineProps<{
   required: boolean;
 }>();
 const emit = defineEmits<{ change: [nodes: readonly OptionNode[]] }>();
+const tree = useTemplateRef<HTMLElement>("tree");
+const collapsed = ref(new Set<string>());
 const groups = computed(() => groupNodesByParent(props.nodes));
 const rows = computed(() => orderedNodes(props.nodes));
+const visibleRows = computed(() =>
+  visibleOptionRows(groups.value, collapsed.value).map(withInheritedPrice),
+);
+const { dragged, target, previewTop, start, toggleMenu, moveKey } =
+  useOptionTreeDrag(tree, visibleRows, groups, move);
 const error = computed(() => nodeError(props.nodes, props.required));
 
 function freeOption(n: OptionNode, nodes: readonly OptionNode[]) {
@@ -189,8 +248,6 @@ const editingNewRow = computed(() => {
 
   return row && (!row.name.trim() || row.kind === "section");
 });
-const dragged = ref("");
-const moveKey = ref("");
 const destinations = computed(() => {
   const moving = rows.value.find((n) => n.key === moveKey.value);
 
@@ -208,8 +265,56 @@ const destinations = computed(() => {
     })),
   ];
 });
-const over = ref("");
-const placement = ref<"before" | "after" | "inside">("before");
+
+function rowClasses(row: OptionTreeRow) {
+  return {
+    folder: row.node.kind === "section",
+    dragging:
+      dragged.value === row.node ||
+      (dragged.value && row.path.includes(dragged.value)),
+    receiving: target.value?.parentId === row.node.key,
+  };
+}
+
+function withInheritedPrice(row: OptionTreeRow) {
+  const source = [...row.path].reverse().find((p) => p.price !== "");
+
+  return {
+    ...row,
+    inheritedPrice: source?.price ?? "0",
+    priceHint:
+      source && row.node.price === ""
+        ? "Из группы «" + source.name + "» · " + source.price + " ₽"
+        : undefined,
+  };
+}
+
+function toggleGroup(key: string) {
+  moveKey.value = "";
+  if (collapsed.value.has(key)) {
+    collapsed.value.delete(key);
+  } else {
+    collapsed.value.add(key);
+  }
+}
+
+function focusGrip(key: string) {
+  const grip = tree.value?.querySelector<HTMLButtonElement>(
+    "#option-item-" + CSS.escape(key) + " > .entry .drag",
+  );
+
+  grip?.focus({ preventScroll: true });
+  grip?.scrollIntoView({ block: "nearest" });
+}
+
+function closeMoveMenu(event: KeyboardEvent) {
+  if (moveKey.value && !event.defaultPrevented) {
+    event.stopPropagation();
+    event.preventDefault();
+    focusGrip(moveKey.value);
+    moveKey.value = "";
+  }
+}
 
 function fieldValue(event: Event) {
   const el = event.target;
@@ -243,6 +348,11 @@ function setDefault(key: string) {
 async function add(kind: OptionNode["kind"], parentId: string | null) {
   const key = globalThis.crypto.randomUUID();
 
+  moveKey.value = "";
+  if (parentId) {
+    collapsed.value.delete(parentId);
+  }
+
   change([
     ...props.nodes,
     { key, kind, name: "", price: "", parentId, isDefault: false },
@@ -253,6 +363,8 @@ async function add(kind: OptionNode["kind"], parentId: string | null) {
 }
 
 function remove(n: OptionNode) {
+  collapsed.value.delete(n.key);
+  moveKey.value = "";
   change(
     props.nodes
       .filter((item) => item.key !== n.key)
@@ -287,155 +399,167 @@ function shift(n: OptionNode, offset: number) {
   const other = sibling(n, offset);
 
   if (other) {
-    move(n, n.parentId, other, offset > 0);
+    const before = offset > 0 ? sibling(other, 1) : other;
+
+    move(n, { parentId: n.parentId, beforeId: before?.key ?? null });
   }
 }
 
-function move(
-  n: OptionNode,
-  parentId: string | null,
-  other?: OptionNode,
-  after = false,
-) {
+function moveOut(n: OptionNode) {
+  const parent = props.nodes.find((item) => item.key === n.parentId);
+
+  if (parent) {
+    move(n, {
+      parentId: parent.parentId,
+      beforeId: sibling(parent, 1)?.key ?? null,
+    });
+  }
+}
+
+function move(n: OptionNode, { parentId, beforeId }: OptionPlacement) {
   if (
-    n.key === other?.key ||
+    props.disabled ||
+    n.key === beforeId ||
     (parentId && !foldersFor(n).some((f) => f.key === parentId))
   ) {
     return;
   }
 
   const next = rows.value.filter((item) => item.key !== n.key);
-  const index = other
-    ? next.findIndex((item) => item.key === other.key) + Number(after)
+  const index = beforeId
+    ? next.findIndex(
+        (item) => item.key === beforeId && item.parentId === parentId,
+      )
     : next.length;
 
-  next.splice(index, 0, { ...n, parentId });
-  change(next);
-  moveKey.value = "";
-}
-
-function start(event: DragEvent, n: OptionNode) {
-  dragged.value = n.key;
-  event.dataTransfer?.setData("text/plain", n.key);
-}
-
-function target(event: DragEvent, n: OptionNode) {
-  if (!dragged.value || !(event.currentTarget instanceof HTMLElement)) {
+  if (index < 0) {
     return;
   }
 
-  const rect = event.currentTarget.getBoundingClientRect();
-  const position = (event.clientY - rect.top) / rect.height;
+  const moved = { ...n, parentId };
 
-  over.value = n.key;
-  const edge = position < 0.5 ? "before" : "after";
-
-  placement.value =
-    n.kind === "section" && position > 0.23 && position < 0.77
-      ? "inside"
-      : edge;
-}
-
-function drop(on: OptionNode) {
-  const n = props.nodes.find((row) => row.key === dragged.value);
-
-  if (n && n.key !== on.key) {
-    if (placement.value === "inside") {
-      move(n, on.key);
-    } else {
-      move(n, on.parentId, on, placement.value === "after");
-    }
+  next.splice(index, 0, moved);
+  for (const ancestor of parents(next, moved)) {
+    collapsed.value.delete(ancestor.key);
   }
 
-  end();
-}
-
-function end() {
-  dragged.value = "";
-  over.value = "";
+  change(orderedNodes(next));
+  moveKey.value = "";
+  void nextTick(() => focusGrip(n.key));
 }
 </script>
 <style scoped>
 .tree {
-  --amount: 92px;
+  --amount: 102px;
+  --name-padding: 7px;
+  --indent: 30px;
   --inset: 0px;
+  position: relative;
   font-size: 14px;
   min-width: 0;
-  margin-inline: calc(-1 * var(--inset));
 }
-.titles {
+.toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 var(--control-size) 12px var(--inset);
   gap: 8px;
-  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.toolbar h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.frame {
+  margin-inline: calc(-1 * var(--inset));
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+th,
+td {
+  padding: 0;
+  vertical-align: middle;
+}
+th {
+  height: 40px;
+  font-weight: 500;
   font-size: 13px;
-  line-height: 20px;
+  color: var(--color-foreground-muted);
+  background: var(--color-background);
+  white-space: nowrap;
+}
+.name-heading {
+  text-align: left;
+  padding-left: calc(var(--control-size) + var(--name-padding) + 1px);
+}
+.amount {
+  width: var(--amount);
+  text-align: right;
+}
+th.amount span {
+  float: right;
+  padding-right: 9px;
+}
+.empty {
+  padding: 20px;
+  text-align: center;
   color: var(--color-foreground-muted);
 }
-.titles span {
-  padding-right: 6px;
+.action {
+  width: var(--control-size);
 }
-.entry {
-  border-radius: var(--radius-control);
+.entry > td,
+.empty {
+  padding-block: 4px;
+  border-top: 1px solid var(--catalog-line);
 }
-.fields {
-  display: grid;
-  grid-template-columns: var(--control-size) minmax(0, 1fr) var(--amount) var(
-      --control-size
-    );
-  align-items: center;
-}
-.name {
+.label {
   position: relative;
-  grid-column: 2;
-  margin-right: 8px;
 }
-.name:first-child {
-  grid-column: 1/3;
-  margin-left: var(--inset);
+.folder .entry {
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
 }
-.folder .name:first-child {
-  margin-left: 10px;
-}
-.name input {
-  width: 100%;
-}
-.folder .name input {
-  padding-left: 38px;
-  font-weight: 600;
+.grip-space {
+  flex: 0 0 var(--control-size);
 }
 .price {
   width: 100%;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.folder-icon {
-  position: absolute;
-  top: 50%;
-  left: 12px;
-  transform: translateY(-50%);
-  width: 18px;
-  height: 18px;
-  color: var(--color-primary);
-  fill: var(--catalog-hover);
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linejoin: round;
-  pointer-events: none;
+.entry .price {
+  padding-inline: 8px;
+  border-color: transparent;
+  background: transparent;
 }
-.fields .drag {
+.folder .price {
+  font-weight: 600;
+}
+.price:focus,
+.price:enabled:hover {
+  background: var(--color-surface);
+}
+.entry .drag {
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  color: var(--color-foreground-muted);
 }
-.fields .drag svg {
+.entry .drag svg {
   stroke-width: 3.1;
 }
-.fields .drag:active {
+.entry .drag:active {
   cursor: grabbing;
 }
-.fields .drag[aria-expanded="true"],
-.fields .drag:enabled:hover {
+.entry .drag[aria-expanded="true"],
+.entry .drag:enabled:hover {
   background: var(--catalog-hover);
   color: var(--color-primary);
 }
@@ -448,6 +572,7 @@ function end() {
 .move button {
   min-height: var(--control-size);
   padding-inline: 14px;
+  white-space: nowrap;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   color: var(--color-primary);
@@ -467,56 +592,90 @@ function end() {
   flex: 1 1 200px;
 }
 .tree .default {
-  margin: 16px var(--inset) 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--catalog-line);
+  margin-top: 18px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 230px);
   align-items: center;
 }
-.help,
+
 .error {
   font-size: 13px;
   line-height: 18px;
-  color: var(--color-foreground-muted);
-  margin: 10px var(--inset) 0;
-}
-.error {
   color: var(--color-danger);
+  margin-top: 10px;
 }
-.drop-before {
-  box-shadow: 0 -2px var(--color-primary);
+.dragging .entry > td > :not(.insertion) {
+  opacity: 0.36;
 }
-.drop-after {
-  box-shadow: 0 2px var(--color-primary);
+.receiving .entry {
+  background: var(--catalog-hover);
 }
-.drop-in {
-  outline: 2px solid var(--color-primary);
+.insertion {
+  position: absolute;
+  z-index: 1;
+  left: calc(12px + var(--depth) * var(--indent));
+  right: calc(8px - var(--amount) - var(--control-size));
+  height: 3px;
+  background: var(--color-primary);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.insertion::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: inherit;
+}
+.insertion.before {
+  top: -1px;
+}
+.insertion.after {
+  bottom: 0;
+}
+.preview {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--catalog-stroke);
+  box-shadow: 0 4px 16px #11132924;
+  line-height: 20px;
+}
+.preview strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.preview span {
+  color: var(--color-primary);
+  font-size: 13px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 @media (max-width: 550px) {
   .tree {
-    --inset: 10px;
-    --amount: clamp(62px, 18vw, 84px);
+    --inset: 8px;
+    --amount: 64px;
+    --name-padding: 4px;
+    --indent: 21px;
   }
-  .price {
-    padding-inline: 8px;
-  }
-  .name {
-    margin-right: 6px;
-  }
-  .name input {
-    padding-inline: 8px;
-  }
-  .folder .name input {
-    padding-left: 32px;
-  }
-  .folder-icon {
-    left: 8px;
-  }
-  .titles {
-    margin-right: var(--inset);
-  }
-  .titles span {
-    padding-right: 0;
+  .toolbar h3 {
+    font-size: 15px;
   }
   .tree .default {
     grid-template-columns: minmax(0, 1fr);
@@ -527,16 +686,23 @@ function end() {
   .move button {
     flex: 1;
   }
+  .move .outdent,
   .move-select {
     flex-basis: 100%;
   }
 }
-@media (max-width: 370px) {
-  .folder-icon {
-    display: none;
+@media (max-width: 355px) {
+  .tree {
+    --amount: 52px;
+    --indent: 17px;
+    --inset: 11px;
+    --name-padding: 2px;
   }
-  .folder .name input {
-    padding-inline: 6px;
+  .entry .price {
+    padding-inline: 3px;
+  }
+  th.amount span {
+    padding-right: 4px;
   }
 }
 </style>

@@ -21,7 +21,6 @@
         v-if="categoryEditor"
         :open="ordinaryDialogOpen"
         :mode="editor.mode.value"
-        :summary="categoryEditor.summary"
         :pending="editor.busy.value"
         :can-save="editor.canSave.value"
         :draft="categoryEditor.draft"
@@ -58,7 +57,7 @@
       >
         <template #actions>
           <OperationsButton
-            :label="discarding ? 'Продолжить' : 'Отмена'"
+            label="Отмена"
             kind="ghost"
             compact
             @click="editor.cancelConfirmation"
@@ -165,7 +164,7 @@ const confirmationLabel = computed(() => {
   const command = editor.confirmation.value?.command;
 
   if (command === "discard") {
-    return "Не сохранять";
+    return "Закрыть";
   }
 
   if (command?.action === "archive") {

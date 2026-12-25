@@ -12,7 +12,6 @@
       <CatalogDialogHeader
         :title="title"
         :title-id="titleId"
-        :summary="props.summary"
         :editing="isEditing"
         :pending="props.pending"
         :delete-label="deleteLabel"

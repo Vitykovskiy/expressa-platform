@@ -1,20 +1,17 @@
 <template>
   <div class="catalog-dialog-header">
-    <div class="catalog-dialog-header__row">
-      <h2 :id="props.titleId">{{ props.title }}</h2>
-      <button
-        v-if="props.editing"
-        class="catalog-dialog-header__delete"
-        type="button"
-        :disabled="props.pending"
-        :aria-label="props.deleteLabel"
-        :title="props.deleteLabel"
-        @click="emit('delete')"
-      >
-        <img :src="CATALOG_DELETE_ICON" alt="" />
-      </button>
-    </div>
-    <p v-if="props.summary">{{ props.summary }}</p>
+    <h2 :id="props.titleId">{{ props.title }}</h2>
+    <button
+      v-if="props.editing"
+      class="catalog-dialog-header__delete"
+      type="button"
+      :disabled="props.pending"
+      :aria-label="props.deleteLabel"
+      :title="props.deleteLabel"
+      @click="emit('delete')"
+    >
+      <img :src="CATALOG_DELETE_ICON" alt="" />
+    </button>
   </div>
 </template>
 
@@ -32,12 +29,7 @@ const emit = defineEmits<CatalogDialogHeaderEmits>();
 <style scoped>
 /* Локальная геометрия и типографика исходного заголовка не заданы токенами. */
 .catalog-dialog-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   width: 100%;
-}
-.catalog-dialog-header__row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -51,12 +43,6 @@ const emit = defineEmits<CatalogDialogHeaderEmits>();
   letter-spacing: -0.45px;
   font-weight: 600;
   line-height: 28px;
-}
-.catalog-dialog-header p {
-  margin: 0;
-  color: var(--color-foreground-muted);
-  font-size: 14px;
-  line-height: 20px;
 }
 /* Отступ исходной иконки удаления локален; цвет фокуса и радиус задаёт тема. */
 .catalog-dialog-header__delete {

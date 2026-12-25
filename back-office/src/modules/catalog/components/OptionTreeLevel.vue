@@ -1,89 +1,95 @@
 <template>
-  <div class="level" :class="{ deep: props.depth >= 3 }">
-    <div
-      v-for="node in children"
-      :key="node.key"
-      :class="{ branch: node.kind === 'section' }"
-      :role="node.kind === 'section' ? 'group' : undefined"
-      :aria-label="
-        node.kind === 'section' ? node.name || 'Новая группа' : undefined
-      "
-    >
-      <slot :node="node" />
-      <OptionTreeLevel
-        v-if="node.kind === 'section'"
-        :groups="props.groups"
-        :parent="node"
-        :depth="props.depth + 1"
-        :disabled="props.disabled"
-        @add="forwardAdd"
-      >
-        <template #default="item">
-          <slot :node="item.node" />
-        </template>
-      </OptionTreeLevel>
-    </div>
-    <OptionTreeActions
-      v-if="props.parent"
-      :parent="props.parent"
-      :disabled="props.disabled"
-      @add="forwardAdd"
+  <div class="level">
+    <span
+      v-for="guide in row.guides"
+      :key="guide.key"
+      aria-hidden="true"
+      class="guide"
+      :class="{ continues: guide.continues }"
     />
+    <slot name="grip" />
+    <OptionTreeName
+      class="name"
+      :node="row.node"
+      :disabled="disabled"
+      @blur="emit('blur')"
+      @change="emit('change', $event)"
+    />
+    <button
+      v-if="isGroup"
+      type="button"
+      class="catalog-icon-button toggle"
+      :aria-expanded="!row.collapsed"
+      :aria-label="toggleLabel"
+      :disabled="disabled"
+      @click="emit('toggle')"
+    >
+      <svg viewBox="0 0 22 22" aria-hidden="true">
+        <path d="m6 9 5 5 5-5" />
+      </svg>
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
-import OptionTreeActions from "./OptionTreeActions.vue";
 import type { VNode } from "vue";
-import type { OptionNode } from "../option-tree.types";
-import type {
-  OptionTreeLevelProps,
-  OptionTreeLevelEmits,
-} from "./OptionTreeLevel.types";
+import OptionTreeName from "./OptionTreeName.vue";
+import type { OptionTreeRow } from "./OptionTreeLevel.types";
 
-const props = defineProps<OptionTreeLevelProps>();
-const emit = defineEmits<OptionTreeLevelEmits>();
+const props = defineProps<{ row: OptionTreeRow; disabled: boolean }>();
+const emit = defineEmits<{ toggle: []; change: [name: string]; blur: [] }>();
 
-defineSlots<{ default: (item: { node: OptionNode }) => VNode[] }>();
-const children = computed(
-  () => props.groups.get(props.parent?.key ?? null) ?? [],
-);
+defineSlots<{ grip: () => VNode[] }>();
+const isGroup = computed(() => props.row.node.kind === "section");
+const toggleLabel = computed(() => {
+  const action = props.row.collapsed ? "Раскрыть" : "Свернуть";
 
-function forwardAdd(kind: OptionNode["kind"], parentId: string | null) {
-  emit("add", kind, parentId);
-}
+  return action + " группу «" + (props.row.node.name || "Новая группа") + "»";
+});
 </script>
+
 <style scoped>
 .level {
+  display: flex;
+  align-items: center;
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
 }
-.branch {
-  --group-step: 16px;
-  padding-block: 10px;
-  border-radius: 14px;
-  background: var(--catalog-tint);
-  box-shadow: inset 0 0 0 1px var(--catalog-stroke);
+.guide {
+  flex: 0 0 var(--indent);
+  align-self: stretch;
+  position: relative;
 }
-.branch > .level {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--catalog-stroke);
+.guide::before,
+.guide:last-of-type::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--indent) / 2);
 }
-.branch .branch {
-  margin-left: var(--group-step);
-  background: var(--color-surface);
+.guide.continues::before {
+  top: -5px;
+  bottom: -5px;
+  border-left: 1px solid var(--color-border);
 }
-.deep > .branch {
-  margin-left: 0;
-  background: var(--catalog-tint);
+.guide:last-of-type::after {
+  top: -5px;
+  height: calc(50% + 5px);
+  width: calc(var(--indent) / 2);
+  border: solid var(--color-border);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 6px;
 }
-@media (max-width: 550px) {
-  .branch {
-    --group-step: 6px;
-  }
+.level .toggle {
+  color: var(--color-primary);
+}
+.toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.toggle:enabled:hover {
+  background: var(--catalog-hover);
+}
+.name {
+  flex: 1;
+  min-width: 0;
 }
 </style>

@@ -35,7 +35,6 @@ export type CatalogEditor =
       readonly target: CatalogTarget;
       readonly draft: CatalogCategoryDraft;
       readonly initialDraft: CatalogCategoryDraft;
-      readonly summary: string | null;
     }
   | {
       readonly kind: "product";

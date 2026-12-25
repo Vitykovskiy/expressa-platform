@@ -13,7 +13,6 @@ export interface CatalogDialogState {
 }
 
 export interface CatalogCategoryDialogProps extends CatalogDialogState {
-  readonly summary: string | null;
   readonly draft: CatalogCategoryDraft;
   readonly options: readonly CatalogSelectOption[];
 }
@@ -45,7 +44,6 @@ export interface CatalogProductDialogEmits {
 export interface CatalogDialogHeaderProps {
   readonly title: string;
   readonly titleId: string;
-  readonly summary?: string | null;
   readonly editing: boolean;
   readonly pending: boolean;
   readonly deleteLabel: string;

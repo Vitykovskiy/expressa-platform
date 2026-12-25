@@ -19,6 +19,12 @@ sources:
   - ../../src/modules/catalog/catalog.mapper.ts
   - ../../src/modules/catalog/components/CatalogCategoryList.vue
   - ../../src/modules/catalog/components/useCatalogRowMove.ts
+  - ../../src/modules/catalog/components/OptionTreeEditor.vue
+  - ../../src/modules/catalog/components/OptionTreeLevel.vue
+  - ../../src/modules/catalog/components/OptionTreeName.vue
+  - ../../src/modules/catalog/components/OptionTreeActions.vue
+  - ../../src/modules/catalog/components/option-tree-placement.ts
+  - ../../src/modules/catalog/components/useOptionTreeDrag.ts
   - ../../src/modules/catalog/catalog-editor.ts
   - ../../src/modules/catalog/components/CatalogProductDialog.vue
   - ../../src/modules/catalog/components/CatalogMenu.vue
@@ -274,9 +280,16 @@ Restore использует серверную cookie. Только подтв�
 перестановка опций меняет черновик и сохраняется общей командой товара.
 `CatalogChoice` отвечает за
 флажки и переключатели в обеих формах. `CatalogSelect` управляет выбором
-одного значения и клавиатурной навигацией. `OptionTreeLevel` рекурсивно
-выводит группы и их содержимое. За перемещение и изменение строк отвечает
-`OptionTreeEditor`. Стили диалогов и кнопок в
+одного значения и клавиатурной навигацией. `OptionTreeEditor` выводит опции
+и группы в одной таблице, хранит свёрнутые группы отдельно от черновика
+и меняет порядок строк. `OptionTreeLevel` показывает отступы и стрелку группы,
+`OptionTreeName` переносит текст в ячейке, сохраняя однострочное значение.
+`OptionTreeActions` отвечает за кнопки над таблицей и меню группы.
+`option-tree-placement.ts` вычисляет видимые строки и позицию переноса.
+По ней редактор показывает подпись и линию вставки и обновляет черновик.
+`useOptionTreeDrag` отслеживает указатель на ручке, прокручивает форму
+и передаёт цель переноса только при отпускании. Команды меню и клавиатуры
+используют ту же операцию перемещения. Стили диалогов и кнопок в
 `catalog-controls.css` ограничены разделом меню. Запрос закрытия
 изменённого черновика проходит через подтверждение `discard` в редакторе
 каталога. Это действие выполняется локально без команды серверу.

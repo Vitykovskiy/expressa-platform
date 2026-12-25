@@ -165,25 +165,6 @@ export function useCatalogEditor() {
         ? { kind: group ? "new-group" : "new-category" }
         : { kind: group ? "group" : "category", id };
 
-    const assigned = group
-      ? [
-          ...data.categories.filter((c) =>
-            data.categoryModifierGroups.some(
-              (link) => link.groupId === id && link.categoryId === c.id,
-            ),
-          ),
-          ...data.products.filter((product) =>
-            product.optionRules.some(
-              (rule) => rule.groupId === id && rule.mode === "include",
-            ),
-          ),
-        ]
-      : [];
-    const names = assigned.slice(0, 3).map((item) => "«" + item.name + "»");
-    const more = assigned.length > 3 ? " и ещё " + (assigned.length - 3) : "";
-    const summary = assigned.length
-      ? "Используется в " + names.join(", ") + more
-      : null;
     const draft: CatalogCategoryDraft = {
       name: record?.name ?? "",
       isOptionGroup: group,
@@ -204,7 +185,6 @@ export function useCatalogEditor() {
       target,
       draft,
       initialDraft: draft,
-      summary,
     };
     version += 1;
   }
@@ -305,8 +285,8 @@ export function useCatalogEditor() {
     if (state.value === "dirty") {
       requestConfirmation(
         "discard",
-        "Закрыть без сохранения?",
-        "Изменения в этой форме будут потеряны.",
+        "Закрыть форму?",
+        "Несохранённые изменения будут потеряны.",
       );
 
       return;
