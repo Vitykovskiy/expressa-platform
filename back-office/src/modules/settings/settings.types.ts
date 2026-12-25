@@ -3,15 +3,7 @@ import type { REMINDER_FIELDS, SETTINGS_TABS } from "./settings.constants";
 
 export type ReminderKey = (typeof REMINDER_FIELDS)[number]["key"];
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["key"];
-export type Reminders<T> = Readonly<
-  Record<Exclude<ReminderKey, "maxReminders">, T> & {
-    maxReminders: T extends string ? string : number | null;
-    criticalMode: "from" | "every";
-    secondSeconds: number;
-    criticalSeconds: number;
-    criticalMinutes: number;
-  }
->;
+export type Reminders<T> = Readonly<Record<ReminderKey, T>>;
 
 export interface DailyHours {
   readonly opensAt: string;

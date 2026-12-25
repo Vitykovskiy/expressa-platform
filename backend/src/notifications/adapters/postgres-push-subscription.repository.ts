@@ -73,11 +73,13 @@ export class PostgresPushSubscriptionRepository implements PushPorts {
       )
       SELECT q.id AS job_id, q.attempts, q.order_id, q.stage, o.number, o.customer_id, o.rejection_reason,
              q.reminder_kind, q.expires_at, o.pickup_slot_start, o.request_fingerprint,
-             floor(extract(epoch FROM (now() - o.created_at)) / 60)::int AS wait_minutes,
              ${pushSubscriptionProjection},
              q.subscription_version = push_subscriptions.association_version AND
              q.created_at > now() - interval '5 minutes' AND
              (q.expires_at IS NULL OR q.expires_at > now()) AND
+             (q.reminder_kind IS NULL OR
+               (q.stage = 'CREATED' AND q.reminder_kind = 'unconfirmed') OR
+               (q.stage IN ('ACCEPTED', 'PREPARING') AND q.reminder_kind = 'upcoming' AND o.pickup_slot_start > now())) AND
              q.stage = CASE WHEN o.rejected_at IS NULL THEN o.stage::text ELSE 'REJECTED' END AND
              CASE WHEN q.stage = 'CREATED' OR q.reminder_kind IS NOT NULL THEN
                push_subscriptions.context = 'staff' AND users.blocked_at IS NULL AND
@@ -343,9 +345,6 @@ function toPushJob(row: DatabaseRow): PushJob {
     recipient: staff ? "staff" : "customer",
     ...(reminder ? { reminder } : {}),
     ...(row.expires_at instanceof Date ? { expiresAt: row.expires_at } : {}),
-    ...(typeof row.wait_minutes === "number"
-      ? { waitMinutes: row.wait_minutes }
-      : {}),
     ...(staff &&
     pickup instanceof Date &&
     readOrderPickupMode(row.request_fingerprint, pickup) === "scheduled"

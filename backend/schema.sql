@@ -424,7 +424,7 @@ CREATE VIEW menu_product_options AS
 -- Интервалы кофейни. У старых клиентов PUT без этого поля сохраняет прежние значения.
 ALTER TABLE service_operating_settings
   ADD COLUMN order_reminders jsonb NOT NULL DEFAULT
-    '{"firstSeconds":30,"secondSeconds":90,"criticalSeconds":180,"checkMinutes":2,"criticalMinutes":5,"pickupMinutes":5}'::jsonb
+    '{"firstSeconds":30,"secondSeconds":90,"criticalSeconds":180,"checkMinutes":2,"criticalMinutes":5,"pickupMinutes":2,"repeatSeconds":90,"pickupSeconds":120}'::jsonb
     CHECK (jsonb_typeof(order_reminders) = 'object');
 
 -- Факт наступления срока не зависит от числа подписок и попыток доставки.

@@ -22,7 +22,6 @@ export type OrderPush = {
   stage: "CREATED" | "ACCEPTED" | "PREPARING" | "READY" | "ISSUED" | "REJECTED";
   reminder?: OrderReminderKind;
   pickupAt?: Date;
-  waitMinutes?: number;
   expiresAt?: Date;
   rejectionReason?: string;
   customerId: string;

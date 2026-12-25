@@ -56,88 +56,47 @@
       v-else-if="props.modelValue.orderReminders"
       aria-labelledby="settings-reminders"
     >
-      <div class="heading">
-        <h2>Для бариста</h2>
-        <OperationsButton
-          kind="secondary"
-          class="settings-help"
-          label="Как это работает?"
-          @click="helpOpen = true"
-        />
-      </div>
-      <ReminderHelp :open="helpOpen" @close="helpOpen = false" />
-      <div class="frame">
-        <section
-          v-for="section in REMINDER_SECTIONS"
-          :key="section.title"
-          :aria-label="section.title"
-        >
-          <h3>{{ section.title }}</h3>
-          <div v-if="section.mode" class="field-row field-row--mode">
-            <OperationsInput
-              type="select"
-              label="Когда выделять"
-              :options="CRITICAL_MODES"
-              :model-value="props.modelValue.orderReminders.criticalMode"
-              :disabled="
-                props.disabled ||
-                props.modelValue.orderReminders.criticalNumber === '0'
-              "
-              @update:model-value="updateMode"
-            />
-          </div>
-          <div
-            v-for="field in section.fields"
-            :key="field.key"
-            :class="['field-row', { 'field-row--duration': field.unit }]"
+      <div class="frame reminders">
+        <div v-for="field in REMINDER_FIELDS" :key="field.key" class="reminder">
+          <label class="reminder__label">
+            <span class="reminder__text">
+              <strong>{{ field.label }}</strong>
+              <span>{{ field.interval }}</span>
+            </span>
+            <span class="reminder__amount">
+              <input
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                required
+                :value="props.modelValue.orderReminders[field.key]"
+                :disabled="props.disabled"
+                :aria-invalid="
+                  props.errors?.reminders[field.key] ? true : undefined
+                "
+                :aria-describedby="
+                  props.errors?.reminders[field.key] ? field.key : undefined
+                "
+                @input="updateReminder(field.key, $event)"
+              />
+              <span>сек</span>
+            </span>
+          </label>
+          <p
+            v-if="props.errors?.reminders[field.key]"
+            :id="field.key"
+            role="alert"
           >
-            <OperationsInput
-              type="text"
-              :label="field.label"
-              inputmode="numeric"
-              :required="field.key !== 'maxReminders'"
-              :placeholder="field.key === 'maxReminders' ? '—' : ''"
-              v-bind="{
-                'aria-label': [field.label, field.unit]
-                  .filter(Boolean)
-                  .join(', '),
-              }"
-              :model-value="props.modelValue.orderReminders[field.key]"
-              :disabled="props.disabled"
-              :invalid="Boolean(props.errors?.reminders[field.key])"
-              :described-by="
-                props.errors?.reminders[field.key] ? field.key : undefined
-              "
-              @update:model-value="updateReminder(field.key, $event)"
-            />
-            <span v-if="field.unit" class="field-unit" aria-hidden="true">{{
-              field.unit
-            }}</span>
-            <p v-if="field.key === 'maxReminders'" class="hint">
-              Оставьте поле пустым для повторов без ограничения.
-            </p>
-            <p v-if="field.key === 'criticalNumber'" class="hint">
-              0 отключает критические напоминания.
-            </p>
-            <p
-              v-if="props.errors?.reminders[field.key]"
-              :id="field.key"
-              role="alert"
-            >
-              {{ props.errors.reminders[field.key] }}
-            </p>
-          </div>
-        </section>
+            {{ props.errors.reminders[field.key] }}
+          </p>
+        </div>
       </div>
     </section>
   </div>
 </template>
 <script setup lang="ts">
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
-import { ref } from "vue";
-import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
-import ReminderHelp from "./ReminderHelp.vue";
-import { REMINDER_SECTIONS, CRITICAL_MODES } from "../settings.constants";
+import { REMINDER_FIELDS } from "../settings.constants";
 import type { ReminderKey } from "../settings.types";
 import SettingsWeekTable from "./SettingsWeekTable.vue";
 import type {
@@ -148,21 +107,14 @@ import type {
 const props = defineProps<SettingsFieldsProps>();
 const emit = defineEmits<SettingsFieldsEmits>();
 
-const helpOpen = ref(false);
-
-function updateMode(value: string) {
-  if (value === "every" || value === "from") {
-    updateReminder("criticalMode", value);
-  }
-}
-
-function updateReminder(key: ReminderKey | "criticalMode", value: string) {
+function updateReminder(key: ReminderKey, event: globalThis.Event) {
   const current = props.modelValue.orderReminders;
+  const input = event.target;
 
-  if (current) {
+  if (current && input instanceof globalThis.HTMLInputElement) {
     emit("update:modelValue", {
       ...props.modelValue,
-      orderReminders: { ...current, [key]: value },
+      orderReminders: { ...current, [key]: input.value },
     });
   }
 }
@@ -175,20 +127,6 @@ function updateReminder(key: ReminderKey | "criticalMode", value: string) {
   width: min(100%, 672px);
   min-width: 0;
 }
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 8px;
-  margin-bottom: 10px;
-}
-h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 24px;
-}
 .hint {
   margin: 0 0 14px;
   font-size: 14px;
@@ -199,22 +137,6 @@ h2 {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
   background: var(--color-surface);
-}
-h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-  padding: 12px var(--cell);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
-  background: var(--color-background);
-}
-.frame section + section,
-.frame section .field-row {
-  border-top: 1px solid var(--color-border);
 }
 .field-row {
   position: relative;
@@ -232,22 +154,6 @@ h3 {
   line-height: 20px;
   color: var(--color-foreground);
 }
-.settings-help {
-  min-height: 44px;
-  padding-inline: 12px;
-  color: var(--color-primary);
-}
-.field-row--duration :deep(.operations-field__label) {
-  white-space: pre-line;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--color-foreground-muted);
-}
-.field-row--duration :deep(.operations-field__label)::first-line {
-  color: var(--color-foreground);
-  font-size: 14px;
-  font-weight: 500;
-}
 .field-row :deep(input) {
   font-variant-numeric: tabular-nums;
   appearance: textfield;
@@ -257,26 +163,74 @@ h3 {
 .field-row :deep(input::-webkit-outer-spin-button) {
   appearance: none;
 }
-.field-row--duration {
+.reminders {
+  padding-inline: 16px;
+}
+.reminder {
+  padding-block: 16px;
+}
+.reminder + .reminder {
+  border-top: 1px solid var(--color-border);
+}
+.reminder__label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
   align-items: center;
+  gap: 12px;
+  cursor: text;
 }
-.field-row--duration .field-unit,
-.field-row--duration :deep(.operations-field) {
-  grid-area: 1 / 1;
-}
-.field-row--duration :deep(input) {
-  padding-right: 46px;
-}
-.field-unit {
-  justify-self: end;
-  z-index: 1;
-  margin-right: 12px;
-  line-height: 20px;
-  font-size: 13px;
+.reminder__text {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
   color: var(--color-foreground-muted);
-  pointer-events: none;
+  font-size: 13px;
+  line-height: 18px;
 }
+.reminder__text strong {
+  color: var(--color-foreground);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.reminder__amount {
+  --accent: var(--color-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px 12px;
+  background: var(--color-background);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-foreground-muted);
+  font-size: 14px;
+}
+.reminder__amount input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  outline: none;
+  color: var(--color-foreground);
+  text-align: right;
+  font-size: 16px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.reminder__amount:focus-within {
+  background: var(--color-surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.reminder__amount:has(input[aria-invalid="true"]) {
+  --accent: var(--color-danger);
+  border-color: var(--accent);
+}
+.reminder__amount:has(input:disabled) {
+  opacity: var(--opacity-disabled);
+}
+.reminder p,
 .field-row p {
   margin: 4px 0 2px;
   color: var(--color-danger);
@@ -284,26 +238,12 @@ h3 {
   font-size: 13px;
   line-height: 18px;
 }
-.field-row--mode :deep(.operations-field) {
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 45%);
-}
-.field-row .hint {
-  color: var(--color-foreground-muted);
-  text-align: left;
-}
 @container settings (max-width: 420px) {
   .settings-fields {
     --cell: 12px;
   }
-  .field-row:not(.field-row--mode) :deep(.operations-field) {
+  .field-row :deep(.operations-field) {
     grid-template-columns: minmax(0, 1fr) 92px;
-  }
-  .field-row--mode :deep(.operations-field) {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-  .heading h2 {
-    font-size: 16px;
   }
 }
 @media (max-width: 767px) {

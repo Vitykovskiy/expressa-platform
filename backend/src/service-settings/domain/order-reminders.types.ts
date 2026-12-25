@@ -1,3 +1,8 @@
+export type OrderReminderIntervals = {
+  repeatSeconds: number;
+  pickupSeconds: number;
+};
+
 export type OrderReminderSettings = {
   firstSeconds: number;
   secondSeconds: number;
@@ -5,6 +10,7 @@ export type OrderReminderSettings = {
   checkMinutes: number;
   criticalMinutes: number;
   pickupMinutes: number;
+  pickupSeconds?: number;
   repeatSeconds?: number;
   criticalMode?: "from" | "every";
   criticalNumber?: number;

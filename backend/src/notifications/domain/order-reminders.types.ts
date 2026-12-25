@@ -17,7 +17,7 @@ export type ReminderSource = {
   settings: Required<OrderReminderSettings>;
   reminderCount: number;
   lastFiredAt: number | null;
-  lastKind: OrderReminderKind | null;
+  pickupReminderSent: boolean;
 };
 
 export type OrderAttention = {
@@ -29,7 +29,6 @@ export type OrderAttention = {
   waitMinutes: number;
 };
 
-export type ReminderDeadline = { reason: OrderAttention["reason"]; at: number };
 export type DueReminder = Pick<ReminderSource, "id" | "stage"> & {
   kind: OrderReminderKind;
   reminderNumber: number;

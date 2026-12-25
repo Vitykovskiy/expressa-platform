@@ -19,7 +19,7 @@ import { clockPort } from "../../auth/application/clock.constants";
 import type { Clock } from "../../auth/application/clock.types";
 import { ApiHttpErrorDto } from "../../platform/observability/http-error.dto";
 import { ManageOperatingSettingsUseCase } from "../application/manage-operating-settings.use-case";
-import { isOrderReminderSettings } from "../domain/order-reminders";
+import { isReminderInput } from "../domain/order-reminders";
 import {
   InvalidOperatingSettingsError,
   isWeeklyHours,
@@ -110,10 +110,7 @@ function parseInput(value: unknown): OperatingSettingsInput {
   const orderReminders =
     "orderReminders" in value ? value.orderReminders : undefined;
 
-  if (
-    orderReminders !== undefined &&
-    !isOrderReminderSettings(orderReminders)
-  ) {
+  if (orderReminders !== undefined && !isReminderInput(orderReminders)) {
     invalid("Проверьте интервалы напоминаний о заказах.");
   }
 

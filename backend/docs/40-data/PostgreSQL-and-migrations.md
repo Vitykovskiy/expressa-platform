@@ -4,6 +4,7 @@ type: data
 owner: backend
 last_verified: 2026-12-25
 sources:
+  - ../../migrations/0018-order-reminder-seconds.sql
   - ../../migrations/0017-repeating-order-reminders.sql
   - ../../migrations/0016-product-option-order.sql
   - ../../migrations/0015-order-reminders.sql
@@ -241,8 +242,13 @@ ID изменяемого аккаунта, `request_id=operations:<uuid>` от�
 `reminder_number` в журнал и очередь. Ссылка из очереди учитывает все три поля
 `(order_id, reminder_kind, reminder_number)`. Прежним записям соответствует номер 0.
 Для новых событий положительный номер уникален в пределах заказа независимо от
-повода. При следующем событии учитываются все прежние записи. Лимит и интервалы
-хранятся в существующем JSONB кофейни.
+повода. При следующем событии учитываются все прежние записи.
+
+[Ревизия 0018](../../migrations/0018-order-reminder-seconds.sql) задаёт в `order_reminders`
+новые значения по умолчанию для `repeatSeconds` и `pickupSeconds` — 90 и 120 секунд.
+В существующей записи обновляется только прежняя пара 60 секунд и 5 минут без `pickupSeconds`.
+Для других пар сохраняется длительность. Сервер переводит старое поле `pickupMinutes` в секунды
+при чтении и поддерживает его для прежних версий админки.
 
 ## Порядок опций товара
 

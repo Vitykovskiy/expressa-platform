@@ -6,10 +6,6 @@ import {
   resolveReminderSettings,
 } from "../../service-settings/domain/order-reminders";
 import type { ReminderRepository } from "../application/order-reminders.types";
-import {
-  reminderGapMs,
-  reminderKinds,
-} from "../domain/order-reminders.constants";
 import type {
   DueReminder,
   ReminderSource,
@@ -26,13 +22,13 @@ export class PostgresOrderRemindersRepository implements ReminderRepository {
               now() AS server_now, s.order_reminders,
               (SELECT min(e.occurred_at) FROM order_events e
                 WHERE e.order_id = o.id AND e.to_stage = 'ACCEPTED') AS accepted_at,
-              COALESCE(events.reminder_count, 0) AS reminder_count, events.fired_at AS last_fired_at, events.kind AS last_kind
+              events.reminder_count, events.last_fired_at, events.pickup_reminder_sent
          FROM orders o CROSS JOIN service_operating_settings s
-         LEFT JOIN LATERAL (
-           SELECT (count(*) OVER ())::integer AS reminder_count, kind, fired_at
+         CROSS JOIN LATERAL (
+           SELECT count(*)::integer AS reminder_count, max(fired_at) AS last_fired_at,
+                  coalesce(bool_or(kind IN ('upcoming','pickup')), false) AS pickup_reminder_sent
              FROM order_reminder_events WHERE order_id = o.id
-            ORDER BY fired_at DESC, reminder_number DESC LIMIT 1
-         ) events ON true
+         ) events
         WHERE s.id = 1 AND o.rejected_at IS NULL AND o.stage IN ('CREATED', 'ACCEPTED', 'PREPARING')
           AND (o.order_day = (now() AT TIME ZONE $1)::date
                OR o.created_at >= now() - interval '65 minutes'
@@ -57,10 +53,6 @@ export class PostgresOrderRemindersRepository implements ReminderRepository {
        ), fired AS (
          INSERT INTO order_reminder_events (order_id, kind, reminder_number)
          SELECT p.id, p.kind, p.reminder_number FROM pending p
-          WHERE NOT EXISTS (
-            SELECT FROM order_reminder_events prev WHERE prev.order_id = p.id
-              AND prev.fired_at > now() - $2 * interval '1 millisecond'
-          )
          ON CONFLICT DO NOTHING RETURNING order_id, kind, reminder_number
        )
        INSERT INTO order_push_queue (order_id, subscription_id, subscription_version, stage, reminder_kind, reminder_number, expires_at)
@@ -74,7 +66,7 @@ export class PostgresOrderRemindersRepository implements ReminderRepository {
          SET id = gen_random_uuid(), subscription_version = excluded.subscription_version,
              reminder_kind = excluded.reminder_kind, reminder_number = excluded.reminder_number, expires_at = excluded.expires_at,
              attempts = 0, failed_at = NULL, created_at = now(), next_attempt_at = now()`,
-      [JSON.stringify(reminders), reminderGapMs],
+      [JSON.stringify(reminders)],
     );
   }
 }
@@ -98,6 +90,7 @@ function readSource(row: DatabaseRow): ReminderSource {
     (stage !== "CREATED" && stage !== "ACCEPTED" && stage !== "PREPARING") ||
     !isOrderReminderSettings(row.order_reminders) ||
     typeof reminderCount !== "number" ||
+    typeof row.pickup_reminder_sent !== "boolean" ||
     (lastFired !== null && !(lastFired instanceof Date))
   ) {
     throw new Error("Invalid reminder source");
@@ -115,6 +108,6 @@ function readSource(row: DatabaseRow): ReminderSource {
     settings: resolveReminderSettings(row.order_reminders),
     reminderCount,
     lastFiredAt: lastFired?.getTime() ?? null,
-    lastKind: reminderKinds.find((kind) => kind === row.last_kind) ?? null,
+    pickupReminderSent: row.pickup_reminder_sent,
   };
 }

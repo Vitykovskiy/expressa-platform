@@ -2,10 +2,6 @@
   <article
     :id="props.order.id"
     class="order-card"
-    :class="{
-      'order-card--warning': attention && !attention.critical,
-      'order-card--critical': attention?.critical,
-    }"
     :aria-busy="props.pending"
     :aria-label="`Заказ ${props.order.number}`"
     tabindex="-1"
@@ -16,32 +12,8 @@
         <OperationsBadge :label="stageLabel" :tone="props.order.stage" />
       </div>
       <div class="order-card__times">
-        <span
-          :class="{
-            'order-card__attention': attention && attention.reason !== 'pickup',
-          }"
-        >
-          <svg
-            v-if="attention && attention.reason !== 'pickup'"
-            class="order-card__timer"
-            width="14"
-            height="14"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="10" cy="11.5" r="7" />
-            <path d="M8 1.5h4M10 8v4M15 6.5l2-2" />
-          </svg>
-          {{ props.order.createdLabel }}
-        </span>
-        <span
-          class="order-card__pickup"
-          :class="{ 'order-card__attention': attention?.reason === 'pickup' }"
-        >
+        <span>{{ props.order.createdLabel }}</span>
+        <span class="order-card__pickup">
           <img :src="ORDER_CLOCK_ICON" alt="" />
           {{ props.order.pickupLabel }}
         </span>
@@ -184,26 +156,12 @@ import { computed, ref } from "vue";
 import OperationsBadge from "../../../shared/ui/operations/OperationsBadge.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import { ORDER_CANCEL_ACTION_LABEL } from "../orders.constants";
-import { useOrderRemindersStore } from "../order-reminders.store";
 import { ORDER_CLOCK_ICON, ORDER_STAGE_LABELS } from "./OrderCard.constants";
 import type { OrderCardProps, OrderCardEmits } from "./OrderCard.types";
 
 const props = defineProps<OrderCardProps>();
 const emit = defineEmits<OrderCardEmits>();
 const statusesOpen = ref(false);
-const reminders = useOrderRemindersStore();
-const attention = computed(() => {
-  const item = reminders.byOrder.get(props.order.id);
-
-  if (!item) {
-    return null;
-  }
-
-  const expected = item.reason === "confirmation" ? "created" : "confirmed";
-
-  return props.order.stage === expected ? item : null;
-});
-
 const stageLabel = computed(() => ORDER_STAGE_LABELS[props.order.stage]);
 const unavailable = computed(() => props.disabled || props.pending);
 
@@ -277,27 +235,6 @@ function openCustomer(event: MouseEvent) {
   outline: 2px solid var(--color-primary);
   outline-offset: -1px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 9%, transparent);
-}
-.order-card--warning {
-  --order-accent: #9f5100;
-}
-.order-card--critical {
-  --order-accent: var(--color-danger);
-}
-.order-card--warning,
-.order-card--critical {
-  border-color: color-mix(
-    in srgb,
-    var(--order-accent) 26%,
-    var(--color-border)
-  );
-}
-.order-card__attention {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--order-accent);
-  font-weight: 600;
 }
 .order-card__pickup {
   display: inline-flex;

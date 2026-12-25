@@ -1,136 +1,97 @@
-import {
-  minuteMs,
-  reminderGapMs,
-  reminderLifetimeMs,
-} from "./order-reminders.constants";
+import { minuteMs, reminderLifetimeMs } from "./order-reminders.constants";
 import type {
   DueReminder,
   OrderAttention,
-  ReminderDeadline,
   ReminderSource,
-  OrderReminderKind,
 } from "./order-reminders.types";
 
-function firstDeadline(order: ReminderSource): ReminderDeadline | null {
-  const { stage, settings, createdAt, acceptedAt, pickupAt, pickupMode } =
-    order;
-
-  if (stage === "CREATED") {
-    return {
-      reason: "confirmation",
-      at: createdAt + settings.firstSeconds * 1000,
-    };
-  }
-
-  if (acceptedAt === null) {
+function pickupDeadline(order: ReminderSource): number | null {
+  if (order.pickupMode !== "scheduled" || order.pickupAt === null) {
     return null;
   }
 
-  if (pickupMode === "scheduled" && pickupAt !== null) {
-    return {
-      reason: "pickup",
-      at: Math.max(
-        acceptedAt + reminderGapMs,
-        pickupAt - settings.pickupMinutes * minuteMs,
-      ),
-    };
-  }
-
-  return pickupMode === "asap"
-    ? {
-        reason: "preparation",
-        at: acceptedAt + settings.checkMinutes * minuteMs,
-      }
-    : null;
+  return order.pickupAt - order.settings.pickupSeconds * 1000;
 }
 
-function isCritical(
-  { criticalNumber, criticalMode }: ReminderSource["settings"],
-  number: number,
-) {
-  return (
-    criticalNumber > 0 &&
-    number > 0 &&
-    (criticalMode === "every"
-      ? number % criticalNumber === 0
-      : number >= criticalNumber)
-  );
-}
+function attentionReason(
+  order: ReminderSource,
+): OrderAttention["reason"] | null {
+  const age = order.now - order.createdAt;
 
-export function isCriticalKind(kind: OrderReminderKind | null | undefined) {
-  return kind === "unconfirmed" || kind === "waiting" || kind === "pickup";
-}
-
-function reminderKind(
-  reason: OrderAttention["reason"],
-  critical: boolean,
-  number: number,
-): OrderReminderKind {
-  if (reason === "pickup") {
-    return critical ? "pickup" : "upcoming";
+  if (order.stage === "CREATED") {
+    return age >= order.settings.repeatSeconds * 1000 ? "confirmation" : null;
   }
 
-  if (reason === "preparation") {
-    return critical ? "waiting" : "check";
+  if (order.acceptedAt === null) {
+    return null;
   }
 
-  if (critical) {
-    return "unconfirmed";
-  }
+  const deadline = pickupDeadline(order);
 
-  return number === 1 ? "first" : "second";
+  return deadline !== null && order.now >= deadline ? "pickup" : null;
 }
 
 export function orderAttention(order: ReminderSource): OrderAttention | null {
-  const deadline = firstDeadline(order);
+  const reason = attentionReason(order);
 
-  if (!deadline || order.now < deadline.at) {
+  if (!reason) {
     return null;
   }
-
-  // Перевод в работу снимает прежнюю тревогу. Лимит при этом остаётся общим.
-  const fired = order.lastFiredAt !== null && order.lastFiredAt >= deadline.at;
 
   return {
     orderId: order.id,
     number: order.number,
-    reason: deadline.reason,
+    reason,
     reminderNumber: order.reminderCount,
-    // Правило действует со следующего события. Нельзя превратить старый сигнал в критический.
-    critical:
-      fired &&
-      order.settings.criticalNumber !== 0 &&
-      isCriticalKind(order.lastKind),
+    critical: false,
     waitMinutes: Math.floor((order.now - order.createdAt) / minuteMs),
   };
 }
 
 export function dueReminder(order: ReminderSource): DueReminder | null {
-  const deadline = firstDeadline(order);
-  const { maxReminders, repeatSeconds } = order.settings;
-  const interval = repeatSeconds * 1000;
-  const reminderNumber = order.reminderCount + 1;
+  const event = {
+    id: order.id,
+    stage: order.stage,
+    reminderNumber: order.reminderCount + 1,
+    settings: order.settings,
+  };
 
-  // Отсчитываем от фактического события, чтобы после простоя не догонять все сроки.
+  if (order.stage === "CREATED") {
+    const interval = order.settings.repeatSeconds * 1000;
+
+    // После простоя планируем один актуальный повтор, без серии пропущенных.
+    if (order.now < (order.lastFiredAt ?? order.createdAt) + interval) {
+      return null;
+    }
+
+    return {
+      ...event,
+      kind: "unconfirmed",
+      expiresAt: new Date(order.now + Math.min(reminderLifetimeMs, interval)),
+    };
+  }
+
+  const deadline = pickupDeadline(order);
+
+  // При позднем подтверждении срок уже прошёл. Переход в PREPARING
+  // и изменение настроек не должны повторять напоминание о том же слоте.
   if (
-    !deadline ||
-    order.now < deadline.at ||
-    (maxReminders !== null && reminderNumber > maxReminders) ||
-    (order.lastFiredAt !== null && order.now < order.lastFiredAt + interval)
+    deadline === null ||
+    order.pickupAt === null ||
+    order.acceptedAt === null ||
+    order.acceptedAt >= deadline ||
+    order.pickupReminderSent ||
+    order.now < deadline ||
+    order.now >= order.pickupAt
   ) {
     return null;
   }
 
-  return {
-    id: order.id,
-    stage: order.stage,
-    kind: reminderKind(
-      deadline.reason,
-      isCritical(order.settings, reminderNumber),
-      reminderNumber,
-    ),
-    reminderNumber,
-    settings: order.settings,
-    expiresAt: new Date(order.now + Math.min(reminderLifetimeMs, interval)),
-  };
+  const expires = Math.min(order.pickupAt, deadline + reminderLifetimeMs);
+
+  if (order.now >= expires) {
+    return null;
+  }
+
+  return { ...event, kind: "upcoming", expiresAt: new Date(expires) };
 }

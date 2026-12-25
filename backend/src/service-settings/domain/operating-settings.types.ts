@@ -1,4 +1,7 @@
-import type { OrderReminderSettings } from "./order-reminders.types";
+import type {
+  OrderReminderIntervals,
+  OrderReminderSettings,
+} from "./order-reminders.types";
 import type {
   pickupSlotMinutes,
   serviceTimeZone,
@@ -8,9 +11,13 @@ export type DailyHours = { opensAt: string; closesAt: string };
 export type OperatingSettingsInput = {
   weeklyHours: readonly DailyHours[];
   slotCapacity: number;
-  orderReminders?: OrderReminderSettings;
+  orderReminders?: OrderReminderSettings | OrderReminderIntervals;
 };
-export type OperatingSettings = OperatingSettingsInput & {
+export type OperatingSettings = Omit<
+  OperatingSettingsInput,
+  "orderReminders"
+> & {
+  orderReminders?: OrderReminderSettings;
   slotMinutes: typeof pickupSlotMinutes;
   timeZone: typeof serviceTimeZone;
   updatedAt: Date | null;

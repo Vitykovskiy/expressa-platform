@@ -4,6 +4,7 @@ import type {
   SaveOperatingSettingsCommand,
 } from "../application/operating-settings.types";
 import type { OperatingSettings } from "../domain/operating-settings.types";
+import { mergeReminderSettings } from "../domain/order-reminders";
 import { readOperatingSettings } from "./operating-settings-row";
 import type {
   OperatingSettingsDatabaseRow,
@@ -41,10 +42,10 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
         );
       });
 
-      const orderReminders = {
-        ...before.orderReminders,
-        ...command.settings.orderReminders,
-      };
+      const orderReminders = mergeReminderSettings(
+        before.orderReminders,
+        command.settings.orderReminders,
+      );
 
       if (
         weeklyHoursUnchanged &&

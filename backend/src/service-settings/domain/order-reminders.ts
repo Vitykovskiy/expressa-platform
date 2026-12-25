@@ -1,4 +1,7 @@
-import type { OrderReminderSettings } from "./order-reminders.types";
+import type {
+  OrderReminderIntervals,
+  OrderReminderSettings,
+} from "./order-reminders.types";
 
 function inRange(value: unknown, min: number, max: number): value is number {
   return (
@@ -23,6 +26,7 @@ export function isOrderReminderSettings(
         "checkMinutes",
         "criticalMinutes",
         "pickupMinutes",
+        "pickupSeconds",
         "repeatSeconds",
         "criticalMode",
         "criticalNumber",
@@ -48,8 +52,58 @@ export function isOrderReminderSettings(
     "criticalMinutes" in value &&
     inRange(value.criticalMinutes, value.checkMinutes + 1, 60) &&
     "pickupMinutes" in value &&
-    inRange(value.pickupMinutes, 1, 60)
+    inRange(value.pickupMinutes, 1, 60) &&
+    (!("pickupSeconds" in value) ||
+      (inRange(value.pickupSeconds, 30, 3600) &&
+        Math.ceil(value.pickupSeconds / 60) === value.pickupMinutes))
   );
+}
+
+// Новые клиенты отправляют только два интервала. Прежние версии
+// передают полный объект, который также сохраняется в JSONB.
+export function isReminderInput(
+  value: unknown,
+): value is OrderReminderIntervals | OrderReminderSettings {
+  return (
+    isOrderReminderSettings(value) ||
+    (typeof value === "object" &&
+      value !== null &&
+      Object.keys(value).length === 2 &&
+      "repeatSeconds" in value &&
+      inRange(value.repeatSeconds, 30, 3600) &&
+      "pickupSeconds" in value &&
+      inRange(value.pickupSeconds, 30, 3600))
+  );
+}
+
+// При сохранении из прежней админки оставляем точные секунды, если
+// сотрудник не менял отображаемое в ней число минут.
+export function mergeReminderSettings(
+  current: OrderReminderSettings | undefined,
+  update: OrderReminderSettings | OrderReminderIntervals | undefined,
+) {
+  if (!update) {
+    return current;
+  }
+
+  if ("pickupMinutes" in update) {
+    const unchanged = update.pickupMinutes === current?.pickupMinutes;
+
+    return {
+      ...current,
+      ...update,
+      pickupSeconds:
+        update.pickupSeconds ??
+        (unchanged ? current.pickupSeconds : undefined) ??
+        update.pickupMinutes * 60,
+    };
+  }
+
+  return {
+    ...current,
+    ...update,
+    pickupMinutes: Math.ceil(update.pickupSeconds / 60),
+  };
 }
 
 export function resolveReminderSettings(
@@ -57,6 +111,7 @@ export function resolveReminderSettings(
 ): Required<OrderReminderSettings> {
   return {
     ...settings,
+    pickupSeconds: settings.pickupSeconds ?? settings.pickupMinutes * 60,
     repeatSeconds:
       settings.repeatSeconds ?? settings.secondSeconds - settings.firstSeconds,
     criticalNumber: settings.criticalNumber ?? 3,

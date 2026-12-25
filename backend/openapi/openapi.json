@@ -5548,7 +5548,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.11.0",
+    "version": "2.12.0",
     "contact": {}
   },
   "tags": [],
@@ -8359,7 +8359,9 @@
             "minimum": 0
           },
           "critical": {
-            "type": "boolean"
+            "type": "boolean",
+            "deprecated": true,
+            "description": "Для совместимости со старыми клиентами. Всегда false."
           },
           "waitMinutes": {
             "type": "integer",
@@ -8752,6 +8754,7 @@
         "properties": {
           "firstSeconds": {
             "type": "integer",
+            "deprecated": true,
             "minimum": 30,
             "maximum": 600,
             "example": 30
@@ -8774,6 +8777,7 @@
           },
           "checkMinutes": {
             "type": "integer",
+            "deprecated": true,
             "minimum": 1,
             "maximum": 30,
             "example": 2
@@ -8788,16 +8792,27 @@
           },
           "pickupMinutes": {
             "type": "integer",
+            "deprecated": true,
             "minimum": 1,
             "maximum": 60,
-            "example": 5
+            "example": 2,
+            "description": "Для прежней админки. Секунды округлены вверх до целых минут."
+          },
+          "pickupSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3600,
+            "example": 120,
+            "default": 120,
+            "description": "Интервал до начала выбранного слота в секундах."
           },
           "repeatSeconds": {
             "type": "integer",
             "minimum": 30,
             "maximum": 3600,
-            "example": 60,
-            "description": "Интервал между напоминаниями в секундах."
+            "example": 90,
+            "default": 90,
+            "description": "Интервал до подтверждения заказа в секундах."
           },
           "criticalMode": {
             "type": "string",
@@ -8806,21 +8821,24 @@
               "every"
             ],
             "default": "from",
-            "description": "Критические с указанного номера или каждое N-е."
+            "deprecated": true,
+            "description": "Игнорируется при планировании напоминаний."
           },
           "criticalNumber": {
             "type": "integer",
             "minimum": 0,
             "maximum": 999,
             "default": 3,
-            "description": "0 отключает критические напоминания."
+            "deprecated": true,
+            "description": "Игнорируется при планировании напоминаний."
           },
           "maxReminders": {
             "type": "integer",
             "nullable": true,
             "minimum": 1,
             "maximum": 999,
-            "description": "Лимит напоминаний за весь заказ. null снимает ограничение."
+            "deprecated": true,
+            "description": "Лимит больше не применяется."
           }
         },
         "required": [
@@ -8850,12 +8868,7 @@
             "maximum": 2147483647
           },
           "orderReminders": {
-            "description": "При пропуске поля сохраняются текущие интервалы.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OrderReminderSettingsDto"
-              }
-            ]
+            "$ref": "#/components/schemas/OrderReminderSettingsDto"
           },
           "slotMinutes": {
             "type": "integer",
@@ -8883,6 +8896,31 @@
           "updatedAt"
         ]
       },
+      "OrderReminderIntervalsDto": {
+        "type": "object",
+        "properties": {
+          "repeatSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3600,
+            "example": 90,
+            "default": 90,
+            "description": "Повтор до подтверждения заказа, в секундах с оформления или предыдущего сигнала."
+          },
+          "pickupSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3600,
+            "example": 120,
+            "default": 120,
+            "description": "За сколько секунд до начала выбранного слота один раз напомнить о принятом заказе."
+          }
+        },
+        "required": [
+          "repeatSeconds",
+          "pickupSeconds"
+        ]
+      },
       "OperatingSettingsInputDto": {
         "type": "object",
         "properties": {
@@ -8901,12 +8939,21 @@
             "maximum": 2147483647
           },
           "orderReminders": {
-            "description": "При пропуске поля сохраняются текущие интервалы.",
-            "allOf": [
+            "oneOf": [
+              {
+                "type": "object",
+                "maxProperties": 2,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderReminderIntervalsDto"
+                  }
+                ]
+              },
               {
                 "$ref": "#/components/schemas/OrderReminderSettingsDto"
               }
-            ]
+            ],
+            "description": "При пропуске поля сохраняются текущие интервалы."
           }
         },
         "required": [

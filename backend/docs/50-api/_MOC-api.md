@@ -4,7 +4,7 @@ type: moc
 area: backend
 status: current
 owner: backend
-last_verified: 2026-12-24
+last_verified: 2026-12-25
 sources:
   - ../../src/notifications/transport/order-reminders.controller.ts
   - ../../src/platform/observability/unified-exception.filter.ts
@@ -73,5 +73,6 @@ Push association проверяет текущую сессию, рабочий 
 `GET /api/v3/backoffice/order-reminders` возвращает список требующих внимания заказов
 для действующей сессии сотрудника. [Контроллер](../../src/notifications/transport/order-reminders.controller.ts)
 не меняет заказ или подписку. Управлять интервалами в `/api/v3/backoffice/settings`
-может администратор. См. [поля ответа и ограничения](../../../docs/50-interfaces/Back-office-API.md#напоминания-о-заказах)
+может администратор. Для настройки достаточно передать в `orderReminders` два целых числа,
+`repeatSeconds` и `pickupSeconds`. См. [поля ответа и ограничения](../../../docs/50-interfaces/Back-office-API.md#напоминания-о-заказах)
 и [правила доставки](../30-domains/Notifications.md#напоминания-сотрудникам).

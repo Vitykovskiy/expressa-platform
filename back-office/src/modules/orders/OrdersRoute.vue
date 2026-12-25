@@ -64,6 +64,7 @@
 <script setup lang="ts">
 import {
   computed,
+  inject,
   nextTick,
   onMounted,
   onScopeDispose,
@@ -73,6 +74,8 @@ import {
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { ONLINE_STATUS } from "../../shared/ui/operations/useOperationsReadState.constants";
+import { useOrderRemindersStore } from "./order-reminders.store";
 import { useOrdersStore } from "./orders.store";
 import type { OrderFilter, OrderNavigationRequest } from "./orders.types";
 import { readOrdersIntent, ordersLocation } from "./orders-navigation";
@@ -91,12 +94,24 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<OrdersRouteProps>();
 const emit = defineEmits<OrdersRouteEmits>();
 const orders = useOrdersStore();
+const reminders = useOrderRemindersStore();
+const online = inject(ONLINE_STATUS);
 const route = useRoute();
 const router = useRouter();
 const page = useTemplateRef<OrdersPageHandle>("page");
 const pendingLinkedOrder = shallowRef<string | null>(null);
 const needsRestore = shallowRef(true);
 let routeActive = true;
+
+watch(
+  [() => props.context, () => online?.value !== false],
+  ([context, connected], _, onCleanup) => {
+    if (connected) {
+      onCleanup(reminders.connect(context, () => emit("sessionExpired")));
+    }
+  },
+  { immediate: true },
+);
 
 const cards = computed(() =>
   orders.visibleOrders.map((order) =>

@@ -7,6 +7,10 @@ export class OrderAttentionDto implements OrderAttention {
   @ApiProperty({ enum: ["confirmation", "preparation", "pickup"] })
   reason!: OrderAttention["reason"];
   @ApiProperty({ type: "integer", minimum: 0 }) reminderNumber!: number;
-  @ApiProperty() critical!: boolean;
+  @ApiProperty({
+    deprecated: true,
+    description: "Для совместимости со старыми клиентами. Всегда false.",
+  })
+  critical!: boolean;
   @ApiProperty({ type: "integer", minimum: 0 }) waitMinutes!: number;
 }

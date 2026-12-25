@@ -1,4 +1,4 @@
-import { isOrderReminderSettings } from "./order-reminders";
+import { isReminderInput } from "./order-reminders";
 import {
   minuteTimePattern,
   slotCapacityMaximum,
@@ -45,7 +45,7 @@ export function validateOperatingSettings(value: OperatingSettingsInput): void {
     !isWeeklyHours(weeklyHours) ||
     !isSlotCapacity(slotCapacity) ||
     (value.orderReminders !== undefined &&
-      !isOrderReminderSettings(value.orderReminders))
+      !isReminderInput(value.orderReminders))
   ) {
     throw new InvalidOperatingSettingsError();
   }

@@ -7,15 +7,6 @@
       @logout="logout"
       @session-expired="recoverStaffSession"
     />
-    <OrderReminderDialog
-      v-if="reminderContext && !isLogin"
-      :key="'reminders-' + sessionKey"
-      :context="reminderContext"
-      :online="online"
-      :blocked="navigationBusy || domains.notifications.firstEntryPrompt"
-      @session-expired="recoverStaffSession"
-      @open-order="openReminderOrder"
-    />
     <SessionRouteState
       v-if="showRouteState"
       :failed="restorePhase === 'failed'"
@@ -86,7 +77,6 @@ import SourceToast from "../shared/ui/SourceToast/SourceToast.vue";
 import { useOperationNoticeStore } from "../shared/ui/SourceToast/operation-notice.store";
 import { provideOnlineStatus } from "../shared/ui/operations/useOperationsReadState";
 import AppContent from "./AppContent.vue";
-import OrderReminderDialog from "../modules/orders/components/OrderReminderDialog.vue";
 import SessionRouteState from "./SessionRouteState.vue";
 import { resolveLoginReturn } from "./login-navigation";
 import { APP_MESSAGES } from "./App.constants";
@@ -116,14 +106,6 @@ let disposed = false;
 const staffSession = computed(() =>
   session.state.kind === "staff" ? session.state.session : null,
 );
-const reminderContext = computed(
-  () =>
-    staffSession.value && {
-      identityId: staffSession.value.identity.id,
-      accessToken: staffSession.value.accessToken,
-    },
-);
-
 const authPending = computed(
   () =>
     restorePhase.value === "checking" ||
@@ -481,16 +463,6 @@ async function openNotification(noticeId: string | number) {
   notificationIntent.value = null;
 
   await navigateToOrder(intent.orderId, intent.attention);
-}
-
-function openReminderOrder(id?: string) {
-  const selected = notificationIntent.value;
-
-  if (selected && (selected.orderId === id || (!id && selected.attention))) {
-    dismissNotice(selected.id);
-  }
-
-  void navigateToOrder(id, !id);
 }
 
 async function navigateToOrder(id: string | undefined, attention = false) {
