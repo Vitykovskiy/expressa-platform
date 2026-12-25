@@ -3,8 +3,8 @@ import { provideUpdateBlockers } from "../shared/useUpdateBlocker";
 import {
   BUILD_CHECK_INTERVAL_MS,
   BUILD_FETCH_TIMEOUT_MS,
-  LAST_RELOAD_KEY,
 } from "./useAppUpdate.constants";
+import { navigateToBuild, waitingForRetry } from "./update-navigation";
 
 export function useAppUpdate(isBusy: () => boolean): void {
   if (!import.meta.env.PROD) {
@@ -58,7 +58,7 @@ export function useAppUpdate(isBusy: () => boolean): void {
         return;
       }
 
-      if (sessionStorage.getItem(LAST_RELOAD_KEY) === build.id) {
+      if (waitingForRetry(build.id)) {
         return;
       }
 
@@ -89,11 +89,10 @@ export function useAppUpdate(isBusy: () => boolean): void {
         return;
       }
 
-      sessionStorage.setItem(LAST_RELOAD_KEY, build.id);
+      navigateToBuild(build.id);
       leaving = true;
-      window.location.reload();
     } catch {
-      // Частичная поставка, недоступная сеть или хранилище оставляют текущий экран на месте.
+      // При частичной поставке или сбое сети следующая проверка повторит попытку.
       pending = null;
     } finally {
       clearTimeout(timeout);
@@ -119,7 +118,17 @@ export function useAppUpdate(isBusy: () => boolean): void {
     const checkNow = () => void check();
 
     window.addEventListener("online", checkNow, options);
-    window.addEventListener("pageshow", checkNow, options);
+    window.addEventListener(
+      "pageshow",
+      (event) => {
+        if (event.persisted) {
+          leaving = false;
+        }
+
+        checkNow();
+      },
+      options,
+    );
     document.addEventListener("visibilitychange", checkNow, options);
     interval = setInterval(checkNow, BUILD_CHECK_INTERVAL_MS);
     checkNow();
@@ -132,7 +141,10 @@ export function useAppUpdate(isBusy: () => boolean): void {
 }
 
 async function readBuild(signal: AbortSignal) {
-  const response = await fetch("/build.json", { cache: "no-store", signal });
+  const response = await fetch("/build.json?ts=" + Date.now(), {
+    cache: "no-store",
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error("Build unavailable");

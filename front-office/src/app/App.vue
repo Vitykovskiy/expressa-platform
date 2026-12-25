@@ -253,7 +253,6 @@ useAppUpdate(
   () =>
     startupPhase.value !== "done" ||
     authDialogOpen.value ||
-    accountSettingsOpen.value ||
     logoutPending.value ||
     sessionStore.registrationPending ||
     sessionStore.restorePromise !== null ||

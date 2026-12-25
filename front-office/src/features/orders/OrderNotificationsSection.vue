@@ -1,35 +1,28 @@
 <template>
   <aside
     v-if="visible"
+    ref="section"
     class="order-notifications"
-    aria-labelledby="order-notifications-title"
+    :aria-label="orderNotificationsInvitationMessage"
   >
-    <Bell class="order-notifications__icon" :size="21" aria-hidden="true" />
-    <div class="order-notifications__content">
-      <h2 id="order-notifications-title">
-        {{ orderNotificationsInvitationMessage }}
-      </h2>
-      <p>Сообщим о статусе заказа.</p>
-      <div ref="section" class="order-notifications__actions">
-        <ui-btn
-          class="order-notifications__primary"
-          type="button"
-          aria-label="Включить уведомления"
-          :loading="notifications.operation !== null"
-          @click="enable"
-        >
-          Включить
-        </ui-btn>
-        <ui-btn
-          class="order-notifications__secondary"
-          type="button"
-          :disabled="notifications.operation !== null"
-          @click="dismiss"
-        >
-          Не сейчас
-        </ui-btn>
-      </div>
-    </div>
+    <ui-btn
+      class="order-notifications__primary"
+      type="button"
+      :loading="notifications.operation !== null"
+      @click="enable"
+    >
+      <Bell :size="18" aria-hidden="true" />
+      Включить уведомления
+    </ui-btn>
+    <ui-btn
+      class="order-notifications__dismiss"
+      type="button"
+      aria-label="Не сейчас"
+      :disabled="notifications.operation !== null"
+      @click="dismiss"
+    >
+      <X :size="19" aria-hidden="true" />
+    </ui-btn>
   </aside>
 </template>
 
@@ -49,7 +42,7 @@ import {
 } from "@/entities/customer/model/notification-invitation";
 import { useOrderNotificationsStore } from "@/entities/customer/model/order-notifications.store";
 import UiBtn from "@/shared/ui/customer/btn/UiBtn.vue";
-import { Bell } from "lucide-vue-next";
+import { Bell, X } from "lucide-vue-next";
 import { useCustomerNotifications } from "@/shared/ui/customer/notification/useCustomerNotifications";
 import { orderNotificationsMessages } from "@/entities/customer/model/order-notifications.store.constants";
 import { orderNotificationsInvitationMessage } from "./OrderNotificationsSection.constants";
@@ -189,67 +182,27 @@ function rememberChoice(): void {
 <style scoped lang="scss">
 .order-notifications {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--customer-space-6);
-  padding: var(--customer-space-8);
-  border-radius: var(--customer-radius-lg);
-  background: var(--customer-surface);
-  color: var(--customer-text-on-surface);
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: var(--customer-space-3);
 }
-.order-notifications__icon {
-  color: var(--customer-background);
-}
-.order-notifications h2 {
-  margin: 0;
-  font-size: var(--customer-font-size-lg);
-  font-weight: var(--customer-font-weight-extrabold);
-  line-height: var(--customer-line-height-label);
-}
-.order-notifications p {
-  margin: var(--customer-space-3) 0 var(--customer-space-6);
-  color: var(--customer-color-text-secondary-on-surface);
-  font-size: var(--customer-font-size-body);
-}
-.order-notifications__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--customer-space-5);
-}
-.order-notifications__actions .ui-btn {
+.order-notifications .ui-btn {
+  border-radius: var(--customer-radius-md);
   min-height: 44px;
-  padding-inline: var(--customer-space-7);
-  border-radius: var(--customer-radius-pill);
-  font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-bold);
-  line-height: var(--customer-line-height-label);
-  overflow-wrap: anywhere;
 }
 .order-notifications__primary {
-  color: var(--customer-text);
-  background: var(--customer-background);
+  gap: var(--customer-space-5);
+  padding: var(--customer-space-3) var(--customer-space-5);
+  background: var(--customer-color-info-surface);
+  color: var(--customer-background);
+  font-size: var(--customer-font-size-sm);
+  font-weight: var(--customer-font-weight-extrabold);
+  line-height: var(--customer-line-height-label);
 }
 .order-notifications__primary[aria-busy="true"] {
   opacity: 1;
 }
-.order-notifications__secondary {
-  color: var(--customer-text-on-surface);
-  background: var(--customer-surface-info);
-}
-@media (min-width: 768px) {
-  .order-notifications {
-    align-items: center;
-  }
-  .order-notifications__content {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: var(--customer-space-3) var(--customer-space-9);
-  }
-  .order-notifications p {
-    margin: 0;
-  }
-  .order-notifications__actions {
-    grid-area: 1 / 2 / 3 / 3;
-    align-self: center;
-  }
+.order-notifications__dismiss {
+  color: var(--customer-text);
+  background: var(--customer-surface-muted);
 }
 </style>

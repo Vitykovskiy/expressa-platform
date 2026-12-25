@@ -7,6 +7,7 @@ import type {
   PushSubscriptionRepository,
 } from "./push-notifications.types";
 
+import { isCriticalKind } from "../domain/order-reminders";
 import { pickupTime, retryDelaysSeconds } from "./send-order-push.constants";
 
 export class SendOrderPushUseCase {
@@ -52,10 +53,15 @@ export class SendOrderPushUseCase {
         jobs.length === 1
           ? toNotification(order)
           : {
-              title: order.pickupAt
-                ? `Выдача с ${pickupTime.format(order.pickupAt)}`
-                : "Проверьте заказы",
-              body: `Требуют внимания: ${jobs.length}`,
+              title: groupTitle(order),
+              body:
+                jobs
+                  .slice(0, 5)
+                  .map(({ delivery }) =>
+                    displayOrderNumber(delivery?.order.number ?? ""),
+                  )
+                  .join(", ") +
+                (jobs.length > 5 ? ` и ещё ${jobs.length - 5}` : ""),
               attention: true,
               orderId: order.orderId,
               expiresAt: Math.min(
@@ -122,12 +128,26 @@ function toNotification(order: OrderPush): PushNotification {
   return { title: `Заказ ${order.number}`, body, orderId: order.orderId };
 }
 
+function groupTitle(order: OrderPush) {
+  if (isCriticalKind(order.reminder)) {
+    return "Срочно проверьте заказы";
+  }
+
+  return order.pickupAt
+    ? `Выдача с ${pickupTime.format(order.pickupAt)}`
+    : "Проверьте заказы";
+}
+
+function displayOrderNumber(number: string): string {
+  return `№ ${number.replace(/^\d{8}-/, "")}`;
+}
+
 function staffNotification(order: OrderPush): PushNotification {
   const base = {
     orderId: order.orderId,
     expiresAt: order.expiresAt?.getTime(),
   };
-  const number = `№ ${order.number.slice(-3)}`;
+  const number = displayOrderNumber(order.number);
   const timing = order.pickupAt
     ? `Выдача с ${pickupTime.format(order.pickupAt)}`
     : "В порядке очереди";
@@ -139,7 +159,7 @@ function staffNotification(order: OrderPush): PushNotification {
       title: "Новый заказ",
       body: order.pickupAt
         ? `Заказ ${number}. ${timing}`
-        : `Заказ ${order.number} ожидает принятия`,
+        : `Заказ ${number} ожидает принятия`,
     };
   }
 
@@ -148,7 +168,7 @@ function staffNotification(order: OrderPush): PushNotification {
       ...base,
       title:
         order.reminder === "unconfirmed"
-          ? `Заказ ${number} не подтверждён`
+          ? `Срочно подтвердите заказ ${number}`
           : `Подтвердите заказ ${number}`,
       body:
         order.reminder === "unconfirmed" && !order.pickupAt ? elapsed : timing,
@@ -157,10 +177,9 @@ function staffNotification(order: OrderPush): PushNotification {
 
   return {
     ...base,
-    title:
-      order.reminder === "upcoming"
-        ? `Скоро выдача заказа ${number}`
-        : `Проверьте заказ ${number}`,
+    title: isCriticalKind(order.reminder)
+      ? `Срочно проверьте заказ ${number}`
+      : `Проверьте заказ ${number}`,
     body: order.pickupAt ? timing : elapsed,
   };
 }

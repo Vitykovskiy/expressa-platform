@@ -5,4 +5,8 @@ export type OrderReminderSettings = {
   checkMinutes: number;
   criticalMinutes: number;
   pickupMinutes: number;
+  repeatSeconds?: number;
+  criticalMode?: "from" | "every";
+  criticalNumber?: number;
+  maxReminders?: number | null;
 };

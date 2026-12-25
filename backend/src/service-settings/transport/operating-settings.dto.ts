@@ -21,6 +21,7 @@ export class OrderReminderSettingsDto implements OrderReminderSettings {
     minimum: 60,
     maximum: 900,
     example: 90,
+    deprecated: true,
     description: "Минимум через 30 секунд после первого напоминания.",
   })
   secondSeconds!: number;
@@ -29,6 +30,7 @@ export class OrderReminderSettingsDto implements OrderReminderSettings {
     minimum: 90,
     maximum: 1800,
     example: 180,
+    deprecated: true,
     description: "Минимум через 30 секунд после второго напоминания.",
   })
   criticalSeconds!: number;
@@ -39,11 +41,46 @@ export class OrderReminderSettingsDto implements OrderReminderSettings {
     minimum: 2,
     maximum: 60,
     example: 5,
+    deprecated: true,
     description: "Больше checkMinutes.",
   })
   criticalMinutes!: number;
   @ApiProperty({ type: "integer", minimum: 1, maximum: 60, example: 5 })
   pickupMinutes!: number;
+  @ApiProperty({
+    required: false,
+    type: "integer",
+    minimum: 30,
+    maximum: 3600,
+    example: 60,
+    description: "Интервал между напоминаниями в секундах.",
+  })
+  repeatSeconds?: number;
+  @ApiProperty({
+    required: false,
+    enum: ["from", "every"],
+    default: "from",
+    description: "Критические с указанного номера или каждое N-е.",
+  })
+  criticalMode?: "from" | "every";
+  @ApiProperty({
+    required: false,
+    type: "integer",
+    minimum: 0,
+    maximum: 999,
+    default: 3,
+    description: "0 отключает критические напоминания.",
+  })
+  criticalNumber?: number;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: "integer",
+    minimum: 1,
+    maximum: 999,
+    description: "Лимит напоминаний за весь заказ. null снимает ограничение.",
+  })
+  maxReminders?: number | null;
 }
 
 export class DailyHoursDto implements DailyHours {

@@ -1,7 +1,5 @@
-import {
-  displayMaskedPhone,
-  displayPhone,
-} from "../../../shared/ui/phone/phone";
+import { displayOrderNumber } from "../../../shared/order-number";
+import { displayPhone } from "../../../shared/ui/phone/phone";
 import { ORDER_MESSAGES, ORDER_STAGE_LABELS } from "../orders.constants";
 import { ORDER_STAGE_LABELS as ORDER_CARD_STAGE_LABELS } from "./OrderCard.constants";
 import type {
@@ -37,7 +35,7 @@ export function toOrderCard(
 
   return {
     id: order.id,
-    number: `#${order.number}`,
+    number: `#${displayOrderNumber(order.number)}`,
     stage: rejection === null ? SOURCE_ORDER_STAGES[order.stage] : "rejected",
     createdLabel: statusAt(creation, order.createdAt),
     pickupLabel: formatPickupLabel(order),
@@ -46,9 +44,7 @@ export function toOrderCard(
       order.customerName === null
         ? ORDER_MESSAGES.missingName
         : order.customerName,
-    customerPhone: options.canOpenCustomer
-      ? displayMaskedPhone(order.customerPhone)
-      : displayPhone(order.customerPhone),
+    customerPhone: displayPhone(order.customerPhone),
     totalLabel: ORDER_PRICE_FORMAT.format(order.total),
     // Позиции и события снимка неизменяемы: индекс сохраняет исходную идентичность.
     lines: order.items.map((item, index) =>

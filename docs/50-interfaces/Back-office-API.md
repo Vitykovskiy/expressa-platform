@@ -2,7 +2,7 @@
 title: "API back-office"
 type: interface
 owner: root
-last_verified: 2026-12-24
+last_verified: 2026-12-25
 sources:
   - ../../backend/src/notifications/transport/order-reminders.controller.ts
   - ../20-architecture/ADR/ADR-012-back-office-source-contract.md
@@ -61,13 +61,23 @@ scope: system
 
 `GET /api/v3/backoffice/order-reminders` доступен сотруднику. Ответ с `Cache-Control: no-store`
 содержит массив записей с `orderId`, `number`, `reason` (`confirmation`, `preparation` или `pickup`),
-`critical` и `waitMinutes` в полных минутах с оформления. Наличие подписки не требуется.
+`critical`, `reminderNumber` и `waitMinutes` в полных минутах с оформления. Номер
+напоминания равен нулю до первого события. Наличие подписки не требуется.
 
-В `GET/PUT /api/v3/backoffice/settings` администратор управляет общим объектом `orderReminders`.
-PUT без этого поля сохраняет текущие интервалы. Переданный объект должен быть полным.
-Между сроками подтверждения требуется не менее 30 секунд, между сроками приготовления
-не менее минуты. Диапазоны указаны в [OpenAPI](../../backend/openapi/openapi.json).
-Изменения применяются к ещё открытым заказам. Состоявшиеся события не повторяются.
+В `GET/PUT /api/v3/backoffice/settings` администратор управляет общим объектом
+`orderReminders`. PUT сохраняет прежние настройки при пропуске объекта или его
+новых полей. Обязательные `firstSeconds`, `checkMinutes` и `pickupMinutes` задают
+[первые сроки](Push-notifications.md#напоминания-сотрудникам). Поля
+`secondSeconds`, `criticalSeconds`, `criticalMinutes` сохранены для совместимости.
+Для прежней конфигурации интервал равен разности второго и первого сроков.
+
+- `repeatSeconds` задаёт паузу между событиями от 30 до 3600 секунд.
+- `criticalMode` принимает `from` (начиная с номера) или `every` (каждое N-е).
+- `criticalNumber` задаёт номер от 1 до 999. Значение 0 оставляет обычные напоминания.
+- `maxReminders` принимает от 1 до 999 или `null` для повторов без ограничения.
+
+По умолчанию действуют `from`, номер 3 и отсутствие лимита.
+[OpenAPI](../../backend/openapi/openapi.json) содержит диапазоны всех полей.
 
 ## Ценовые опции
 

@@ -18,7 +18,7 @@
         </span>
         <div>
           <h2 :id="titleId">{{ customer.name }}</h2>
-          <p>{{ maskedPhone }}</p>
+          <p>{{ customerPhone }}</p>
         </div>
         <button
           class="customer-panel__close"
@@ -158,7 +158,7 @@
       >
         <p class="customer-panel__confirmation-identity">
           {{ customer.name }}<br />
-          {{ maskedPhone }}
+          {{ customerPhone }}
         </p>
         <p>
           {{
@@ -222,7 +222,10 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import { displayMaskedPhone } from "../../../shared/ui/phone/phone";
+import {
+  displayMaskedPhone,
+  displayPhone,
+} from "../../../shared/ui/phone/phone";
 import OperationsBadge from "../../../shared/ui/operations/OperationsBadge.vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
@@ -263,8 +266,8 @@ const {
 
 defineExpose({ saving: readonly(saving) });
 
-const maskedPhone = computed(() =>
-  customer.value ? displayMaskedPhone(customer.value.phone) : "",
+const customerPhone = computed(() =>
+  customer.value ? displayPhone(customer.value.phone) : "",
 );
 const confirmationTitle = computed(() => {
   if (!customer.value || !confirming.value) {

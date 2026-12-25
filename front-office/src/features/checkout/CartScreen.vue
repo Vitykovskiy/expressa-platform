@@ -38,15 +38,12 @@
         aria-label="Оформление заказа"
       >
         <div ref="cartNote" class="cart-note">
-          <label :for="noteId" class="cart-note__label">
-            <MessageSquareText :size="18" aria-hidden="true" />
-            Пожелание к заказу
-          </label>
           <textarea
             :id="noteId"
             v-model="comment"
             class="cart-note__field"
-            placeholder="Например, подпишите стаканы"
+            placeholder="Пожелание к заказу"
+            aria-label="Пожелание к заказу"
             :disabled="isEditingLocked"
             rows="2"
             :maxlength="maximumCommentLength"
@@ -97,7 +94,7 @@
             block
             class="cart-screen__checkout"
             :disabled="isCheckoutDisabled"
-            :loading="isSubmitting"
+            :loading="checkoutPending"
             @click="emitCheckout"
             >{{ checkoutLabel }}</UiBtn
           >
@@ -109,7 +106,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, useId, useTemplateRef, watch } from "vue";
-import { MessageSquareText, ShoppingCart } from "lucide-vue-next";
+import { ShoppingCart } from "lucide-vue-next";
 import {
   commentCounterThreshold,
   maximumCommentLength,
@@ -182,6 +179,13 @@ const isEditingLocked = computed(
   () => isSubmitting.value || props.itemsLocked === true,
 );
 const isIntakeUnavailable = computed(() => props.acceptsNewOrders === false);
+const checkoutPending = computed(
+  () =>
+    isSubmitting.value ||
+    (isIntakeUnavailable.value &&
+      props.intakeRecovery?.pending === true &&
+      !props.intakeRecovery.confirmedClosed),
+);
 const showIntakeStatus = computed(
   () =>
     isIntakeUnavailable.value &&
@@ -338,18 +342,6 @@ function emitCheckout(): void {
 .cart-note:focus-within {
   outline: 2px solid var(--customer-background);
 }
-.cart-note__label {
-  display: flex;
-  align-items: center;
-  gap: var(--customer-space-5);
-  padding: var(--customer-space-6) var(--customer-space-8) 0;
-  font-size: var(--customer-font-size-body);
-  font-weight: var(--customer-font-weight-bold);
-  cursor: text;
-}
-.cart-note__label svg {
-  color: var(--customer-background);
-}
 .cart-note__field {
   width: 100%;
   min-width: 0;
@@ -358,8 +350,7 @@ function emitCheckout(): void {
   background: transparent;
   color: var(--customer-text-on-surface);
   border: 0;
-  padding: var(--customer-space-3) var(--customer-space-8)
-    var(--customer-space-6);
+  padding: var(--customer-space-6) var(--customer-space-8);
   font: inherit;
   font-size: var(--customer-font-size-lg);
   font-weight: var(--customer-font-weight-semibold);
@@ -370,19 +361,9 @@ function emitCheckout(): void {
   color: var(--customer-color-text-secondary-on-surface);
   font-size: var(--customer-font-size-md);
 }
-.cart-note:has(:placeholder-shown:not(:focus)) .cart-note__label {
-  grid-area: 1 / 1;
-  padding-block: var(--customer-space-6);
-  color: var(--customer-color-text-secondary-on-surface);
-  font-size: var(--customer-font-size-lg);
-  font-weight: var(--customer-font-weight-semibold);
-}
 .cart-note__field:placeholder-shown:not(:focus) {
-  grid-area: 1 / 1;
-  height: calc(var(--customer-space-12) * 2);
-}
-.cart-note__field:not(:focus)::placeholder {
-  color: transparent;
+  height: 44px;
+  overflow: hidden;
 }
 .cart-note__count {
   padding: 0 var(--customer-space-8) var(--customer-space-6);
@@ -433,6 +414,9 @@ function emitCheckout(): void {
   background: var(--customer-color-action-primary);
   border-radius: var(--customer-radius-md);
   font-weight: var(--customer-font-weight-extrabold);
+}
+.cart-screen__checkout[aria-busy="true"] {
+  opacity: 1;
 }
 @media (width < 1024px) {
   .cart-screen:has(.cart-note__field:focus) {

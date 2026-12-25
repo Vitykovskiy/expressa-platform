@@ -29,7 +29,7 @@
         <details class="customer-orders__order" @toggle="revealOpenOrder">
           <summary class="customer-orders__row">
             <span>
-              <strong>№{{ order.number }}</strong>
+              <strong>№{{ displayOrderNumber(order.number) }}</strong>
               <time :datetime="order.createdAt">
                 {{ CUSTOMER_EVENT_FORMAT.format(new Date(order.createdAt)) }}
               </time>
@@ -87,6 +87,7 @@
 </template>
 
 <script setup lang="ts">
+import { displayOrderNumber } from "../../../shared/order-number";
 import type { AccessTokenSource } from "../../../shared/api/request.types";
 import {
   computed,

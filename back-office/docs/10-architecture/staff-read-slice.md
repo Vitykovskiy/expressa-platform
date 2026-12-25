@@ -4,7 +4,7 @@ type: architecture
 owner: back-office
 knowledge_role: implementation
 scope: back-office
-last_verified: 2026-12-24
+last_verified: 2026-12-25
 sources:
   - ../../src/modules/orders/order-reminders.store.ts
   - ../../src/modules/orders/components/OrderReminderDialog.vue
@@ -71,8 +71,8 @@ PATCH, price-choice — v3 availability/price-choice, intake — v2 service/inta
 PATCH передаёт целевой булев флаг. Ручной повтор при потере ответа может
 повторно записать тот же флаг и добавить событие аудита в существующем API.
 Порядок действий сотрудника задан [UI-контрактом](../../../docs/50-interfaces/Back-office-UI.md#доступность).
-Настройки сохраняют московские часы, положительную целую вместимость и сроки
-напоминаний одним PUT в v3 backoffice/settings. Уже назначенные окна сохраняются.
+Три вкладки настроек сохраняют московские часы, целую положительную вместимость,
+сроки, лимит и режим критических напоминаний одним PUT в v3 backoffice/settings. Уже назначенные окна сохраняются.
 Если сервер не прислал `orderReminders`, форма скрывает поля и опускает их при записи.
 Пользователи используют отдельные v3 backoffice/employees и customers.
 Employees читает search/role/blocked, enrollment отправляет name/phoneE164/role;
@@ -102,7 +102,7 @@ DTO проверяются перед публикацией. Транспорт
 В очереди применяются фильтр `attention` и акцент на времени.
 Для критических сроков [общее окно](../../src/modules/orders/components/OrderReminderDialog.vue)
 ждёт завершения активного диалога или операции. В localStorage остаются только ключи
-просмотренных сочетаний ID заказа и причины, отдельно для каждого сотрудника.
+просмотренных сочетаний ID заказа, причины и номера напоминания для каждого сотрудника.
 После исчезновения причины запись удаляется. Просмотр доступен и без push.
 
 ## Уведомления и logout

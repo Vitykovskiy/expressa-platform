@@ -16,6 +16,10 @@ function isReminder(value: unknown): value is OrderReminder {
     value.number.trim() !== "" &&
     "critical" in value &&
     typeof value.critical === "boolean" &&
+    (!("reminderNumber" in value) ||
+      (typeof value.reminderNumber === "number" &&
+        Number.isSafeInteger(value.reminderNumber) &&
+        value.reminderNumber >= 0)) &&
     "reason" in value &&
     (value.reason === "confirmation" ||
       value.reason === "preparation" ||

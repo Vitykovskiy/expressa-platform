@@ -80,6 +80,7 @@ import {
   watch,
 } from "vue";
 import { Check, LoaderCircle, Pencil, Undo2, UserRound } from "lucide-vue-next";
+import { useUpdateBlocker } from "@/shared/useUpdateBlocker";
 import { useSessionStore } from "@/entities/customer/model/session.store";
 import { sessionMessages } from "@/entities/customer/model/session.store.constants";
 import UiIconBtn from "@/shared/ui/customer/icon-btn/UiIconBtn.vue";
@@ -91,6 +92,8 @@ const busy = computed(() => props.disabled || session.registrationPending);
 const trigger = useTemplateRef("trigger");
 const input = useTemplateRef<HTMLInputElement>("input");
 const editing = ref(false);
+
+useUpdateBlocker(() => editing.value);
 const draft = ref("");
 const failed = ref(false);
 const empty = computed(() => !draft.value.trim());

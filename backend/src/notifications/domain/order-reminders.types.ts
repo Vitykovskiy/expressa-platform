@@ -14,8 +14,10 @@ export type ReminderSource = {
   pickupMode: OrderPickupMode | null;
   pickupAt: number | null;
   now: number;
-  settings: OrderReminderSettings;
-  fired: readonly string[];
+  settings: Required<OrderReminderSettings>;
+  reminderCount: number;
+  lastFiredAt: number | null;
+  lastKind: OrderReminderKind | null;
 };
 
 export type OrderAttention = {
@@ -23,11 +25,14 @@ export type OrderAttention = {
   number: string;
   reason: "confirmation" | "preparation" | "pickup";
   critical: boolean;
+  reminderNumber: number;
   waitMinutes: number;
 };
 
-export type ReminderDeadline = { kind: OrderReminderKind; at: number };
+export type ReminderDeadline = { reason: OrderAttention["reason"]; at: number };
 export type DueReminder = Pick<ReminderSource, "id" | "stage"> & {
   kind: OrderReminderKind;
+  reminderNumber: number;
+  settings: ReminderSource["settings"];
   expiresAt: Date;
 };

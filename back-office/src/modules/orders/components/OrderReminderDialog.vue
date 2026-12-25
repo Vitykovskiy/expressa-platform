@@ -70,6 +70,7 @@
   </OperationsModal>
 </template>
 <script setup lang="ts">
+import { displayOrderNumber } from "../../../shared/order-number";
 import { computed, ref, watch } from "vue";
 import OperationsButton from "../../../shared/ui/operations/OperationsButton.vue";
 import OperationsModal from "../../../shared/ui/operations/OperationsModal.vue";
@@ -85,7 +86,7 @@ const reminders = useOrderRemindersStore();
 const open = ref(false);
 const entries = computed(() =>
   reminders.critical.map((item) => {
-    const number = item.number.slice(-3);
+    const number = displayOrderNumber(item.number);
 
     return {
       id: item.orderId,

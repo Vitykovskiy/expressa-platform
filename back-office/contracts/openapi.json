@@ -5548,7 +5548,7 @@
   "info": {
     "title": "Expressa API",
     "description": "",
-    "version": "2.10.0",
+    "version": "2.11.0",
     "contact": {}
   },
   "tags": [],
@@ -8354,6 +8354,10 @@
               "pickup"
             ]
           },
+          "reminderNumber": {
+            "type": "integer",
+            "minimum": 0
+          },
           "critical": {
             "type": "boolean"
           },
@@ -8366,6 +8370,7 @@
           "orderId",
           "number",
           "reason",
+          "reminderNumber",
           "critical",
           "waitMinutes"
         ]
@@ -8756,6 +8761,7 @@
             "minimum": 60,
             "maximum": 900,
             "example": 90,
+            "deprecated": true,
             "description": "Минимум через 30 секунд после первого напоминания."
           },
           "criticalSeconds": {
@@ -8763,6 +8769,7 @@
             "minimum": 90,
             "maximum": 1800,
             "example": 180,
+            "deprecated": true,
             "description": "Минимум через 30 секунд после второго напоминания."
           },
           "checkMinutes": {
@@ -8776,6 +8783,7 @@
             "minimum": 2,
             "maximum": 60,
             "example": 5,
+            "deprecated": true,
             "description": "Больше checkMinutes."
           },
           "pickupMinutes": {
@@ -8783,6 +8791,36 @@
             "minimum": 1,
             "maximum": 60,
             "example": 5
+          },
+          "repeatSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3600,
+            "example": 60,
+            "description": "Интервал между напоминаниями в секундах."
+          },
+          "criticalMode": {
+            "type": "string",
+            "enum": [
+              "from",
+              "every"
+            ],
+            "default": "from",
+            "description": "Критические с указанного номера или каждое N-е."
+          },
+          "criticalNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999,
+            "default": 3,
+            "description": "0 отключает критические напоминания."
+          },
+          "maxReminders": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 999,
+            "description": "Лимит напоминаний за весь заказ. null снимает ограничение."
           }
         },
         "required": [

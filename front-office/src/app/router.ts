@@ -21,6 +21,8 @@ import {
   getSafeAuthReturnTo,
 } from "../shared/lib/auth-return";
 
+import "./update-navigation";
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [

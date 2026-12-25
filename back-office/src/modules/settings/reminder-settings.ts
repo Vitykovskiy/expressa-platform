@@ -3,14 +3,33 @@ import type { ReminderKey, Reminders } from "./settings.types";
 
 export function mapReminderFields<T>(
   map: (key: ReminderKey) => T,
-): Reminders<T> {
+): Record<ReminderKey, T> {
   return {
     firstSeconds: map("firstSeconds"),
-    secondSeconds: map("secondSeconds"),
-    criticalSeconds: map("criticalSeconds"),
     checkMinutes: map("checkMinutes"),
-    criticalMinutes: map("criticalMinutes"),
     pickupMinutes: map("pickupMinutes"),
+    repeatSeconds: map("repeatSeconds"),
+    criticalNumber: map("criticalNumber"),
+    maxReminders: map("maxReminders"),
+  };
+}
+
+export function parseReminderDraft(
+  draft: Reminders<string>,
+): Reminders<number> {
+  const values = mapReminderFields((key) =>
+    /^\d+$/.test(draft[key]) ? Number(draft[key]) : NaN,
+  );
+  // Предыдущая версия API требует последовательных сроков для старых клиентов.
+  const secondSeconds = Math.max(draft.secondSeconds, values.firstSeconds + 30);
+
+  return {
+    ...values,
+    criticalMode: draft.criticalMode,
+    maxReminders: draft.maxReminders === "" ? null : values.maxReminders,
+    secondSeconds,
+    criticalSeconds: Math.max(draft.criticalSeconds, secondSeconds + 30),
+    criticalMinutes: Math.max(draft.criticalMinutes, values.checkMinutes + 1),
   };
 }
 
@@ -18,49 +37,53 @@ export function reminderErrors(values: Reminders<number>) {
   const errors: Partial<Record<ReminderKey, string>> = {};
 
   for (const { key, min, max } of REMINDER_FIELDS) {
+    const value = values[key];
+
+    if (key === "maxReminders" && value === null) {
+      continue;
+    }
+
     if (
-      !Number.isInteger(values[key]) ||
-      values[key] < min ||
-      values[key] > max
+      value === null ||
+      !Number.isInteger(value) ||
+      value < min ||
+      value > max
     ) {
       errors[key] = `Целое число от ${min} до ${max}`;
     }
   }
 
-  if (values.secondSeconds < values.firstSeconds + 30) {
-    errors.secondSeconds ??= "Минимум на 30 секунд позже первого";
-  }
-
-  if (values.criticalSeconds < values.secondSeconds + 30) {
-    errors.criticalSeconds ??= "Минимум на 30 секунд позже повтора";
-  }
-
-  if (values.criticalMinutes <= values.checkMinutes) {
-    errors.criticalMinutes ??= "Укажите время позже первого напоминания";
-  }
-
   return errors;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 export function isReminderSettings(value: unknown): value is Reminders<number> {
-  if (!isRecord(value)) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
 
-  const numbers = mapReminderFields((key) =>
-    typeof value[key] === "number" ? value[key] : NaN,
-  );
+  const settings = value as Reminders<number>;
 
-  return !Object.keys(reminderErrors(numbers)).length;
+  return (
+    (settings.criticalMode === "every" || settings.criticalMode === "from") &&
+    Object.keys(reminderErrors(settings)).length === 0 &&
+    Number.isInteger(settings.secondSeconds) &&
+    settings.secondSeconds >= settings.firstSeconds + 30 &&
+    settings.secondSeconds <= 900 &&
+    Number.isInteger(settings.criticalSeconds) &&
+    settings.criticalSeconds >= settings.secondSeconds + 30 &&
+    settings.criticalSeconds <= 1800 &&
+    Number.isInteger(settings.criticalMinutes) &&
+    settings.criticalMinutes > settings.checkMinutes &&
+    settings.criticalMinutes <= 60
+  );
 }
 
 export function sameReminders<T>(
   a?: Reminders<T> | null,
   b?: Reminders<T> | null,
 ) {
-  return REMINDER_FIELDS.every(({ key }) => a?.[key] === b?.[key]);
+  return (
+    a?.criticalMode === b?.criticalMode &&
+    REMINDER_FIELDS.every(({ key }) => a?.[key] === b?.[key])
+  );
 }

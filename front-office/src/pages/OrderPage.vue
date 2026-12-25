@@ -71,12 +71,17 @@
                   >{{ item.quantity }} ×
                   {{ formatRubles(item.unitTotal) }}</span
                 >
-                <p v-if="item.portionLabel">{{ item.portionLabel }}</p>
-                <p
-                  v-for="modifier in item.modifiers"
-                  :key="modifier.modifierOptionId"
-                >
-                  + {{ modifier.modifierName }}
+                <p v-if="item.portionLabel || item.modifiers.length">
+                  {{
+                    [
+                      item.portionLabel,
+                      ...item.modifiers.map(
+                        (modifier) => modifier.modifierName,
+                      ),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  }}
                 </p>
               </div>
               <strong
@@ -86,22 +91,23 @@
               >
             </li>
           </ul>
-          <OrderNotificationsSection
-            :account-id="sessionStore.currentUser?.id ?? null"
-            :eligible="!terminal"
-            :return-focus-to="orderHeading"
-          />
         </div>
       </div>
       <footer class="order-page__footer order-page__column">
+        <OrderNotificationsSection
+          :account-id="sessionStore.currentUser?.id ?? null"
+          :eligible="!terminal"
+          :return-focus-to="orderHeading"
+        />
         <p class="order-page__total">
-          <span>Итого</span
-          ><strong data-testid="order-total">{{
+          <span
+            >Итого<span v-if="!terminal" class="order-page__payment">
+              · Оплата на кассе</span
+            ></span
+          >
+          <strong data-testid="order-total">{{
             formatRubles(order.total)
           }}</strong>
-        </p>
-        <p v-if="!terminal" class="order-page__payment">
-          Оплата на кассе при получении
         </p>
         <ui-btn
           v-if="issued"
@@ -403,7 +409,8 @@ function showOrderReadFailure(error: unknown): void {
   gap: var(--customer-space-9);
   width: 100%;
   min-height: 0;
-  padding-block: var(--customer-space-13) var(--customer-space-17);
+  padding-block: var(--customer-space-9)
+    max(var(--customer-space-9), env(safe-area-inset-bottom));
 }
 .order-page__column {
   width: 100%;
@@ -438,7 +445,7 @@ function showOrderReadFailure(error: unknown): void {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--customer-space-9);
+  gap: var(--customer-space-5);
 }
 .order-page__header h1,
 .order-page__number,
@@ -569,24 +576,28 @@ function showOrderReadFailure(error: unknown): void {
 }
 .order-page__total {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--customer-space-5);
   margin: 0;
-  padding: var(--customer-space-9) var(--customer-space-10);
+  min-height: 44px;
+  padding: var(--customer-space-5) var(--customer-space-8);
   color: var(--customer-text-on-surface);
   background: var(--customer-surface);
-  border-radius: var(--customer-radius-lg);
-  box-shadow: var(--customer-shadow-card);
+  border-radius: var(--customer-radius-md);
   font-size: var(--customer-font-size-lg);
+  font-weight: var(--customer-font-weight-bold);
 }
 .order-page__total strong {
+  flex: none;
   color: var(--customer-color-blue-500);
   font-weight: var(--customer-font-weight-black);
+  white-space: nowrap;
 }
 .order-page__payment {
-  padding: 0 var(--customer-space-10);
-  color: var(--customer-color-text-muted-on-brand);
+  color: var(--customer-color-text-secondary-on-surface);
   font-size: var(--customer-font-size-sm);
-  font-weight: var(--customer-font-weight-bold);
+  font-weight: var(--customer-font-weight-semibold);
 }
 .order-page__repeat {
   flex: none;
@@ -609,8 +620,7 @@ function showOrderReadFailure(error: unknown): void {
     padding-block: var(--customer-space-5)
       max(var(--customer-space-9), env(safe-area-inset-bottom));
   }
-  .order-page__body-content,
-  .order-page__footer {
+  .order-page__body-content {
     gap: var(--customer-space-7);
   }
 }

@@ -1,8 +1,17 @@
 import type { AccessTokenSource } from "../../shared/api/request.types";
-import type { REMINDER_FIELDS } from "./settings.constants";
+import type { REMINDER_FIELDS, SETTINGS_TABS } from "./settings.constants";
 
 export type ReminderKey = (typeof REMINDER_FIELDS)[number]["key"];
-export type Reminders<T> = Readonly<Record<ReminderKey, T>>;
+export type SettingsTab = (typeof SETTINGS_TABS)[number]["key"];
+export type Reminders<T> = Readonly<
+  Record<Exclude<ReminderKey, "maxReminders">, T> & {
+    maxReminders: T extends string ? string : number | null;
+    criticalMode: "from" | "every";
+    secondSeconds: number;
+    criticalSeconds: number;
+    criticalMinutes: number;
+  }
+>;
 
 export interface DailyHours {
   readonly opensAt: string;
@@ -43,7 +52,7 @@ export interface SettingsFieldErrors {
     readonly message: string;
   }[];
   readonly capacity: string;
-  readonly reminders: Partial<Reminders<string>>;
+  readonly reminders: Partial<Record<ReminderKey, string>>;
 }
 
 export type SettingsPhase = "idle" | "loading" | "ready" | "error";

@@ -2,130 +2,121 @@ import {
   minuteMs,
   reminderGapMs,
   reminderLifetimeMs,
-  reminderPollMs,
 } from "./order-reminders.constants";
 import type {
   DueReminder,
   OrderAttention,
   ReminderDeadline,
   ReminderSource,
+  OrderReminderKind,
 } from "./order-reminders.types";
 
-function pickupDeadlines(order: ReminderSource): ReminderDeadline[] {
-  const { pickupAt, pickupMode, createdAt, settings } = order;
-
-  if (pickupMode !== "scheduled" || pickupAt === null) {
-    return [];
-  }
-
-  const deadlines: ReminderDeadline[] = [
-    { kind: "upcoming", at: pickupAt - settings.pickupMinutes * minuteMs },
-    { kind: "pickup", at: pickupAt },
-  ];
-
-  // Для заказа, принятого у самой границы окна, не догоняем прошедшие сроки.
-  return deadlines.filter(({ at }) => at >= createdAt + reminderGapMs);
-}
-
-function deadlines(order: ReminderSource): ReminderDeadline[] {
-  const { createdAt, settings, acceptedAt } = order;
-
-  if (order.stage === "CREATED") {
-    return [
-      ...pickupDeadlines(order),
-      { kind: "first", at: createdAt + settings.firstSeconds * 1000 },
-      { kind: "second", at: createdAt + settings.secondSeconds * 1000 },
-      { kind: "unconfirmed", at: createdAt + settings.criticalSeconds * 1000 },
-    ];
-  }
-
-  if (order.pickupMode !== "asap" || acceptedAt === null) {
-    return pickupDeadlines(order);
-  }
-
-  const grace = acceptedAt + minuteMs;
-  const check = Math.max(createdAt + settings.checkMinutes * minuteMs, grace);
-  const critical = Math.max(
-    createdAt + settings.criticalMinutes * minuteMs,
-    grace,
-  );
-  const result: ReminderDeadline[] = [{ kind: "waiting", at: critical }];
-
-  if (check + minuteMs <= critical) {
-    result.unshift({ kind: "check", at: check });
-  }
-
-  return result;
-}
-
-export function orderAttention(order: ReminderSource): OrderAttention | null {
-  const { stage, settings, now, pickupAt, pickupMode } = order;
-  const age = now - order.createdAt;
-  const base = {
-    orderId: order.id,
-    number: order.number,
-    waitMinutes: Math.floor(age / minuteMs),
-  };
+function firstDeadline(order: ReminderSource): ReminderDeadline | null {
+  const { stage, settings, createdAt, acceptedAt, pickupAt, pickupMode } =
+    order;
 
   if (stage === "CREATED") {
-    return age < settings.firstSeconds * 1000
-      ? null
-      : {
-          ...base,
-          reason: "confirmation",
-          critical: age >= settings.criticalSeconds * 1000,
-        };
+    return {
+      reason: "confirmation",
+      at: createdAt + settings.firstSeconds * 1000,
+    };
   }
 
-  if (
-    pickupMode === "scheduled" &&
-    pickupAt !== null &&
-    now >= pickupAt - settings.pickupMinutes * minuteMs
-  ) {
-    return { ...base, reason: "pickup", critical: false };
-  }
-
-  if (
-    pickupMode !== "asap" ||
-    order.acceptedAt === null ||
-    age < settings.checkMinutes * minuteMs
-  ) {
+  if (acceptedAt === null) {
     return null;
   }
 
+  if (pickupMode === "scheduled" && pickupAt !== null) {
+    return {
+      reason: "pickup",
+      at: Math.max(
+        acceptedAt + reminderGapMs,
+        pickupAt - settings.pickupMinutes * minuteMs,
+      ),
+    };
+  }
+
+  return pickupMode === "asap"
+    ? {
+        reason: "preparation",
+        at: acceptedAt + settings.checkMinutes * minuteMs,
+      }
+    : null;
+}
+
+function isCritical(
+  { criticalNumber, criticalMode }: ReminderSource["settings"],
+  number: number,
+) {
+  return (
+    criticalNumber > 0 &&
+    number > 0 &&
+    (criticalMode === "every"
+      ? number % criticalNumber === 0
+      : number >= criticalNumber)
+  );
+}
+
+export function isCriticalKind(kind: OrderReminderKind | null | undefined) {
+  return kind === "unconfirmed" || kind === "waiting" || kind === "pickup";
+}
+
+function reminderKind(
+  reason: OrderAttention["reason"],
+  critical: boolean,
+  number: number,
+): OrderReminderKind {
+  if (reason === "pickup") {
+    return critical ? "pickup" : "upcoming";
+  }
+
+  if (reason === "preparation") {
+    return critical ? "waiting" : "check";
+  }
+
+  if (critical) {
+    return "unconfirmed";
+  }
+
+  return number === 1 ? "first" : "second";
+}
+
+export function orderAttention(order: ReminderSource): OrderAttention | null {
+  const deadline = firstDeadline(order);
+
+  if (!deadline || order.now < deadline.at) {
+    return null;
+  }
+
+  // Перевод в работу снимает прежнюю тревогу. Лимит при этом остаётся общим.
+  const fired = order.lastFiredAt !== null && order.lastFiredAt >= deadline.at;
+
   return {
-    ...base,
-    reason: "preparation",
+    orderId: order.id,
+    number: order.number,
+    reason: deadline.reason,
+    reminderNumber: order.reminderCount,
+    // Правило действует со следующего события. Нельзя превратить старый сигнал в критический.
     critical:
-      age >= settings.criticalMinutes * minuteMs &&
-      now >= order.acceptedAt + minuteMs,
+      fired &&
+      order.settings.criticalNumber !== 0 &&
+      isCriticalKind(order.lastKind),
+    waitMinutes: Math.floor((order.now - order.createdAt) / minuteMs),
   };
 }
 
 export function dueReminder(order: ReminderSource): DueReminder | null {
-  const timeline = deadlines(order).sort((a, b) => a.at - b.at);
-  const current = timeline.findLast(({ at }) => at <= order.now);
+  const deadline = firstDeadline(order);
+  const { maxReminders, repeatSeconds } = order.settings;
+  const interval = repeatSeconds * 1000;
+  const reminderNumber = order.reminderCount + 1;
 
-  if (!current || order.fired.includes(current.kind)) {
-    return null;
-  }
-
-  // Берём только последний актуальный повод. При совпадении у подтверждения приоритет.
-  const next = timeline.find(({ at }) => at > order.now);
-  const expires = Math.min(
-    current.at + reminderLifetimeMs,
-    next?.at ?? Infinity,
-  );
-
-  // После паузы не отправляем запоздалый повтор непосредственно перед следующим сроком.
-  const critical = current.kind === "unconfirmed" || current.kind === "waiting";
-
+  // Отсчитываем от фактического события, чтобы после простоя не догонять все сроки.
   if (
-    order.now >= expires ||
-    (!critical &&
-      next &&
-      order.now - current.at >= reminderPollMs &&
-      next.at - order.now < reminderGapMs)
+    !deadline ||
+    order.now < deadline.at ||
+    (maxReminders !== null && reminderNumber > maxReminders) ||
+    (order.lastFiredAt !== null && order.now < order.lastFiredAt + interval)
   ) {
     return null;
   }
@@ -133,7 +124,13 @@ export function dueReminder(order: ReminderSource): DueReminder | null {
   return {
     id: order.id,
     stage: order.stage,
-    kind: current.kind,
-    expiresAt: new Date(expires),
+    kind: reminderKind(
+      deadline.reason,
+      isCritical(order.settings, reminderNumber),
+      reminderNumber,
+    ),
+    reminderNumber,
+    settings: order.settings,
+    expiresAt: new Date(order.now + Math.min(reminderLifetimeMs, interval)),
   };
 }

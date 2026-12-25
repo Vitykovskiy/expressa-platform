@@ -23,7 +23,10 @@ export function settingsToDraft(settings: SettingsInput): SettingsDraft {
 
   return {
     orderReminders: reminders
-      ? mapReminderFields((key) => String(reminders[key]))
+      ? {
+          ...reminders,
+          ...mapReminderFields((key) => String(reminders[key] ?? "")),
+        }
       : null,
     weeklyHours: settings.weeklyHours,
     slotCapacity: String(settings.slotCapacity),
@@ -44,15 +47,22 @@ export function rebaseSettingsDraft(
   const currentReminders = fresh.orderReminders;
 
   return {
-    orderReminders:
-      currentReminders &&
-      mapReminderFields((key) => {
+    orderReminders: currentReminders && {
+      ...currentReminders,
+      ...mapReminderFields((key) => {
         const value = draft.orderReminders?.[key];
 
         return value !== undefined && value !== baseline.orderReminders?.[key]
           ? value
           : currentReminders[key];
       }),
+      criticalMode:
+        draft.orderReminders &&
+        draft.orderReminders.criticalMode !==
+          baseline.orderReminders?.criticalMode
+          ? draft.orderReminders.criticalMode
+          : currentReminders.criticalMode,
+    },
     weeklyHours: draft.weeklyHours.map((day, index) => {
       const original = baseline.weeklyHours[index];
       const server = fresh.weeklyHours[index];

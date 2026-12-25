@@ -6,6 +6,7 @@ export class OrderAttentionDto implements OrderAttention {
   @ApiProperty() number!: string;
   @ApiProperty({ enum: ["confirmation", "preparation", "pickup"] })
   reason!: OrderAttention["reason"];
+  @ApiProperty({ type: "integer", minimum: 0 }) reminderNumber!: number;
   @ApiProperty() critical!: boolean;
   @ApiProperty({ type: "integer", minimum: 0 }) waitMinutes!: number;
 }

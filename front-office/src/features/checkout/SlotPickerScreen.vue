@@ -98,7 +98,7 @@
           color="primary"
           class="slot-picker__confirm"
           :disabled="!props.canSubmit"
-          :loading="props.busy"
+          :loading="props.busy || props.loading"
           @click="emit('confirm')"
           >Оформить заказ</UiBtn
         >
@@ -249,6 +249,9 @@ watch(
   font-size: var(--customer-font-size-body);
   font-weight: var(--customer-font-weight-bold);
   text-wrap: balance;
+}
+.slot-picker__confirm[aria-busy="true"] {
+  opacity: 1;
 }
 .slot-picker__confirm {
   width: 100%;

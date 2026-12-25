@@ -41,8 +41,10 @@ export class PostgresOperatingSettingsRepository implements OperatingSettingsRep
         );
       });
 
-      const orderReminders =
-        command.settings.orderReminders ?? before.orderReminders;
+      const orderReminders = {
+        ...before.orderReminders,
+        ...command.settings.orderReminders,
+      };
 
       if (
         weeklyHoursUnchanged &&

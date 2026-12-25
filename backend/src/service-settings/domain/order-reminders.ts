@@ -15,7 +15,28 @@ export function isOrderReminderSettings(
   return (
     typeof value === "object" &&
     value !== null &&
-    Object.keys(value).length === 6 &&
+    Object.keys(value).every((key) =>
+      [
+        "firstSeconds",
+        "secondSeconds",
+        "criticalSeconds",
+        "checkMinutes",
+        "criticalMinutes",
+        "pickupMinutes",
+        "repeatSeconds",
+        "criticalMode",
+        "criticalNumber",
+        "maxReminders",
+      ].includes(key),
+    ) &&
+    (!("repeatSeconds" in value) || inRange(value.repeatSeconds, 30, 3600)) &&
+    (!("criticalNumber" in value) || inRange(value.criticalNumber, 0, 999)) &&
+    (!("criticalMode" in value) ||
+      value.criticalMode === "from" ||
+      value.criticalMode === "every") &&
+    (!("maxReminders" in value) ||
+      value.maxReminders === null ||
+      inRange(value.maxReminders, 1, 999)) &&
     "firstSeconds" in value &&
     inRange(value.firstSeconds, 30, 600) &&
     "secondSeconds" in value &&
@@ -29,4 +50,17 @@ export function isOrderReminderSettings(
     "pickupMinutes" in value &&
     inRange(value.pickupMinutes, 1, 60)
   );
+}
+
+export function resolveReminderSettings(
+  settings: OrderReminderSettings,
+): Required<OrderReminderSettings> {
+  return {
+    ...settings,
+    repeatSeconds:
+      settings.repeatSeconds ?? settings.secondSeconds - settings.firstSeconds,
+    criticalNumber: settings.criticalNumber ?? 3,
+    criticalMode: settings.criticalMode ?? "from",
+    maxReminders: settings.maxReminders ?? null,
+  };
 }

@@ -1,4 +1,4 @@
-import { displayMaskedPhone, displayPhone } from "../../shared/ui/phone/phone";
+import { displayPhone } from "../../shared/ui/phone/phone";
 import type { Employee, EmployeesQuery, Customer } from "./users.types";
 import type {
   EmployeePresentation,
@@ -74,7 +74,7 @@ export function presentCustomer(customer: Customer): CustomerPresentation {
   return {
     id: customer.id,
     name: customer.name,
-    phone: displayMaskedPhone(customer.phone),
+    phone: displayPhone(customer.phone),
     initials: userInitials(customer.name),
     blocked: customer.blocked,
   };

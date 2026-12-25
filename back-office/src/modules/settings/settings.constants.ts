@@ -14,49 +14,65 @@ export const TIME_FIELDS = [
 ] as const;
 
 export const SETTINGS_ENDPOINT = "/api/v3/backoffice/settings";
+export const SETTINGS_TABS = [
+  { key: "hours", label: "График работы" },
+  { key: "slots", label: "Слоты" },
+  { key: "reminders", label: "Уведомления" },
+] as const;
 export const REMINDER_FIELDS = [
-  { key: "firstSeconds", label: "Первое", unit: "сек", min: 30, max: 600 },
-  { key: "secondSeconds", label: "Повторное", unit: "сек", min: 60, max: 900 },
   {
-    key: "criticalSeconds",
-    label: "Критическое",
+    key: "firstSeconds",
+    label: "Ждёт подтверждения\nПосле оформления",
     unit: "сек",
-    min: 90,
-    max: 1800,
+    min: 30,
+    max: 600,
   },
-  { key: "checkMinutes", label: "Первое", unit: "мин", min: 1, max: 30 },
   {
-    key: "criticalMinutes",
-    label: "Критическое",
+    key: "checkMinutes",
+    label: "Как можно скорее\nПосле принятия",
     unit: "мин",
-    min: 2,
-    max: 60,
+    min: 1,
+    max: 30,
   },
   {
     key: "pickupMinutes",
-    label: "До начала выдачи",
+    label: "Ко времени\nДо начала выдачи",
     unit: "мин",
     min: 1,
     max: 60,
   },
+  {
+    key: "repeatSeconds",
+    label: "Интервал повтора",
+    unit: "сек",
+    min: 30,
+    max: 3600,
+  },
+  { key: "maxReminders", label: "Лимит на заказ", unit: "", min: 1, max: 999 },
+  {
+    key: "criticalNumber",
+    label: "Номер напоминания",
+    unit: "",
+    min: 0,
+    max: 999,
+  },
 ] as const;
-
 export const REMINDER_SECTIONS = [
   {
-    title: "Новый заказ",
-    fromCreation: true,
+    title: "Первое напоминание",
+    mode: false,
     fields: REMINDER_FIELDS.slice(0, 3),
   },
+  { title: "Повторы", mode: false, fields: REMINDER_FIELDS.slice(3, 5) },
   {
-    title: "В порядке очереди",
-    fromCreation: true,
-    fields: REMINDER_FIELDS.slice(3, 5),
-  },
-  {
-    title: "Ко времени",
-    fromCreation: false,
+    title: "Критические напоминания",
+    mode: true,
     fields: REMINDER_FIELDS.slice(5),
   },
+] as const;
+export const CRITICAL_MODES = [
+  { value: "from", label: "С номера и далее" },
+  { value: "every", label: "Каждое N-е" },
 ] as const;
 export const SETTINGS_TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const SETTINGS_CAPACITY_NON_DIGIT = /[^0-9]/;

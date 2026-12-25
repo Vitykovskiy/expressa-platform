@@ -8,6 +8,8 @@ import SettingsRoute from "../modules/settings/SettingsRoute.vue";
 import AuthPage from "../modules/auth/AuthPage.vue";
 import { SKELETON_SHAPES } from "../shared/ui/operations/OperationsSkeleton.constants";
 
+import "./update-navigation";
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [

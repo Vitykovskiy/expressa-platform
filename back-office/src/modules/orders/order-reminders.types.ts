@@ -5,6 +5,7 @@ export interface OrderReminder {
   readonly number: string;
   readonly reason: "confirmation" | "preparation" | "pickup";
   readonly critical: boolean;
+  readonly reminderNumber?: number;
   readonly waitMinutes: number;
 }
 

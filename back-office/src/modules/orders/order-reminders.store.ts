@@ -6,7 +6,7 @@ import type { OrdersContext } from "./orders.types";
 import { ORDERS_POLL_INTERVAL } from "./orders.constants";
 
 function identity(item: OrderReminder) {
-  return `${item.orderId}:${item.reason}`;
+  return `${item.orderId}:${item.reason}:${item.reminderNumber ?? 0}`;
 }
 
 export const useOrderRemindersStore = defineStore("order-reminders", () => {
