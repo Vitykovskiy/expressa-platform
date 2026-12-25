@@ -299,25 +299,6 @@
   }
 }
 
-.catalog-menu .catalog-input {
-  font-size: 14px;
-  line-height: 20px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  padding: 10px 12px;
-  min-height: var(--control-size);
-  min-width: 0;
-}
-.catalog-menu .catalog-input.trigger {
-  gap: 6px;
-  padding-inline: 10px;
-}
-.catalog-menu .catalog-input[aria-expanded="true"] {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--catalog-hover);
-}
-
 /* В обзоре строки и шапки групп принадлежат двум разным компонентам.
    Поля OperationsInput не задают размеры поиска через параметры. */
 .catalog-menu .operations-field--search .operations-field__input {
@@ -331,48 +312,33 @@
 .catalog-menu .operations-field__input::-webkit-search-cancel-button {
   display: none;
 }
-.catalog-menu .frame tbody,
-.catalog-menu .frame .record {
-  border-top: 1px solid var(--catalog-line);
+.catalog-menu .frame table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+.catalog-menu .frame thead th {
+  height: var(--control-size);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-foreground-muted);
+}
+.catalog-menu .frame thead th:first-child {
+  padding-left: var(--cell);
+  text-align: left;
+}
+.catalog-menu .frame .action {
+  width: var(--action);
 }
 .catalog-menu .frame th,
 .catalog-menu .frame td {
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.catalog-menu .record {
-  position: relative;
-}
-.catalog-menu .record:focus-within,
-.catalog-menu .record:has(.open-row:enabled:hover) {
-  background: var(--catalog-tint);
-}
-.catalog-menu .frame tr[tabindex] {
-  outline: none;
-  scroll-margin-top: 88px;
-}
-.catalog-menu .frame tr[tabindex]:focus > :first-child {
-  box-shadow: inset 3px 0 var(--color-primary);
-}
-.catalog-menu .frame tr[tabindex]:focus > * {
-  background-color: var(--catalog-tint);
-}
 @media (max-width: 767px) {
   .catalog-menu .operations-field--search .operations-field__input {
     font-size: 16px;
-  }
-  .catalog-menu .frame tr[tabindex] {
-    scroll-margin-top: 124px;
-  }
-}
-@media (max-width: 389px) {
-  .catalog-menu .operations-field--search .operations-field__input {
-    padding-inline-start: 9px;
-  }
-  .catalog-menu .operations-field__search {
-    display: none;
-  }
-  .catalog-menu .operations-field__input::placeholder {
-    font-size: 14px;
   }
 }

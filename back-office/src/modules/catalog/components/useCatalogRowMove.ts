@@ -1,6 +1,9 @@
-import { onBeforeUnmount, ref, shallowRef } from "vue";
+import { onBeforeUnmount, onDeactivated, ref, shallowRef } from "vue";
 
-export function useProductGroupMove(move: (from: number, to: number) => void) {
+export function useCatalogRowMove(
+  move: (from: number, to: number) => void,
+  selectors: { list: string; rows: string; viewport: string; sticky?: string },
+) {
   const menu = ref("");
   const drag = shallowRef<{
     from: number;
@@ -17,10 +20,16 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
   }
 
   onBeforeUnmount(cancel);
+  onDeactivated(cancel);
 
   function toggleMenu(event: MouseEvent, id: string) {
     if (!suppressClick || event.detail === 0) {
       menu.value = menu.value === id ? "" : id;
+
+      // Safari не всегда переносит фокус при нажатии. Escape должен закрыть действия.
+      if (menu.value && event.currentTarget instanceof HTMLButtonElement) {
+        event.currentTarget.focus({ preventScroll: true });
+      }
     }
 
     suppressClick = false;
@@ -59,8 +68,8 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
       return;
     }
 
-    const list = handle.closest("fieldset");
-    const scrollContainer = handle.closest(".operations-modal__body");
+    const list = handle.closest(selectors.list);
+    const scrollContainer = handle.closest(selectors.viewport);
 
     if (!list || !(scrollContainer instanceof HTMLElement)) {
       return;
@@ -71,9 +80,7 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
     const { pointerId, clientY: startY } = event;
     const body = scrollContainer;
     const initialScroll = body.scrollTop;
-    const rows = Array.from(
-      list.querySelectorAll<HTMLElement>(".group.active"),
-    );
+    const rows = Array.from(list.querySelectorAll<HTMLElement>(selectors.rows));
     const first = rows[0];
     const last = rows.at(-1);
     const source = rows[from];
@@ -82,44 +89,48 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
       return;
     }
 
-    const container = list;
-    const gap = parseFloat(getComputedStyle(container).rowGap);
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+    const sticky = selectors.sticky
+      ? body.querySelector<HTMLElement>(selectors.sticky)
+      : null;
     let y = startY;
     let frame = 0;
 
-    const edges = { first, last, source };
+    const edges = { first, last, source, list };
 
     function preview() {
       const bounds = body.getBoundingClientRect();
+      const topEdge = bounds.top + (sticky?.offsetHeight ?? 0);
       const previous = body.scrollTop;
 
-      if (
-        y < bounds.top + 36 &&
-        edges.first.getBoundingClientRect().top < bounds.top
-      ) {
-        body.scrollTop -= 8;
-      } else if (
-        y > bounds.bottom - 36 &&
-        edges.last.getBoundingClientRect().bottom > bounds.bottom
-      ) {
-        body.scrollTop += 8;
+      // Соседи сдвигаются через transform. Их видимые границы уже не совпадают
+      // с краями списка, поэтому для прокрутки используем исходные координаты.
+      const origin =
+        edges.list.getBoundingClientRect().top + edges.list.clientTop;
+      const start = origin + edges.first.offsetTop;
+      const end = origin + edges.last.offsetTop + edges.last.offsetHeight;
+
+      if (y < topEdge + 36 && start < topEdge) {
+        body.scrollTop -= Math.min(8, topEdge - start);
+      } else if (y > bounds.bottom - 36 && end > bounds.bottom) {
+        body.scrollTop += Math.min(8, end - bounds.bottom);
       }
 
-      // offsetTop не зависит от сдвига соседних строк при перетаскивании.
-      const pointer = y - container.getBoundingClientRect().top;
+      // Для раскрытой группы ориентиром служит её передний край.
+      // Иначе ручку пришлось бы протянуть через все товары своей группы.
       const { offsetHeight: height, offsetTop: top } = edges.source;
       const min = edges.first.offsetTop - top;
       const max = edges.last.offsetTop + edges.last.offsetHeight - top - height;
       const delta = y - startY + body.scrollTop - initialScroll;
-      let to = 0;
+      const offset = Math.min(max, Math.max(min, delta));
+      let to = from;
 
       for (const [index, row] of rows.entries()) {
         const center = row.offsetTop + row.offsetHeight / 2;
 
-        if (
-          index !== from &&
-          (pointer > center || (pointer === center && index > from))
-        ) {
+        if (index < from && top + offset <= center) {
+          to -= 1;
+        } else if (index > from && top + height + offset >= center) {
           to += 1;
         }
       }
@@ -128,7 +139,7 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
         from,
         to,
         step: height + gap,
-        offset: Math.min(max, Math.max(min, delta)),
+        offset,
       };
 
       if (previous !== body.scrollTop) {
@@ -156,6 +167,12 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
         return;
       }
 
+      if (e.type === "pointerup" && drag.value && y !== e.clientY) {
+        y = e.clientY;
+        cancelAnimationFrame(frame);
+        preview();
+      }
+
       const position = drag.value;
 
       cancelPointer?.();
@@ -164,13 +181,25 @@ export function useProductGroupMove(move: (from: number, to: number) => void) {
       }
     }
 
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    }
+
     handle.setPointerCapture(pointerId);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape, true);
     handle.addEventListener("pointermove", track);
     handle.addEventListener("pointerup", finish);
     handle.addEventListener("lostpointercapture", finish);
     handle.addEventListener("pointercancel", finish);
     cancelPointer = () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", escape, true);
       handle.removeEventListener("pointermove", track);
       handle.removeEventListener("pointerup", finish);
       handle.removeEventListener("lostpointercapture", finish);

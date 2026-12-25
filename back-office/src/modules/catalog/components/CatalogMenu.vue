@@ -30,18 +30,6 @@
             </svg>
           </button>
         </div>
-        <CatalogSelect
-          v-if="destinations.length"
-          class="jump"
-          label="Перейти к категории"
-          hide-label
-          placeholder="К категории"
-          model-value=""
-          :options="destinations"
-          navigation
-          :disabled="false"
-          @update:model-value="jump"
-        />
       </div>
     </div>
     <OperationsSkeleton
@@ -63,7 +51,7 @@
         <h2>Ничего не найдено</h2>
       </div>
       <section
-        v-if="!filtering || visible.categories.length"
+        :hidden="filtering && !visible.categories.length"
         class="area"
         aria-label="Категории товаров"
       >
@@ -83,25 +71,15 @@
           <p v-if="!visible.categories.length" class="placeholder">
             Нет категорий товаров
           </p>
-          <table v-else aria-label="Категории товаров">
-            <thead>
-              <tr>
-                <th scope="col">Товар</th>
-                <th class="size" scope="col">Размер</th>
-                <th class="price" scope="col">Цена</th>
-              </tr>
-            </thead>
-            <CatalogGroup
-              v-for="category in visible.categories"
-              :key="category.id"
-              :anchor="anchor('product', category.id)"
-              :category="category"
-              :disabled="props.disabled"
-              @edit="emit('editCategory', category.id)"
-              @create-product="emit('createProduct', category.id)"
-              @edit-product="emit('editProduct', $event)"
-            />
-          </table>
+          <CatalogCategoryList
+            :categories="visible.categories"
+            :query="query.trim()"
+            :disabled="props.disabled"
+            @edit-category="emit('editCategory', $event)"
+            @create-product="emit('createProduct', $event)"
+            @edit-product="emit('editProduct', $event)"
+            @reorder="emit('reorder', $event)"
+          />
         </div>
       </section>
       <section
@@ -132,29 +110,20 @@
               <tr>
                 <th scope="col">Название</th>
                 <th class="count" scope="col">Вариантов</th>
+                <th class="action" aria-hidden="true" />
               </tr>
             </thead>
-            <tbody>
-              <tr
-                v-for="group in visible.optionGroups"
-                :id="anchor('option', group.id)"
-                :key="group.id"
-                class="record"
-                tabindex="-1"
-              >
-                <th scope="row">
-                  <CatalogRowAction
-                    :name="group.name"
-                    :label="
-                      'Редактировать категорию опций «' + group.name + '»'
-                    "
-                    :disabled="props.disabled"
-                    @edit="emit('editOptionGroup', group.id)"
-                  />
-                </th>
-                <td class="count">{{ group.count }}</td>
-              </tr>
-            </tbody>
+            <CatalogRowAction
+              v-for="group in visible.optionGroups"
+              :key="group.id"
+              :rows="[group]"
+              :name="group.name"
+              :label="'Редактировать категорию опций «' + group.name + '»'"
+              :disabled="props.disabled"
+              @edit="emit('editOptionGroup', group.id)"
+            >
+              <td class="count">{{ group.count }}</td>
+            </CatalogRowAction>
           </table>
         </div>
       </section>
@@ -163,34 +132,24 @@
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  watchPostEffect,
-  ref,
-  useId,
-  useTemplateRef,
-} from "vue";
+import { computed, watchPostEffect, ref, useTemplateRef } from "vue";
 import OperationsPageHeader from "../../../shared/ui/operations/OperationsPageHeader.vue";
 import OperationsScreenState from "../../../shared/ui/operations/OperationsScreenState.vue";
 import OperationsSkeleton from "../../../shared/ui/operations/OperationsSkeleton.vue";
 import OperationsInput from "../../../shared/ui/operations/OperationsInput.vue";
 import { SKELETON_SHAPES } from "../../../shared/ui/operations/OperationsSkeleton.constants";
 import { filterCatalog } from "../catalog.mapper";
-import CatalogSelect from "./CatalogSelect.vue";
-import CatalogGroup from "./CatalogGroup.vue";
+import CatalogCategoryList from "./CatalogCategoryList.vue";
 import CatalogRowAction from "./CatalogRowAction.vue";
 import type { CatalogMenuProps, CatalogMenuEmits } from "./CatalogMenu.types";
 
 const props = defineProps<CatalogMenuProps>();
 const emit = defineEmits<CatalogMenuEmits>();
-const prefix = useId();
 const query = ref("");
 const menu = useTemplateRef<HTMLElement>("menu");
 const lookup = useTemplateRef<HTMLElement>("lookup");
 const optionsTable = useTemplateRef<HTMLElement>("optionsTable");
 const filtering = computed(() => !!query.value.trim());
-const scrollable = ref(false);
 const optionsFit = ref(false);
 
 watchPostEffect((onCleanup) => {
@@ -203,18 +162,12 @@ watchPostEffect((onCleanup) => {
   }
 
   const observer = new ResizeObserver(() => {
-    // При вводе поле поиска не должно сдвигаться вслед за числом результатов.
-    if (!filtering.value) {
-      scrollable.value = content.offsetHeight > viewport.clientHeight;
-    }
-
     // Оставляем место для панели сверху и отступа внизу. Высокая таблица
     // прокручивается вместе со страницей, без вложенной области прокрутки.
     optionsFit.value =
       !!options && options.offsetHeight + 110 <= viewport.clientHeight;
   });
 
-  observer.observe(content);
   observer.observe(viewport);
   if (options) {
     observer.observe(options);
@@ -237,43 +190,6 @@ const showTools = computed(
     Boolean(props.categories.length || props.optionGroups.length),
 );
 
-function anchor(kind: "product" | "option", id: string) {
-  return prefix + "-" + kind + "-" + id;
-}
-
-const destinations = computed(() => {
-  if (
-    !scrollable.value ||
-    props.categories.length + props.optionGroups.length < 2
-  ) {
-    return [];
-  }
-
-  const products = props.categories.map((group) => ({
-    label: group.name,
-    value: anchor("product", group.id),
-  }));
-  const options = props.optionGroups.map((group) => ({
-    label: group.name,
-    value: anchor("option", group.id),
-  }));
-
-  return [
-    ...(products.length
-      ? [
-          { label: "Категории товаров", value: "products", disabled: true },
-          ...products,
-        ]
-      : []),
-    ...(options.length
-      ? [
-          { label: "Категории опций", value: "options", disabled: true },
-          ...options,
-        ]
-      : []),
-  ];
-});
-
 function search(text: string) {
   query.value = text;
   emit("scrollTop");
@@ -282,19 +198,6 @@ function search(text: string) {
 function clearSearch() {
   search("");
   lookup.value?.querySelector("input")?.focus();
-}
-
-async function jump(id: string) {
-  query.value = "";
-  await nextTick();
-  const row = globalThis.document.getElementById(id);
-
-  row?.focus({ preventScroll: true });
-  if (row) {
-    row.scrollIntoView({
-      block: optionsTable.value?.contains(row) ? "nearest" : "start",
-    });
-  }
 }
 </script>
 
@@ -323,18 +226,13 @@ async function jump(id: string) {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(506px, 78%);
+  width: min(420px, 78%);
   justify-content: flex-end;
 }
 .lookup {
   position: relative;
   flex: 1;
   min-width: 0;
-  max-width: 346px;
-}
-.jump {
-  width: 160px;
-  flex: none;
 }
 .clear {
   position: absolute;
@@ -392,7 +290,7 @@ button:focus-visible {
   --action: 54px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
-  overflow: hidden;
+  overflow: clip;
   background: var(--color-surface);
 }
 .nothing,
@@ -404,54 +302,24 @@ button:focus-visible {
   color: var(--color-foreground-muted);
   font-size: 14px;
 }
-table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 14px;
-  line-height: 20px;
-}
-thead th {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-foreground-muted);
-  padding-block: 12px;
-  text-align: left;
-}
-thead th:first-child,
-.record th {
-  padding-left: var(--cell);
-}
-.size,
-.price,
 .count {
+  width: 92px;
   text-align: right;
-}
-.size {
-  width: 24%;
-}
-.price {
-  width: 156px;
-  padding-right: var(--action);
-}
-.count {
-  width: 146px;
-  padding-right: var(--action);
   font-variant-numeric: tabular-nums;
 }
 @container menu (min-width: 890px) {
-  .overview:has(.area + .area) {
+  .overview:has(.area:not([hidden]) + .area) {
     grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
     gap: clamp(24px, 2.2vw, 40px);
   }
   .area:only-child {
     max-width: 920px;
   }
-  .area + .option-area.pinned {
+  .area:not([hidden]) + .option-area.pinned {
     position: sticky;
     top: 90px;
   }
-  .option-area:only-child {
+  .area[hidden] + .option-area {
     max-width: 520px;
   }
 }
@@ -461,13 +329,7 @@ thead th:first-child,
     --action: 40px;
   }
   .count {
-    width: 118px;
-  }
-  .price {
-    width: clamp(114px, 33cqi, 132px);
-  }
-  .size {
-    width: clamp(52px, 25cqi - 32px, 82px);
+    width: 78px;
   }
   header .catalog-add {
     min-height: var(--control-size);
@@ -490,12 +352,6 @@ thead th:first-child,
     padding: 12px 16px 6px;
     gap: 8px;
     width: 100%;
-  }
-  .lookup {
-    max-width: none;
-  }
-  .jump {
-    width: 136px;
   }
   h2 {
     font-size: 16px;

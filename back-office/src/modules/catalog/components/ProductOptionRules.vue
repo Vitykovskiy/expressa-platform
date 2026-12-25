@@ -163,7 +163,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from "vue";
-import { useProductGroupMove } from "./useProductGroupMove";
+import { useCatalogRowMove } from "./useCatalogRowMove";
 import {
   defaultProductGroups,
   orderedProductGroups,
@@ -191,8 +191,14 @@ const emit = defineEmits<{ change: [rules: readonly ProductRule[]] }>();
 const expanded = ref("");
 const list = useTemplateRef<HTMLFieldSetElement>("list");
 const announcement = ref("");
-const { menu, drag, start, cancel, toggleMenu, rowStyle } =
-  useProductGroupMove(move);
+const { menu, drag, start, cancel, toggleMenu, rowStyle } = useCatalogRowMove(
+  move,
+  {
+    list: "fieldset",
+    rows: ".group.active",
+    viewport: ".operations-modal__body",
+  },
+);
 const inherited = computed(() =>
   props.catalog.categoryModifierGroups
     .filter((link) => link.categoryId === props.categoryId)

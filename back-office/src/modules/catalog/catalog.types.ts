@@ -129,6 +129,13 @@ export type CatalogCommand =
       };
     };
 
+export type CatalogMutation =
+  | CatalogCommand
+  | {
+      readonly action: "reorder-categories";
+      readonly categoryIds: readonly string[];
+    };
+
 export type CatalogReadOutcome =
   | { readonly kind: "loaded"; readonly data: CatalogData }
   | { readonly kind: "failed" | "cancelled" | "session-expired" };

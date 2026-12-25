@@ -17,6 +17,7 @@ import {
 import type {
   CatalogChoice,
   CatalogCommand,
+  CatalogMutation,
   CatalogProductValues,
   CatalogReadOutcome,
   CatalogWriteOutcome,
@@ -60,7 +61,7 @@ export async function readCatalog(
 
 export async function writeCatalog(
   accessToken: AccessTokenSource,
-  command: CatalogCommand,
+  command: CatalogMutation,
   signal: AbortSignal,
 ): Promise<CatalogWriteOutcome> {
   const result = await sendCatalogCommand(accessToken, command, signal);
@@ -91,6 +92,20 @@ export async function writeCatalog(
 
   if (result.kind !== "http") {
     return { kind: "failed" };
+  }
+
+  if (command.action === "reorder-categories") {
+    if (result.status === 409) {
+      return {
+        kind: "rejected",
+        message: "Список категорий изменился. Повторите перемещение.",
+      };
+    }
+
+    return result.status === 200 &&
+      matchesOrder(result.body, command.categoryIds)
+      ? { kind: "confirmed" }
+      : { kind: "failed" };
   }
 
   const expectedStatus = "id" in command.target ? 200 : 201;
@@ -132,11 +147,36 @@ export async function writeCatalog(
   return { kind: "failed" };
 }
 
+function matchesOrder(value: unknown, ids: readonly string[]) {
+  if (!Array.isArray(value) || value.length !== ids.length) {
+    return false;
+  }
+
+  try {
+    return value.every((row, index) => {
+      const category = parseCategory(row);
+
+      return category.id === ids[index] && category.sortOrder === index;
+    });
+  } catch {
+    return false;
+  }
+}
+
 async function sendCatalogCommand(
   accessToken: AccessTokenSource,
-  command: CatalogCommand,
+  command: CatalogMutation,
   signal: AbortSignal,
 ): Promise<ApiResult> {
+  if (command.action === "reorder-categories") {
+    return requestApi("/api/v2/backoffice/catalog/categories/reorder", {
+      method: "POST",
+      body: { categoryIds: command.categoryIds },
+      accessToken,
+      signal,
+    });
+  }
+
   const target = command.target;
   const method = "id" in target ? ("PATCH" as const) : ("POST" as const);
   const suffix = "id" in target ? `/${encodeURIComponent(target.id)}` : "";

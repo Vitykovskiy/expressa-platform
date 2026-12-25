@@ -9,8 +9,8 @@
       :transition="false"
       :offset="6"
       :max-height="height"
-      :width="props.navigation ? 268 : 0"
-      :location="props.navigation ? 'bottom end' : placement"
+      :width="0"
+      :location="placement"
       location-strategy="connected"
       scroll-strategy="close"
       @after-enter="revealActive"
@@ -43,7 +43,6 @@
         :id="listId"
         ref="list"
         class="catalog-options"
-        :class="{ grouped: props.navigation }"
         role="listbox"
         :aria-label="props.label"
         @mousedown.prevent
@@ -145,9 +144,7 @@ function revealActive() {
   const row = panel?.children[active.value];
 
   if (panel && row instanceof HTMLElement) {
-    if (props.navigation && props.options[active.value] === enabled.value[0]) {
-      panel.scrollTop = 0;
-    } else if (row.offsetTop < panel.scrollTop) {
+    if (row.offsetTop < panel.scrollTop) {
       panel.scrollTop = row.offsetTop;
     } else if (
       row.offsetTop + row.offsetHeight >
@@ -333,20 +330,6 @@ svg {
 .item[aria-disabled="true"] {
   cursor: default;
   opacity: var(--opacity-disabled);
-}
-.grouped .item[aria-disabled="true"] {
-  min-height: 28px;
-  padding-block: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-foreground-muted);
-  opacity: 1;
-}
-.grouped .item + .item[aria-disabled="true"] {
-  margin-top: 4px;
-  padding-top: 8px;
-  border-radius: 0;
-  border-top: 1px solid var(--color-border);
 }
 @media (hover: hover) {
   .item:not([aria-disabled="true"]):hover {

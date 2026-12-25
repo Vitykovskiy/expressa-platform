@@ -12,6 +12,7 @@
       @edit-category="editor.openCategory($event)"
       @edit-option-group="editor.openCategory($event, true)"
       @edit-product="editor.openProduct($event)"
+      @reorder="reorder"
       @scroll-top="root?.scrollTo(0, 0)"
       @retry="catalog.load"
     />
@@ -90,6 +91,7 @@ import { readCatalogImage } from "./catalog.api";
 import { useCatalogStore } from "./catalog.store";
 import { mapCatalogLists } from "./catalog.mapper";
 import { useUpdateBlocker } from "../../shared/useUpdateBlocker";
+import { useOperationNoticeStore } from "../../shared/ui/SourceToast/operation-notice.store";
 import { useCatalogEditor } from "./catalog-editor";
 import CatalogCategoryDialog from "./components/CatalogCategoryDialog.vue";
 import CatalogProductDialog from "./components/CatalogProductDialog.vue";
@@ -106,9 +108,13 @@ const readFailure = useOperationsReadState(
   () => catalog.readRevision,
 );
 const editor = useCatalogEditor();
+const notice = useOperationNoticeStore();
 
 useUpdateBlocker(
-  () => editor.editor.value !== null || editor.confirmation.value !== null,
+  () =>
+    catalog.saving ||
+    editor.editor.value !== null ||
+    editor.confirmation.value !== null,
 );
 const presentationActive = shallowRef(true);
 const root = useTemplateRef<globalThis.HTMLElement>("root");
@@ -168,6 +174,32 @@ const confirmationLabel = computed(() => {
 
   return "Сохранить";
 });
+
+async function reorder(categoryIds: readonly string[]) {
+  if (commandsDisabled.value || editor.editor.value) {
+    return;
+  }
+
+  notice.clear("catalog");
+  const result = await catalog.execute({
+    action: "reorder-categories",
+    categoryIds,
+  });
+
+  if (!presentationActive.value) {
+    return;
+  }
+
+  if (result.kind === "rejected") {
+    notice.show("error", result.message, "catalog");
+  } else if (result.kind === "failed") {
+    notice.show(
+      "error",
+      "Не удалось подтвердить новый порядок категорий.",
+      "catalog",
+    );
+  }
+}
 
 function readImage(imageId: string, signal: AbortSignal) {
   return readCatalogImage(props.context.accessToken, imageId, signal);
@@ -229,16 +261,16 @@ onScopeDispose(editor.reset);
 
 <style scoped>
 .catalog-page {
-  flex: 1;
   min-width: 0;
-  height: 100dvh;
-  overflow: auto;
+  height: 100%;
+  overflow-y: auto;
+  scroll-padding-top: 88px;
   outline: none;
   background: var(--color-surface);
 }
 @media (max-width: 767px) {
   .catalog-page {
-    height: calc(100dvh - 60px);
+    scroll-padding-top: 124px;
     background: var(--color-background);
   }
 }

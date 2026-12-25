@@ -4,7 +4,7 @@ type: architecture
 owner: back-office
 knowledge_role: implementation
 scope: back-office
-last_verified: 2026-12-24
+last_verified: 2026-12-25
 sources:
   - ../../src/app/App.vue
   - ../../src/app/AppContent.vue
@@ -17,6 +17,8 @@ sources:
   - ../../src/modules/orders/orders.store.ts
   - ../../src/modules/catalog/catalog.store.ts
   - ../../src/modules/catalog/catalog.mapper.ts
+  - ../../src/modules/catalog/components/CatalogCategoryList.vue
+  - ../../src/modules/catalog/components/useCatalogRowMove.ts
   - ../../src/modules/catalog/catalog-editor.ts
   - ../../src/modules/catalog/components/CatalogProductDialog.vue
   - ../../src/modules/catalog/components/CatalogMenu.vue
@@ -247,9 +249,18 @@ Restore использует серверную cookie. Только подтв�
 
 `catalog.mapper.ts` собирает категории, строки товаров с парами размера
 и цены и число вариантов в каждой категории опций. При поиске размер и цену
-сопоставляет в пределах одной строки. `CatalogMenu` хранит запрос, выводит
-две таблицы и управляет переходом к категории. `CatalogGroup` группирует
-строки по товару, `CatalogRowAction` открывает редактор по всей площади записи.
+сопоставляет в пределах одной строки. `CatalogMenu` хранит запрос и выводит
+список категорий товаров и таблицу категорий опций. `CatalogCategoryList`
+хранит раскрытие групп по ID отдельно от раскрытия результатов поиска.
+При активном поиске порядок менять нельзя. `CatalogGroup` показывает товары
+раскрытой категории. В `CatalogRowAction` клик из любой ячейки всплывает
+до `tbody`, а кнопка в заголовке строки доступна с клавиатуры. Абсолютный
+слой поверх группы строк в WebKit мог перекрыть весь экран.
+
+При перемещении категории `catalog.store.ts` сразу показывает новый порядок.
+Клиент передаёт полный список ID в `POST /api/v2/backoffice/catalog/categories/reorder`
+и сверяет позиции в ответе. При сбое возвращает последний подтверждённый
+порядок и перечитывает меню без повторной отправки команды.
 При повторном чтении после записи список остаётся на экране с текущей
 прокруткой, команды недоступны до получения ответа.
 
@@ -258,8 +269,9 @@ Restore использует серверную cookie. Только подтв�
 назначений категории товаров через `CatalogOptionGroupSelect` или
 `OptionTreeEditor` с правилами категории опций. `ProductOptionRules`
 редактирует отличия от настроек родителя. [Порядок групп](../../src/modules/catalog/product-option-order.ts)
-учитывает назначения категории и индивидуальные позиции. [Перемещение](../../src/modules/catalog/components/useProductGroupMove.ts)
-показывает новое место до отпускания строки. Черновик сохраняется общей командой товара.
+учитывает назначения категории и индивидуальные позиции. [Перемещение](../../src/modules/catalog/components/useCatalogRowMove.ts)
+показывает новое место до отпускания строки в обоих списках. В форме товара
+перестановка опций меняет черновик и сохраняется общей командой товара.
 `CatalogChoice` отвечает за
 флажки и переключатели в обеих формах. `CatalogSelect` управляет выбором
 одного значения и клавиатурной навигацией. `OptionTreeLevel` рекурсивно

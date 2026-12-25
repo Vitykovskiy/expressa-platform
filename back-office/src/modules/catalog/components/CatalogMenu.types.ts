@@ -7,19 +7,28 @@ export interface CatalogMenuProps extends MenuLists {
   readonly disabled: boolean;
 }
 
-export interface CatalogMenuEmits {
-  createCategory: [];
-  createGroup: [];
+export interface CategoryListProps {
+  readonly categories: readonly ProductCategory[];
+  readonly query: string;
+  readonly disabled: boolean;
+}
+
+export interface CategoryListEmits {
   createProduct: [id: string];
   editCategory: [id: string];
-  editOptionGroup: [id: string];
   editProduct: [id: string];
+  reorder: [categoryIds: readonly string[]];
+}
+
+export interface CatalogMenuEmits extends CategoryListEmits {
+  createCategory: [];
+  createGroup: [];
+  editOptionGroup: [id: string];
   retry: [];
   scrollTop: [];
 }
 
 export interface CatalogGroupProps {
   readonly category: ProductCategory;
-  readonly anchor: string;
   readonly disabled: boolean;
 }

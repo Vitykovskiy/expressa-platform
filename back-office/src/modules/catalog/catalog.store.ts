@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { onScopeDispose, readonly, shallowRef } from "vue";
 import { readCatalog, writeCatalog } from "./catalog.api";
 import type {
-  CatalogCommand,
+  CatalogMutation,
   CatalogContext,
   CatalogData,
 } from "./catalog.types";
@@ -110,15 +110,39 @@ const useCatalogState = defineStore("catalog", () => {
     }
   }
 
-  async function execute(submittedCommand: CatalogCommand) {
+  async function execute(submittedCommand: CatalogMutation) {
     const launchContext = context;
 
     if (launchContext === null || !active || saving.value) {
       return { kind: "blocked" } as const;
     }
 
-    if (loading.value || stale.value) {
+    const previous = data.value;
+
+    if (loading.value || stale.value || !previous) {
       return { kind: "blocked" } as const;
+    }
+
+    if (submittedCommand.action === "reorder-categories") {
+      const positions = new Map(
+        submittedCommand.categoryIds.map((id, index) => [id, index]),
+      );
+
+      if (
+        positions.size !== previous.categories.length ||
+        positions.size !== submittedCommand.categoryIds.length ||
+        previous.categories.some(({ id }) => !positions.has(id))
+      ) {
+        return { kind: "blocked" } as const;
+      }
+
+      data.value = {
+        ...previous,
+        categories: previous.categories.map((category) => ({
+          ...category,
+          sortOrder: positions.get(category.id) ?? category.sortOrder,
+        })),
+      };
     }
 
     const controller = new AbortController();
@@ -148,6 +172,11 @@ const useCatalogState = defineStore("catalog", () => {
     if (outcome.kind === "confirmed") {
       // Доступность устаревает сразу после записи, даже если перечитывание меню не удастся.
       revision.value += 1;
+      stale.value = true;
+      void load();
+    } else if (submittedCommand.action === "reorder-categories") {
+      // После обрыва связи запись могла дойти до сервера. Повторяем только чтение.
+      data.value = previous;
       stale.value = true;
       void load();
     }

@@ -1,50 +1,42 @@
 <template>
-  <tbody>
-    <tr :id="anchor" class="category" tabindex="-1">
-      <th colspan="3">
-        <div class="bar">
+  <table :aria-label="'Товары категории «' + category.name + '»'">
+    <thead>
+      <tr>
+        <th scope="col" aria-label="Товар">
           <button
+            class="add-item"
             type="button"
-            class="name"
-            :aria-label="'Редактировать «' + category.name + '»'"
-            :disabled="disabled"
-            @click="emit('edit')"
-          >
-            <span>{{ category.name }}</span>
-            <img :src="CATALOG_ASSETS.edit" alt="" />
-          </button>
-          <button
-            type="button"
-            class="catalog-add add-item"
             :aria-label="'Добавить товар в «' + category.name + '»'"
             :disabled="disabled"
             @click="emit('createProduct')"
           >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2v12M2 8h12" />
+            </svg>
             <span class="full">Добавить товар</span>
             <span class="short">Товар</span>
           </button>
-        </div>
-      </th>
-    </tr>
-    <tr v-if="!category.products.length">
-      <td class="missing" colspan="3">Нет товаров</td>
-    </tr>
-  </tbody>
-  <tbody
-    v-for="item in category.products"
-    :key="item.id"
-    class="record"
-    :aria-label="item.name"
-  >
-    <tr v-for="(price, index) in item.prices" :key="price.id">
-      <th v-if="!index" scope="rowgroup" :rowspan="item.prices.length">
-        <CatalogRowAction
-          :name="item.name"
-          :label="'Редактировать товар «' + item.name + '»'"
-          :disabled="disabled"
-          @edit="emit('editProduct', item.id)"
-        />
-      </th>
+        </th>
+        <th class="size" scope="col">Размер</th>
+        <th class="price" scope="col">Цена</th>
+        <th class="action" aria-hidden="true" />
+      </tr>
+    </thead>
+    <tbody v-if="!category.products.length">
+      <tr>
+        <td class="missing" colspan="4">Нет товаров</td>
+      </tr>
+    </tbody>
+    <CatalogRowAction
+      v-for="item in category.products"
+      :key="item.id"
+      v-slot="{ row: price }"
+      :rows="item.prices"
+      :name="item.name"
+      :label="'Редактировать товар «' + item.name + '»'"
+      :disabled="disabled"
+      @edit="emit('editProduct', item.id)"
+    >
       <template v-if="price.amount">
         <td class="size">{{ price.size || "—" }}</td>
         <td class="price">
@@ -52,90 +44,47 @@
         </td>
       </template>
       <td v-else class="missing" colspan="2">Цена не задана</td>
-    </tr>
-  </tbody>
+    </CatalogRowAction>
+  </table>
 </template>
 
 <script setup lang="ts">
 import CatalogRowAction from "./CatalogRowAction.vue";
-import { CATALOG_ASSETS } from "./CatalogMenu.constants";
 import type { CatalogGroupProps } from "./CatalogMenu.types";
 
 defineProps<CatalogGroupProps>();
 const emit = defineEmits<{
-  edit: [];
   createProduct: [];
   editProduct: [id: string];
 }>();
 </script>
 
 <style scoped>
-/* У категории своя строка с одним действием добавления и одним редактирования. */
-.category th {
-  padding: 0;
-  background: var(--color-background);
-}
-.bar {
-  display: flex;
+.add-item {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 4px var(--cell);
-}
-.name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
+  gap: 5px;
+  color: var(--color-primary);
   min-height: var(--control-size);
-  padding-block: 5px;
-  color: var(--color-foreground);
-  text-align: left;
-  font-size: 15px;
-  line-height: 21px;
-  letter-spacing: -0.2px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 4px;
 }
-.name span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.name img {
+.add-item svg {
   width: 16px;
   flex: none;
-  filter: grayscale(1);
-  opacity: 0.7;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
-.name:enabled:is(:hover, :focus-visible) {
-  color: var(--color-primary);
+.add-item:focus-visible {
+  outline: 2px solid var(--color-primary);
 }
-.name:enabled:is(:hover, :focus-visible) img {
-  opacity: 1;
-  filter: none;
-}
-button:disabled {
+.add-item:disabled {
   opacity: var(--opacity-disabled);
   cursor: default;
 }
-button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.bar .catalog-add.add-item {
-  flex: none;
-  min-height: var(--compact-size);
-  padding: 6px 10px;
-  font-size: 13px;
-  background: var(--color-surface);
-}
 .short {
   display: none;
-}
-.record th {
-  padding: 0 10px 0 calc(var(--cell) + 14px);
 }
 .size,
 .price {
@@ -144,21 +93,22 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .size {
+  width: 24%;
   color: var(--color-foreground-muted);
 }
 .price {
+  width: 102px;
+}
+td.price {
   font-weight: 600;
-  --dot-spacing: 6px;
-  padding-inline: var(--dot-spacing) var(--action);
 }
 .linked {
   display: flex;
   align-items: baseline;
-  gap: var(--dot-spacing);
+  gap: 6px;
 }
 .linked::before {
   content: "";
-  pointer-events: none;
   flex: 1;
   height: 2px;
   background: radial-gradient(
@@ -166,19 +116,18 @@ button:focus-visible {
       var(--color-foreground-muted) 0.5px,
       transparent 1px
     )
-    left bottom / var(--dot-spacing) 100% round no-repeat;
+    left bottom / 6px 100% repeat-x;
   opacity: 0.7;
 }
-.record tr:first-child td {
+:deep(.record tr:first-child) td:not(.edit) {
   padding-top: 11px;
 }
-.record tr:last-child td {
+:deep(.record tr:last-child) td:not(.edit) {
   padding-bottom: 11px;
 }
 .missing {
   color: var(--color-foreground-muted);
-  font-weight: 400;
-  font-size: 13px;
+  text-align: center;
   padding: 13px var(--cell);
 }
 @container area (max-width: 480px) {
@@ -188,18 +137,11 @@ button:focus-visible {
   .short {
     display: inline;
   }
-  .record th {
-    padding-inline: var(--cell) 5px;
-  }
-  .bar .catalog-add.add-item {
-    padding-inline: 9px;
-    min-height: var(--control-size);
+  .price {
+    width: clamp(74px, 33cqi - var(--action), 92px);
   }
   .size {
-    font-size: 13px;
-  }
-  .price {
-    --dot-spacing: 4px;
+    width: clamp(52px, 25cqi - 32px, 82px);
   }
 }
 </style>

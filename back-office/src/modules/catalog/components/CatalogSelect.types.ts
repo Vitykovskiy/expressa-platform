@@ -13,7 +13,6 @@ export interface CatalogSelectProps {
   readonly disabled: boolean;
   readonly required?: boolean;
   readonly hideLabel?: boolean;
-  readonly navigation?: boolean;
 }
 
 export interface CatalogSelectEmits {
